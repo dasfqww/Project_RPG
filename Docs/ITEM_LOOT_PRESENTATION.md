@@ -33,14 +33,18 @@
 현행 Definition에는 확정된 공통 등급 계약이 없으므로 기존 아이템을 임의로
 희귀/전설로 승격하지 않고 기본 Common을 사용한다.
 
-| 표현 등급 | 기본 Niagara | 기본 착지 Cue |
-|---|---|---|
-| Common | NE_drop_effect05 | Pop_02_Cue |
-| Uncommon | NE_drop_effects06 | Abstract_Pop_03_Cue |
-| Rare | NE_drop_effects03 | Special_Musical_01_Cue |
-| Epic | NE_drop_effects04 | Special_Powerup_04_Cue |
-| Unique | NE_drop_effects07 | Special_Powerup_04_Cue |
-| Legendary | NE_drop_effects01 | Special_Powerup_10_Cue |
+| 표현 등급 | 착지 이펙트 색상 | 기본 Niagara | 기본 착지 Cue |
+|---|---|---|---|
+| Common | 에셋 기본색 | NE_drop_effect05 | Pop_02_Cue |
+| Uncommon | 에셋 기본색 | NE_drop_effects06 | Abstract_Pop_03_Cue |
+| Rare | 에셋 기본색 | NE_drop_effects03 | Special_Musical_01_Cue |
+| Epic | 보라 | NE_drop_effects04 | Special_Powerup_04_Cue |
+| Unique | 노랑 | NE_drop_effects07 | Special_Powerup_04_Cue |
+| Legendary | 초록 | NE_drop_effects01 | Special_Powerup_10_Cue |
+
+각 착지 컴포넌트가 머티리얼의 `LootRarityTint`에 RGB와 적용 강도를 전달한다.
+강도가 0이면 머티리얼의 원래 발광색을 사용한다. 커스텀 이펙트는 이 파라미터를 읽는
+머티리얼에서 등급 색상을 적용한다.
 
 픽업 Blueprint에서 유니크는 영웅 다음, 전설 앞에 표시된다. 저장된 전설 값 4를 유지하며
 유니크는 값 5를 사용한다. 유니크는 기존 cook 라벨에 포함된 Niagara를 사용하고 착지음은

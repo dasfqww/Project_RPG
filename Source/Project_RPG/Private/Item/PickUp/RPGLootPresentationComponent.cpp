@@ -15,6 +15,20 @@
 
 namespace RPGLootPresentation
 {
+	// Matches the custom primitive data slots in the DrapEffet materials.
+	constexpr int32 RarityTintIndex = 0;
+
+	FLinearColor RarityTint(const ERPGLootRarity Rarity)
+	{
+		switch (Rarity)
+		{
+		case ERPGLootRarity::Epic: return FLinearColor::FromSRGBColor(FColor(164, 92, 255));
+		case ERPGLootRarity::Unique: return FLinearColor::FromSRGBColor(FColor(255, 218, 43));
+		case ERPGLootRarity::Legendary: return FLinearColor::FromSRGBColor(FColor(53, 237, 103));
+		default: return FLinearColor::Transparent;
+		}
+	}
+
 	constexpr float SettleDuration = 0.18f;
 	constexpr double SoundGrace = 0.25;
 	const TCHAR* LandingCue(ERPGLootRarity Rarity)
@@ -221,6 +235,8 @@ void URPGLootPresentationComponent::Land(const bool bPlaySound)
 		Beam->SetWorldScale3D(FVector(FMath::Clamp(EffectScale, 0.1f, 3.f)));
 		Beam->SetAsset(ResolvedEffect.Get());
 		Beam->SetAutoActivate(false);
+		const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
+		Beam->SetCustomPrimitiveDataVector4(RPGLootPresentation::RarityTintIndex, FVector4(Tint.R, Tint.G, Tint.B, Tint.A));
 		Beam->RegisterComponent();
 		Beam->SetVisibility(bAvailable);
 		Beam->Activate(true);
