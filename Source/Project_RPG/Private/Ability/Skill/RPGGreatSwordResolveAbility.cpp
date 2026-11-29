@@ -288,11 +288,11 @@ void URPGGreatSwordResolveAbility::AwardConfirmedSkillHit(URPGGameplayAbility_Sk
 	if (FMath::IsFinite(Amount) && Amount > 0.f) ApplyGaugeDelta(Skill, Amount);
 }
 
-void URPGGreatSwordResolveAbility::AwardCompletedBasicCombo(URPGComboSkillAbility& Combo)
+void URPGGreatSwordResolveAbility::OnBasicComboCompleted(URPGComboSkillAbility& Combo) const
 {
 	auto* ASC = FindASC(Combo.GetAvatarActorFromActorInfo());
 	const auto* Identity = ASC ? ASC->FindAbilitySpecFromClass(StaticClass()) : nullptr;
-	if (Combo.SuppressesResolveGain() || IsBerserk(Combo.GetAvatarActorFromActorInfo()) || !Combo.IsActive() || !Identity || !CanUseIdentity(Combo.GetCurrentActorInfo(), Identity->Handle)
+	if (Combo.SuppressesClassComboGain() || IsBerserk(Combo.GetAvatarActorFromActorInfo()) || !Combo.IsActive() || !Identity || !CanUseIdentity(Combo.GetCurrentActorInfo(), Identity->Handle)
 		|| !Combo.GetAssetTags().HasTagExact(RPGGameplayTags::Player_Ability_Attack_Light_GreatSword)) return;
 	ApplyGaugeDelta(Combo, 10.f);
 }
@@ -310,16 +310,32 @@ void URPGGreatSwordResolveAbility::FinishEntryMontage()
 	if (IsActive()) EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
-void URPGGreatSwordResolveAbility::RevokeFor(AActor* Avatar)
+void URPGGreatSwordResolveAbility::OnCombatContextChanged(AActor& Avatar, UAbilitySystemComponent& ASC,
+	ERPGClassCombatChange Change)
 {
-	if (!IsValid(Avatar) || !Avatar->HasAuthority()) return;
-	auto* ASC = FindASC(Avatar);
-	const auto* Spec = ASC ? ASC->FindAbilitySpecFromClass(StaticClass()) : nullptr;
-	auto* Identity = Spec ? Cast<URPGGreatSwordResolveAbility>(Spec->GetPrimaryInstance()) : nullptr;
-	if (!Identity) return;
-	TGuardValue<bool> Guard(Identity->bChangingState, true);
-	Identity->RemoveOpportunity();
-	ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentIdentityGaugeAttribute(), 0.f);
+	if (Change == ERPGClassCombatChange::EquipmentChanged)
+	{
+		const auto* Combat = Avatar.FindComponentByClass<UPawnCombatComponent>();
+		if (Combat && Combat->GetCharacterCurrentEquippedWeaponType() == ERPGGladiatorWeaponType::GreatSword) return;
+	}
+	TGuardValue<bool> Guard(bChangingState, true);
+	RemoveOpportunity();
+	ASC.SetNumericAttributeBase(URPGAttributeSet::GetCurrentIdentityGaugeAttribute(), 0.f);
+}
+
+bool URPGGreatSwordResolveAbility::UsesConfirmedIdentityGain(const AActor* Avatar) const
+{
+	return IsConfiguredFor(Avatar);
+}
+
+bool URPGGreatSwordResolveAbility::BlocksSkillConfiguration(const AActor* Avatar) const
+{
+	return IsBerserk(Avatar);
+}
+
+bool URPGGreatSwordResolveAbility::SuppressesBasicComboGain(const AActor* Avatar) const
+{
+	return IsBerserk(Avatar);
 }
 
 bool URPGGreatSwordResolveAbility::CanCommitClassSkill(const URPGGameplayAbility_SkillContainer& Skill) const

@@ -1,16 +1,21 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "AIController.h"
+#include "Ability/Skill/RPGGreatSwordCounterAbility.h"
 #include "Animation/AnimInstance.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Ability/Skill/RPGGreatSwordResolveAbility.h"
 #include "Character/RPGPlayer.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
+#include "Component/Combat/NPCCombatComponent.h"
 #include "Component/Combat/PlayerCombatComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
+#include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
+#include "Controller/RPGPlayerController.h"
 #include "DataAsset/StartUpData/DataAsset_StartUpDataBase.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -20,9 +25,11 @@
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
+#include "Skill/RPGClassSkillEligibility.h"
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Skill/RPGSkillDefinition.h"
 #include "RPGGameplayTags.h"
+#include "Tests/RPGBossTestFixture.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "UObject/UnrealType.h"
 
@@ -37,7 +44,7 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     ON_SCOPE_EXIT { RPGTestWorld::Destroy(World); GFrameCounter = PreviousFrame; };
     World->InitializeActorsForPlay(FURL()); World->BeginPlay();
     auto* Player = World->SpawnActor<ARPGPlayer>();
-    auto* PC = World->SpawnActor<APlayerController>();
+    auto* PC = World->SpawnActor<ARPGPlayerController>();
     auto* Startup = FindFProperty<FSoftObjectProperty>(ARPGBaseCharacter::StaticClass(), TEXT("CharacterStartUpData"));
     if (!TestNotNull(TEXT("Player"), Player) || !TestNotNull(TEXT("Startup property"), Startup)) return false;
     *Startup->ContainerPtrToValuePtr<TSoftObjectPtr<UDataAsset_StartUpDataBase>>(Player) = NewObject<UDataAsset_StartUpDataBase>(Player);
@@ -53,6 +60,11 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxHealthAttribute(), 200.f);
     ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 200.f);
     ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxIdentityGaugeAttribute(), 100.f);
+    const auto Gauge = URPGAttributeSet::GetCurrentIdentityGaugeAttribute();
+    TestNull(TEXT("An avatar without a restored class has no policy"), IRPGClassSkillPolicy::FindFor(Player));
+    ASC->SetNumericAttributeBase(Gauge, 35.f);
+    Player->FindComponentByClass<URPGCombatControlComponent>()->ResetForAvatarReuse();
+    TestEqual(TEXT("A classless combat reset leaves the identity gauge alone"), ASC->GetNumericAttribute(Gauge), 35.f);
     auto* Weapon = World->SpawnActor<ARPGPlayerWeapon>();
     auto* WeaponType = FindFProperty<FEnumProperty>(ARPGPlayerWeapon::StaticClass(), TEXT("WeaponType"));
     if (!TestNotNull(TEXT("Weapon type"), WeaponType)) return false;
@@ -65,6 +77,9 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     FText Error;
     if (!TestTrue(TEXT("Restore class"), Growth->CompleteClassSkillRestore(Generation, Class, Record, Error))) return false;
     Owner->NotifyAbilitySystemReady(*ASC, 1);
+    const auto* Policy = IRPGClassSkillPolicy::FindFor(Player);
+    if (!TestNotNull(TEXT("Class definition selects its identity policy"), Policy)) return false;
+    TestTrue(TEXT("Greatsword opts out of legacy per-hit gain"), Policy->UsesConfirmedIdentityGain(Player));
     const auto* IdentitySpec = ASC->FindAbilitySpecFromClass(URPGGreatSwordResolveAbility::StaticClass());
     if (!TestNotNull(TEXT("Identity granted"), IdentitySpec)) return false;
     const auto IdentityHandle = IdentitySpec->Handle;
@@ -92,6 +107,7 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     TestFalse(TEXT("Repeated entry rejected"), ASC->TryActivateAbility(IdentityHandle));
     for (int i=0;i<1200;++i) { ++GFrameCounter; World->Tick(LEVELTICK_All,1.f/60.f); }
     TestTrue(TEXT("No ten-second timeout"), URPGGreatSwordResolveAbility::IsBerserk(Player));
+    TestFalse(TEXT("The idle berserk state still blocks configuration"), RPGClassSkillEligibility::CanRestoreConfiguration(Player));
     TestEqual(TEXT("No natural drain"), ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentIdentityGaugeAttribute()),100.f);
     auto* PlayerClass = LoadClass<ARPGPlayer>(nullptr, TEXT("/Game/Blueprints/Character/Player/BP_Player.BP_Player_C"));
     if (!TestNotNull(TEXT("Authored player"), PlayerClass)) return false;
@@ -145,6 +161,50 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     TestEqual(TEXT("New life clears gauge"), ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentIdentityGaugeAttribute()),0.f);
     ASC->CancelAbilityHandle(IdentityHandle);
     for (int i=0;i<6;++i) { ++GFrameCounter; World->Tick(LEVELTICK_All,1.f/60.f); }
+    TestTrue(TEXT("Configuration is available after the combat reset"), RPGClassSkillEligibility::CanRestoreConfiguration(Player));
+    auto* Equipment = Player->FindComponentByClass<URPGAuthoritativeEquipmentComponent>();
+    if (!TestNotNull(TEXT("Equipment notifications"), Equipment)) return false;
+    ASC->SetNumericAttributeBase(Gauge, 45.f);
+    Equipment->OnEquipmentSnapshotsChanged.Broadcast();
+    TestEqual(TEXT("Equipment updates preserve the gauge while a greatsword is equipped"), ASC->GetNumericAttribute(Gauge), 45.f);
+    WeaponType->GetUnderlyingProperty()->SetIntPropertyValue(WeaponType->ContainerPtrToValuePtr<void>(Weapon),
+        static_cast<int64>(ERPGGladiatorWeaponType::OneHandSword));
+    Equipment->OnEquipmentSnapshotsChanged.Broadcast();
+    TestEqual(TEXT("The class policy clears the gauge when the weapon no longer qualifies"), ASC->GetNumericAttribute(Gauge), 0.f);
+    WeaponType->GetUnderlyingProperty()->SetIntPropertyValue(WeaponType->ContainerPtrToValuePtr<void>(Weapon),
+        static_cast<int64>(ERPGGladiatorWeaponType::GreatSword));
+
+    const FGameplayTag CounterTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.CounterSlash"));
+    const auto* CounterBinding = Class->FindSkill(CounterTag);
+    if (!TestNotNull(TEXT("Authored counter binding"), CounterBinding)) return false;
+    const auto* CounterSpec = ASC->FindAbilitySpecFromClass(CounterBinding->AbilityClass);
+    if (!TestNotNull(TEXT("Counter ability grant"), CounterSpec)) return false;
+    const auto CounterHandle = CounterSpec->Handle;
+    const FVector AttackerPosition = Player->GetActorLocation() + Player->GetActorForwardVector() * 150.f;
+    auto* Attacker = World->SpawnActor<ARPGBossTestPawn>(AttackerPosition, FRotator::ZeroRotator);
+    auto* AttackerController = World->SpawnActor<AAIController>();
+    if (!TestNotNull(TEXT("NPC attacker"), Attacker) || !TestNotNull(TEXT("NPC controller"), AttackerController)) return false;
+    AttackerController->SetGenericTeamId(FGenericTeamId(1));
+    AttackerController->Possess(Attacker);
+    auto* NPCCombat = NewObject<UNPCCombatComponent>(Attacker);
+    NPCCombat->RegisterComponent();
+    int32 AttackerHitEvents = 0;
+    auto& HitEvent = Attacker->ASC->GenericGameplayEventCallbacks.FindOrAdd(RPGGameplayTags::Shared_Event_Hit);
+    const auto HitListener = HitEvent.AddLambda([&](const FGameplayEventData*) { ++AttackerHitEvents; });
+    ON_SCOPE_EXIT { HitEvent.Remove(HitListener); };
+    NPCCombat->OnHitTargetActor(Player);
+    TestEqual(TEXT("An unguarded NPC overlap dispatches the normal hit event"), AttackerHitEvents, 1);
+    NPCCombat->ToggleWeaponCollision(false);
+    Slots->SetSkillSlot(0, CounterTag);
+    Slots->BeginUseSkillSlot(0);
+    auto* Counter = Cast<URPGGreatSwordCounterAbility>(ASC->GetAnimatingAbility());
+    if (!TestNotNull(TEXT("Counter is the current animating ability"), Counter)) return false;
+    Player->GetMesh()->GetAnimInstance()->Montage_SetPosition(ASC->GetCurrentMontage(), 0.15f);
+    NPCCombat->OnHitTargetActor(Player);
+    TestEqual(TEXT("During the counter window the NPC hit event is intercepted"), AttackerHitEvents, 1);
+    ASC->CancelAbilityHandle(CounterHandle);
+    Slots->EndUseSkillSlot(0);
+
     Slots->SetSkillSlot(0, RPGGameplayTags::Player_Ability_Skill_WhirlWind);
     ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentIdentityGaugeAttribute(),100.f);
     if (!TestTrue(TEXT("Enter with spin alone registered"), ASC->TryActivateAbility(IdentityHandle))) return false;

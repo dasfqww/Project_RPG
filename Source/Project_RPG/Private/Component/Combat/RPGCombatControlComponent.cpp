@@ -1,7 +1,7 @@
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
 #include "Riding/RPGRidingDamageScope.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
+#include "Skill/RPGClassSkillPolicy.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -93,8 +93,8 @@ void URPGCombatControlComponent::InitializeWithAbilitySystem(UAbilitySystemCompo
 	if (BoundASC.Get() != &ASC)
 	{
 		++LifetimeEpoch;
-	URPGGreatSwordResolveAbility::RevokeFor(GetOwner());
-	if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
+		IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::Revoked);
+		if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
 		if (auto* Meter = GetOwner()->FindComponentByClass<URPGCombatContributionComponent>()) Meter->ResetForAvatarReuse();
 		Unbind();
 		EndKnockback(ERPGKnockbackEndReason::LifeChanged);
@@ -214,7 +214,7 @@ void URPGCombatControlComponent::ClearOwnedStuns()
 void URPGCombatControlComponent::ResetForAvatarReuse()
 {
 	++LifetimeEpoch;
-	URPGGreatSwordResolveAbility::RevokeFor(GetOwner());
+	IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::Revoked);
 	if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
 	if (auto* Meter = GetOwner()->FindComponentByClass<URPGCombatContributionComponent>()) Meter->ResetForAvatarReuse();
 	EndKnockback(ERPGKnockbackEndReason::LifeChanged);
@@ -251,8 +251,8 @@ void URPGCombatControlComponent::HandleHealthChanged(const FOnAttributeChangeDat
 	if (GetOwner()->HasAuthority() && Data.OldValue > 0.f && Data.NewValue <= 0.f)
 	{
 		++LifetimeEpoch;
-	URPGGreatSwordResolveAbility::RevokeFor(GetOwner());
-	if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
+		IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::Revoked);
+		if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
 		if (auto* Meter = GetOwner()->FindComponentByClass<URPGCombatContributionComponent>()) Meter->ResetForAvatarReuse();
 	}
 	RefreshControl();

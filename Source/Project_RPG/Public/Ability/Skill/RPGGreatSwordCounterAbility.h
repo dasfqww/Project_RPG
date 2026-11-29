@@ -10,7 +10,7 @@ class PROJECT_RPG_API URPGGreatSwordCounterAbility : public URPGGameplayAbility_
 	GENERATED_BODY()
 
 public:
-	bool TryInterceptWeaponHit(APawn& Attacker, APawn& Defender);
+	virtual bool TryInterceptWeaponHit(APawn& Attacker, APawn& Defender) override;
 
 protected:
 	virtual void HandleApplyAOEDamage(const FGameplayEventData& Payload) override;

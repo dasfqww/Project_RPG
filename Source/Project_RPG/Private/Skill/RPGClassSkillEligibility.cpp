@@ -1,5 +1,4 @@
 #include "Skill/RPGClassSkillEligibility.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -10,6 +9,7 @@
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
+#include "Skill/RPGClassSkillPolicy.h"
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Skill/RPGSkillDefinition.h"
 
@@ -47,7 +47,9 @@ bool RPGClassSkillEligibility::CanRestoreConfiguration(const AActor* Avatar)
 {
 	UAbilitySystemComponent* ASC = IsValid(Avatar)
 		? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(Avatar)) : nullptr;
-	if (!ASC || ASC->GetAvatarActor() != Avatar || IsDungeonGameplayRevoked(Avatar) || URPGGreatSwordResolveAbility::IsBerserk(Avatar)) return false;
+	if (!ASC || ASC->GetAvatarActor() != Avatar || IsDungeonGameplayRevoked(Avatar)) return false;
+	const auto* Policy = IRPGClassSkillPolicy::FindFor(Avatar);
+	if (Policy && Policy->BlocksSkillConfiguration(Avatar)) return false;
 	FScopedAbilityListLock Lock(*ASC);
 	const auto* ClassOwner = Avatar->FindComponentByClass<URPGPlayerClassComponent>();
 	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())

@@ -2,7 +2,7 @@
 
 
 #include "GameplayEffect/GE_ExecCalc_TakeDamage.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
+#include "Skill/RPGClassSkillPolicy.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "RPGGameplayTags.h"
@@ -148,15 +148,14 @@ void UGE_ExecCalc_TakeDamage::Execute_Implementation(const FGameplayEffectCustom
 	FinalDamageDone = TargetAttributes->MitigateIncomingDamage(FinalDamageDone);
 
 	// 아이덴티티 게이지 획득 처리 (공격자가 플레이어인 경우)
-	if (BaseIdentityGain > 0.f && SourceASC && SourceAvatarActor && SourceAvatarActor->IsA<ARPGPlayer>()
-		&& !URPGGreatSwordResolveAbility::IsConfiguredFor(SourceAvatarActor))
+	if (BaseIdentityGain > 0.f && SourceASC && SourceAvatarActor && SourceAvatarActor->IsA<ARPGPlayer>())
 	{
-		float FinalIdentityGain = BaseIdentityGain * SourceIdentityMultiplier;
-		
-		// 소스(공격자)의 아이덴티티 게이지 직접 수정 (Additive)
-		SourceASC->ApplyModToAttribute(GetRPGDamageCapture().CurrentIdentityGaugeProperty, EGameplayModOp::Additive, FinalIdentityGain);
-		
-		//Debug::Print(FString::Printf(TEXT("Identity Gained: %.2f"), FinalIdentityGain), FColor::Cyan);
+		const auto* Policy = IRPGClassSkillPolicy::FindFor(SourceAvatarActor);
+		if (!Policy || !Policy->UsesConfirmedIdentityGain(SourceAvatarActor))
+		{
+			const float FinalIdentityGain = BaseIdentityGain * SourceIdentityMultiplier;
+			SourceASC->ApplyModToAttribute(GetRPGDamageCapture().CurrentIdentityGaugeProperty, EGameplayModOp::Additive, FinalIdentityGain);
+		}
 	}
 
 	if (ARPGBaseCharacter* TargetCharacter=Cast<ARPGBaseCharacter>(TargetAvatarActor))

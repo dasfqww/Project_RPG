@@ -2,7 +2,7 @@
 
 
 #include "Component/Combat/NPCCombatComponent.h"
-#include "Ability/Skill/RPGGreatSwordCounterAbility.h"
+#include "Ability/RPGGameplayAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "RPGGameplayTags.h"
@@ -29,15 +29,15 @@ void UNPCCombatComponent::OnHitTargetActor(AActor* HitActor)
 	const bool bIsMyAttackUnblockable =
 		URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(GetOwningPawn(), RPGGameplayTags::NPC_Status_Unblockable);
 
-	if (!bIsMyAttackUnblockable)
+	auto* Attacker = GetOwningPawn();
+	if (!bIsMyAttackUnblockable && Attacker && Attacker->HasAuthority())
 	{
-		auto* Attacker = GetOwningPawn();
 		auto* Defender = Cast<APawn>(HitActor);
-		auto* ASC = Defender ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Defender) : nullptr;
-		auto* Counter = ASC ? Cast<URPGGreatSwordCounterAbility>(ASC->GetAnimatingAbility()) : nullptr;
+		auto* ASC = Defender && Defender->HasAuthority() ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Defender) : nullptr;
+		auto* Guard = ASC && ASC->GetAvatarActor() == Defender ? Cast<URPGGameplayAbility>(ASC->GetAnimatingAbility()) : nullptr;
 		// This hook receives native NPC weapon and hand overlaps. Area effects
 		// and projectile impacts dispatch through their own server paths.
-		if (Counter && Attacker && Attacker->HasAuthority() && Counter->TryInterceptWeaponHit(*Attacker, *Defender))
+		if (Guard && Guard->TryInterceptWeaponHit(*Attacker, *Defender))
 		{
 			return;
 		}

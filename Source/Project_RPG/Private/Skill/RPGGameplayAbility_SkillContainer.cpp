@@ -101,12 +101,7 @@ void URPGGameplayAbility_SkillContainer::ActivateAbility(
 		return;
 	}
 	// Resolve once from the verified class catalog; optional identities need no policy.
-	ActiveClassSkillPolicy = nullptr;
-	const AActor* PolicyAvatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
-	const auto* Growth = PolicyAvatar ? PolicyAvatar->FindComponentByClass<URPGPlayerSkillComponent>() : nullptr;
-	const auto* Class = Growth ? Growth->GetPlayerClassDefinition() : nullptr;
-	UObject* Policy = Class && Class->IdentityAbility ? Class->IdentityAbility->GetDefaultObject() : nullptr;
-	if (Cast<IRPGClassSkillPolicy>(Policy)) ActiveClassSkillPolicy = Policy;
+	ActiveClassSkillPolicy = Cast<UObject>(IRPGClassSkillPolicy::FindFor(ActorInfo->AvatarActor.Get()));
 	const uint64 ActivationSerial = ++SkillDamageActivationSerial;
 	ServerAppliedHitCount = 0;
 	CommittedClassDamageMultiplier = 1.f;

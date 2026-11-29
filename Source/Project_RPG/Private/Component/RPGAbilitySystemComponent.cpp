@@ -2,7 +2,7 @@
 
 
 #include "Component/RPGAbilitySystemComponent.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
+#include "Skill/RPGClassSkillPolicy.h"
 #include "Ability/RPGGameplayAbility.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
@@ -160,7 +160,7 @@ bool URPGAbilitySystemComponent::RevokeDungeonGameplayAuthority(const ARPGPlayer
 			}
 		}
 	}
-	URPGGreatSwordResolveAbility::RevokeFor(GetAvatarActor());
+	IRPGClassSkillPolicy::NotifyCombatContextChanged(GetAvatarActor(), ERPGClassCombatChange::Revoked);
 	CancelAllAbilities();
 	return true;
 }

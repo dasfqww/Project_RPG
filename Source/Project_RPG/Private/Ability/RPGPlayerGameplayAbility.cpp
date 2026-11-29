@@ -2,7 +2,7 @@
 
 
 #include "Ability/RPGPlayerGameplayAbility.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
+#include "Skill/RPGClassSkillPolicy.h"
 #include "Character/RPGPlayer.h"
 #include "Controller/RPGPlayerController.h"
 #include "Component/RPGAbilitySystemComponent.h"
@@ -720,13 +720,12 @@ URPGPlayerGameplayAbility::BuildLegacyDamageSecurityProfile() const
 void URPGPlayerGameplayAbility::GainIdentity()
 {
 	AActor* SourceActor = GetAvatarActorFromActorInfo();
-	// This authored identity has native per-cast/full-combo confirmations. Legacy
-	// per-target effects must not fill Rage or bypass its acquisition/credit rule.
-	if (URPGGreatSwordResolveAbility::IsConfiguredFor(SourceActor)) return;
 	if (!SourceActor || !SourceActor->HasAuthority())
 	{
 		return;
 	}
+	const auto* Policy = IRPGClassSkillPolicy::FindFor(SourceActor);
+	if (Policy && Policy->UsesConfirmedIdentityGain(SourceActor)) return;
 
 	UAbilitySystemComponent* ASC = CurrentActorInfo->AbilitySystemComponent.Get();
 

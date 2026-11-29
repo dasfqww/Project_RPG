@@ -30,7 +30,7 @@ public:
 	//~ End UGameplayAbility Interface
 
 	virtual void PlaySkillMontage() override;
-	bool SuppressesResolveGain() const { return bStartedDuringBerserk; }
+	bool SuppressesClassComboGain() const { return bStartedWithClassComboGainSuppressed; }
 
 	UFUNCTION()
 	void OnComboMontageCompleted();
@@ -60,13 +60,13 @@ private:
 	void SetPlayingComboStep();
 	UFUNCTION()
 	void OnComboAdvanceEvent(FGameplayEventData Payload);
-	void RecordResolveComboHit(int32 Step, uint64 Serial, bool bApplied);
-	TSet<int32> ResolveComboHitSteps;
-	TWeakObjectPtr<UAnimMontage> ResolveComboMontage;
-	uint64 ResolveDamageSerial = 0;
-	int32 ResolveCurrentStep = INDEX_NONE, ResolveStepCount = 0;
-	bool bResolveComboAwarded = false;
-	bool bStartedDuringBerserk = false;
+	void RecordConfirmedComboHit(int32 Step, uint64 Serial, bool bApplied);
+	TSet<int32> ConfirmedComboHitSteps;
+	TWeakObjectPtr<UAnimMontage> ConfirmedComboMontage;
+	uint64 ComboExecutionSerial = 0;
+	int32 PlayingComboStep = INDEX_NONE, TrackedComboStepCount = 0;
+	bool bReportedComboCompletion = false;
+	bool bStartedWithClassComboGainSuppressed = false;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Skill", meta = (AllowPrivateAccess = "true"))
 	FMultipleSectionData DefaultAttackSectionData;

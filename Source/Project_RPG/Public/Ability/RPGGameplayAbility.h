@@ -69,6 +69,8 @@ public:
 	/** Lets an ability publish prediction data before GAS forwards input RPCs. */
 	virtual bool PreReplicateAbilityInputPressed() { return true; }
 	virtual bool PreReplicateAbilityInputReleased() { return true; }
+	/** Server-only response from the current animating ability to a blockable weapon overlap. */
+	virtual bool TryInterceptWeaponHit(APawn& Attacker, APawn& Defender) { return false; }
 
 protected:
 	FGuid CombatExecutionId;

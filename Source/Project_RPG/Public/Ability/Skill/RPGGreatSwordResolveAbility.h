@@ -41,6 +41,10 @@ public:
 	virtual bool CommitClassSkill(URPGGameplayAbility_SkillContainer& Skill,
 		float& OutDamageMultiplier, bool& OutSuppressHitGain) const override;
 	virtual void OnClassSkillHitConfirmed(URPGGameplayAbility_SkillContainer& Skill) const override;
+	virtual bool UsesConfirmedIdentityGain(const AActor* Avatar) const override;
+	virtual bool BlocksSkillConfiguration(const AActor* Avatar) const override;
+	virtual bool SuppressesBasicComboGain(const AActor* Avatar) const override;
+	virtual void OnBasicComboCompleted(URPGComboSkillAbility& Combo) const override;
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
@@ -51,15 +55,13 @@ public:
 	/** Includes locked progression so legacy per-target gains cannot bypass acquisition. */
 	static bool IsConfiguredFor(const AActor* Avatar);
 	static void AwardConfirmedSkillHit(URPGGameplayAbility_SkillContainer& Skill, float Amount = 20.f);
-	static void AwardCompletedBasicCombo(URPGComboSkillAbility& Combo);
 	/** Called once AFTER the skill commits. The result is frozen for all hits of that cast. */
 	static bool CanCommitSkill(const URPGGameplayAbility_SkillContainer& Skill);
 	static bool ConsumeForCommittedSkill(URPGGameplayAbility_SkillContainer& Skill, float& OutMultiplier, bool& OutSuppressGain);
 	static bool IsBerserk(const AActor* Avatar);
-	/** Trusted lifecycle callers only: death, avatar reuse and combat authority revocation. */
-	static void RevokeFor(AActor* Avatar);
 
 private:
+	virtual void OnCombatContextChanged(AActor& Avatar, UAbilitySystemComponent& ASC, ERPGClassCombatChange Change) override;
 	UFUNCTION()
 	void FinishEntryMontage();
 	static bool CanUseIdentity(const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilitySpecHandle Handle);

@@ -2,13 +2,13 @@
 
 
 #include "Component/Combat/PawnCombatComponent.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Item/Weapon/RPGWeaponBase.h"
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
+#include "Skill/RPGClassSkillPolicy.h"
 
 #include "RPGDebugHelper.h"
 
@@ -73,8 +73,7 @@ void UPawnCombatComponent::BindEquipmentNotifications()
 
 void UPawnCombatComponent::HandleEquipmentChanged()
 {
-	if (GetCharacterCurrentEquippedWeaponType() != ERPGGladiatorWeaponType::GreatSword)
-		URPGGreatSwordResolveAbility::RevokeFor(GetOwner());
+	IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::EquipmentChanged);
 	if (CollisionWeapon.Get() != GetCharacterCurrentEquippedWeapon())
 	{
 		StopWeaponCollision();

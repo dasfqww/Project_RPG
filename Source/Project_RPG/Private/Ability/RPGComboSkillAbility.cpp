@@ -2,7 +2,6 @@
 
 
 #include "Ability/RPGComboSkillAbility.h"
-#include "Ability/Skill/RPGGreatSwordResolveAbility.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputPress.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputRelease.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
@@ -25,6 +24,7 @@
 #include <DataTable/SkillData.h>
 #include "FunctionLibrary/RPGAbilityFunctionLibrary.h"
 #include "RPGGameplayTags.h"
+#include "Skill/RPGClassSkillPolicy.h"
 
 #include "RPGDebugHelper.h"
 
@@ -40,8 +40,10 @@ void URPGComboSkillAbility::ActivateAbility(const FGameplayAbilitySpecHandle Han
 	const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, 
 	const FGameplayEventData* TriggerEventData)
 {
-	++ResolveDamageSerial;
-	bStartedDuringBerserk = URPGGreatSwordResolveAbility::IsBerserk(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+	++ComboExecutionSerial;
+	const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+	const auto* Policy = IRPGClassSkillPolicy::FindFor(Avatar);
+	bStartedWithClassComboGainSuppressed = Policy && Policy->SuppressesBasicComboGain(Avatar);
 	if (GetWorld())
 	{
 		GetWorld()->GetTimerManager().ClearTimer(ComboCountResetTimerHandle);
@@ -82,9 +84,9 @@ void URPGComboSkillAbility::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	bool bReplicateEndAbility, bool bWasCancelled)
 {
 	if (!IsEndAbilityValid(Handle, ActorInfo)) return;
-	const uint64 EndingSerial = ++ResolveDamageSerial;
-	ResolveCurrentStep = INDEX_NONE;
-	if (bWasCancelled) { ResolveComboHitSteps.Reset(); ResolveStepCount = 0; }
+	const uint64 EndingSerial = ++ComboExecutionSerial;
+	PlayingComboStep = INDEX_NONE;
+	if (bWasCancelled) { ConfirmedComboHitSteps.Reset(); TrackedComboStepCount = 0; }
 	bComboInputHeld = false;
 	bAdvanceBuffered = false;
 	bHasNextComboSection = false;
@@ -97,7 +99,7 @@ void URPGComboSkillAbility::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	BossAttackController.Reset();
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 
-	if (GetWorld() && ResolveDamageSerial == EndingSerial && !IsActive())
+	if (GetWorld() && ComboExecutionSerial == EndingSerial && !IsActive())
 	{
 		GetWorld()->GetTimerManager().SetTimer(
 			ComboCountResetTimerHandle,
@@ -136,17 +138,17 @@ void URPGComboSkillAbility::PlaySkillMontage()
 	}
 	// The existing chain may continue across quick presses. Only a contiguous,
 	// authored full chain from its first section can earn the completion credit.
-	if (CurrentComboCount == InitComboCount || ResolveComboMontage.Get() != SelectedAttackData->MontageToPlay)
+	if (CurrentComboCount == InitComboCount || ConfirmedComboMontage.Get() != SelectedAttackData->MontageToPlay)
 	{
-		ResolveComboHitSteps.Reset();
-		bResolveComboAwarded = false;
-		ResolveComboMontage = SelectedAttackData->MontageToPlay;
-		ResolveStepCount = SelectedAttackData->SectionNamesToPlay.Num();
-		if (ResolveStepCount < 1 || ResolveStepCount > 32 || CurrentComboCount != InitComboCount) ResolveStepCount = 0;
-		for (int32 Offset = 0; Offset < ResolveStepCount; ++Offset)
+		ConfirmedComboHitSteps.Reset();
+		bReportedComboCompletion = false;
+		ConfirmedComboMontage = SelectedAttackData->MontageToPlay;
+		TrackedComboStepCount = SelectedAttackData->SectionNamesToPlay.Num();
+		if (TrackedComboStepCount < 1 || TrackedComboStepCount > 32 || CurrentComboCount != InitComboCount) TrackedComboStepCount = 0;
+		for (int32 Offset = 0; Offset < TrackedComboStepCount; ++Offset)
 		{
 			const auto* Section = SelectedAttackData->SectionNamesToPlay.Find(InitComboCount + Offset);
-			if (!Section || !SelectedAttackData->MontageToPlay->IsValidSectionName(*Section)) { ResolveStepCount = 0; break; }
+			if (!Section || !SelectedAttackData->MontageToPlay->IsValidSectionName(*Section)) { TrackedComboStepCount = 0; break; }
 		}
 	}
 	UAbilityTask_PlayMontageAndWait* PlayAttackTask =
@@ -174,7 +176,7 @@ void URPGComboSkillAbility::PlaySkillMontage()
 
 void URPGComboSkillAbility::SetPlayingComboStep()
 {
-	ResolveCurrentStep = CurrentComboCount;
+	PlayingComboStep = CurrentComboCount;
 	bAdvanceNotifyReached = false;
 	bHasNextComboSection =
 		ActiveAttackSectionData->SectionNamesToPlay.Contains(CurrentComboCount + 1);
@@ -193,7 +195,7 @@ void URPGComboSkillAbility::OnComboAdvanceEvent(FGameplayEventData Payload)
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 	UAnimInstance* Anim = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
 	UAnimMontage* Montage = ActiveAttackSectionData->MontageToPlay;
-	const FName* CurrentSection = ActiveAttackSectionData->SectionNamesToPlay.Find(ResolveCurrentStep);
+	const FName* CurrentSection = ActiveAttackSectionData->SectionNamesToPlay.Find(PlayingComboStep);
 	if (!ASC || ASC->GetAnimatingAbility() != this || ASC->GetCurrentMontage() != Montage ||
 		!Anim || !Anim->Montage_IsPlaying(Montage) || !CurrentSection ||
 		Anim->Montage_GetCurrentSection(Montage) != *CurrentSection)
@@ -233,13 +235,16 @@ void URPGComboSkillAbility::OnComboMontageCompleted()
 	{
 		return;
 	}
-	const uint64 CompletionSerial = ResolveDamageSerial;
-	if (!bHasNextComboSection && !bResolveComboAwarded && ResolveStepCount > 0
-		&& ResolveComboHitSteps.Num() == ResolveStepCount)
+	const uint64 CompletionSerial = ComboExecutionSerial;
+	if (!bHasNextComboSection && !bReportedComboCompletion && TrackedComboStepCount > 0
+		&& ConfirmedComboHitSteps.Num() == TrackedComboStepCount)
 	{
-		bResolveComboAwarded = true;
-		URPGGreatSwordResolveAbility::AwardCompletedBasicCombo(*this);
-		if (!IsActive() || ResolveDamageSerial != CompletionSerial) return;
+		bReportedComboCompletion = true;
+		if (const auto* Policy = IRPGClassSkillPolicy::FindFor(GetAvatarActorFromActorInfo()))
+		{
+			Policy->OnBasicComboCompleted(*this);
+		}
+		if (!IsActive() || ComboExecutionSerial != CompletionSerial) return;
 	}
 
 	// Older montages without a combo notify advance at the end of the section.
@@ -382,14 +387,14 @@ int32 URPGComboSkillAbility::GetCapturedBossEncounter(APawn* Source, URPGBossThr
 bool URPGComboSkillAbility::ApplyLegacyDamageToServerHit(const FHitResult& ServerHit,
 	const FGameplayEffectSpecHandle& DamageSpec)
 {
-	const uint64 Serial = ResolveDamageSerial;
-	const int32 Step = ResolveCurrentStep;
+	const uint64 Serial = ComboExecutionSerial;
+	const int32 Step = PlayingComboStep;
 	AActor* Target = ServerHit.GetActor();
 	auto* Threat = Target ? Target->FindComponentByClass<URPGBossThreatComponent>() : nullptr;
 	if (!Threat)
 	{
 		const bool bApplied = Super::ApplyLegacyDamageToServerHit(ServerHit, DamageSpec);
-		RecordResolveComboHit(Step, Serial, bApplied);
+		RecordConfirmedComboHit(Step, Serial, bApplied);
 		return bApplied;
 	}
 	APawn* Source = Cast<APawn>(GetAvatarActorFromActorInfo());
@@ -405,23 +410,23 @@ bool URPGComboSkillAbility::ApplyLegacyDamageToServerHit(const FHitResult& Serve
 	bool bThreatAdded = false;
 	const bool bApplied = Threat->ApplyDamageFromServerHit(Source, ValidatedHit, DamageSpec, Encounter,
 		BuildLegacyDamageSecurityProfile(), HealthDamage, bThreatAdded);
-	RecordResolveComboHit(Step, Serial, bApplied && HealthDamage > 0.f);
+	RecordConfirmedComboHit(Step, Serial, bApplied && HealthDamage > 0.f);
 	return bApplied;
 }
 
-void URPGComboSkillAbility::RecordResolveComboHit(int32 Step, uint64 Serial, bool bApplied)
+void URPGComboSkillAbility::RecordConfirmedComboHit(int32 Step, uint64 Serial, bool bApplied)
 {
-	if (bApplied && IsActive() && ResolveDamageSerial == Serial && ResolveCurrentStep == Step && ResolveStepCount > 0
-		&& Step >= InitComboCount && Step - InitComboCount < ResolveStepCount
-		&& URPGGreatSwordResolveAbility::IsConfiguredFor(GetAvatarActorFromActorInfo())) ResolveComboHitSteps.Add(Step);
+	if (bApplied && IsActive() && ComboExecutionSerial == Serial && PlayingComboStep == Step && TrackedComboStepCount > 0
+		&& Step >= InitComboCount && Step - InitComboCount < TrackedComboStepCount
+		&& IRPGClassSkillPolicy::FindFor(GetAvatarActorFromActorInfo())) ConfirmedComboHitSteps.Add(Step);
 }
 
 void URPGComboSkillAbility::ResetComboCount()
 {
-	++ResolveDamageSerial;
-	bStartedDuringBerserk = false;
-	ResolveComboHitSteps.Reset(); ResolveStepCount = 0; ResolveCurrentStep = INDEX_NONE;
-	ResolveComboMontage.Reset(); bResolveComboAwarded = false;
+	++ComboExecutionSerial;
+	bStartedWithClassComboGainSuppressed = false;
+	ConfirmedComboHitSteps.Reset(); TrackedComboStepCount = 0; PlayingComboStep = INDEX_NONE;
+	ConfirmedComboMontage.Reset(); bReportedComboCompletion = false;
 	CurrentComboCount = InitComboCount;
 	//Debug::Print(TEXT("Current Combo Count Reset.."));
 }
