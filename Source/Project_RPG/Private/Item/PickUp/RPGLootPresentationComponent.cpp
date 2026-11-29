@@ -23,7 +23,8 @@ namespace RPGLootPresentation
 		{
 		case ERPGLootRarity::Uncommon: return TEXT("Abstract_Pop_03_Cue");
 		case ERPGLootRarity::Rare: return TEXT("Special_Musical_01_Cue");
-		case ERPGLootRarity::Epic: return TEXT("Special_Powerup_04_Cue");
+		case ERPGLootRarity::Epic:
+		case ERPGLootRarity::Unique: return TEXT("Special_Powerup_04_Cue");
 		case ERPGLootRarity::Legendary: return TEXT("Special_Powerup_10_Cue");
 		default: return TEXT("Pop_02_Cue");
 		}
@@ -75,6 +76,7 @@ FName URPGLootPresentationComponent::DefaultEffectName(const ERPGLootRarity InRa
 	case ERPGLootRarity::Uncommon: return TEXT("NE_drop_effects06");
 	case ERPGLootRarity::Rare: return TEXT("NE_drop_effects03");
 	case ERPGLootRarity::Epic: return TEXT("NE_drop_effects04");
+	case ERPGLootRarity::Unique: return TEXT("NE_drop_effects07");
 	case ERPGLootRarity::Legendary: return TEXT("NE_drop_effects01");
 	default: return TEXT("NE_drop_effect05");
 	}

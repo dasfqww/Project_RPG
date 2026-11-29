@@ -16,7 +16,12 @@ class USoundConcurrency;
 UENUM(BlueprintType)
 enum class ERPGLootRarity : uint8
 {
-	Common, Uncommon, Rare, Epic, Legendary
+	Common = 0,
+	Uncommon = 1,
+	Rare = 2,
+	Epic = 3,
+	Unique = 5,
+	Legendary = 4 // Preserve the existing value for authored pickups.
 };
 
 /** One logical drop. Server clock prevents relevance/asset loading from replaying the toss. */

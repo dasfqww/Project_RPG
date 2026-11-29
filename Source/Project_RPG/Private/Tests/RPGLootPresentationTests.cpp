@@ -81,14 +81,23 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGLootAuthoredAssetsTest, "ProjectRPG.Item.Lo
 bool FRPGLootAuthoredAssetsTest::RunTest(const FString&)
 {
 	TSet<FName> Variants;
-	for (int32 Tier = 0; Tier < 5; ++Tier)
+	const UEnum* Rarities = StaticEnum<ERPGLootRarity>();
+	TestEqual(TEXT("Existing Legendary value"), static_cast<uint8>(ERPGLootRarity::Legendary), uint8{4});
+	TestEqual(TEXT("Unique immediately follows Epic in Blueprint"),
+		Rarities->GetIndexByValue(static_cast<int64>(ERPGLootRarity::Unique)),
+		Rarities->GetIndexByValue(static_cast<int64>(ERPGLootRarity::Epic)) + 1);
+	TestEqual(TEXT("Legendary immediately follows Unique in Blueprint"),
+		Rarities->GetIndexByValue(static_cast<int64>(ERPGLootRarity::Legendary)),
+		Rarities->GetIndexByValue(static_cast<int64>(ERPGLootRarity::Unique)) + 1);
+	for (const ERPGLootRarity Rarity : {ERPGLootRarity::Common, ERPGLootRarity::Uncommon, ERPGLootRarity::Rare,
+		ERPGLootRarity::Epic, ERPGLootRarity::Unique, ERPGLootRarity::Legendary})
 	{
-		const FName Name = URPGLootPresentationComponent::DefaultEffectName(static_cast<ERPGLootRarity>(Tier));
+		const FName Name = URPGLootPresentationComponent::DefaultEffectName(Rarity);
 		Variants.Add(Name);
 		const FString Path = FString::Printf(TEXT("/Game/DrapEffet/VFX/%s.%s"), *Name.ToString(), *Name.ToString());
 		TestNotNull(*Path, LoadObject<UNiagaraSystem>(nullptr, *Path));
 	}
-	TestEqual(TEXT("Five distinct authored rarity variants"), Variants.Num(), 5);
+	TestEqual(TEXT("Six distinct authored rarity variants"), Variants.Num(), 6);
 	for (const TCHAR* Cue : {TEXT("Pop_02_Cue"), TEXT("Abstract_Pop_03_Cue"), TEXT("Special_Musical_01_Cue"),
 		TEXT("Special_Powerup_04_Cue"), TEXT("Special_Powerup_10_Cue")})
 	{

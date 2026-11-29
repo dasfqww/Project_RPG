@@ -39,7 +39,12 @@
 | Uncommon | NE_drop_effects06 | Abstract_Pop_03_Cue |
 | Rare | NE_drop_effects03 | Special_Musical_01_Cue |
 | Epic | NE_drop_effects04 | Special_Powerup_04_Cue |
+| Unique | NE_drop_effects07 | Special_Powerup_04_Cue |
 | Legendary | NE_drop_effects01 | Special_Powerup_10_Cue |
+
+픽업 Blueprint에서 유니크는 영웅 다음, 전설 앞에 표시된다. 저장된 전설 값 4를 유지하며
+유니크는 값 5를 사용한다. 유니크는 기존 cook 라벨에 포함된 Niagara를 사용하고 착지음은
+영웅과 공유한다.
 
 사운드는 기존 `Interface_And_Item_Sounds/Cues`를 사용한다. 공통
 `SC_LootDrops`는 최대 4개 음성과 짧은 재트리거 간격으로 다량 드롭의 소리 중첩을 제한한다.
