@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
 
@@ -269,7 +270,19 @@ internal sealed class TownChannelPool : BackgroundService
                     continue;
                 }
                 var destination = FindAvailable(source.World, region);
-                if (destination == null && CanLaunch()) destination = Launch(source.World, region);
+                if (destination == null && CanLaunch())
+                {
+                    try
+                    {
+                        destination = Launch(source.World, region);
+                    }
+                    catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+                    {
+                        log.LogWarning(e, "Could not start the {Region} channel for a handoff from port {Port}", region, source.Port);
+                        WriteReply(reply, "unavailable");
+                        continue;
+                    }
+                }
                 if (destination == null)
                 {
                     if (workers.Any(w => w.Closing != null)) continue;
