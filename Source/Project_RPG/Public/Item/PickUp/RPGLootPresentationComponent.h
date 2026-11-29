@@ -76,6 +76,9 @@ public:
 	/** Empty uses a rarity-specific cue from Interface_And_Item_Sounds. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Loot|Audio")
 	TSoftObjectPtr<USoundBase> LandingSound;
+	/** Empty uses the default launch cue for this rarity. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Loot|Audio")
+	TSoftObjectPtr<USoundBase> LaunchSound;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Loot|Audio")
 	TSoftObjectPtr<USoundBase> CollectedSound;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Loot|Audio")
@@ -89,14 +92,17 @@ private:
 	UFUNCTION(NetMulticast, Reliable) void MulticastCollected(FGuid DropId);
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SourceMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> VisualMesh;
+	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> FlightGlow;
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> Beam;
 	UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
 	TSharedPtr<FStreamableHandle> AssetLoad;
 	TSoftObjectPtr<UNiagaraSystem> ResolvedEffect;
 	TSoftObjectPtr<USoundBase> ResolvedLandingSound;
+	TSoftObjectPtr<USoundBase> ResolvedLaunchSound;
 	FGuid PresentedDropId;
 	FGuid CollectedDropId;
 	bool bLanded = false;
+	bool bLaunchSoundPlayed = false;
 	bool bAvailable = true;
 	bool bSourceWasVisible = false;
 
@@ -104,7 +110,9 @@ private:
 	void RefreshDrop();
 	void LoadPresentationAssets();
 	void UpdatePresentation();
+	UNiagaraComponent* CreateEffect(USceneComponent* Parent, FName Name, float Scale);
+	void ClearFlightGlow();
 	void Land(bool bPlaySound);
 	void ResetPresentation();
-	void PlayCue(USoundBase* Sound, float Volume);
+	void PlayCue(USoundBase* Sound, FVector Location, float Volume);
 };

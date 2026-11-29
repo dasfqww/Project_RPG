@@ -129,8 +129,9 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 	auto* Component = NewObject<URPGLootPresentationComponent>(Owner);
 	Owner->AddInstanceComponent(Component);
 	Component->RegisterComponent();
-	Component->BeginDropFlight(FGuid::NewGuid(), FVector(0, 0, 100), 0);
+	Component->BeginDropFlight(FGuid::NewGuid(), FVector(0, 0, 100), 4);
 	Owner->DispatchBeginPlay();
+	TestEqual(TEXT("Presentation waits for its scheduled launch"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 0);
 	UStaticMeshComponent* Proxy = nullptr;
 	for (auto* Mesh : TInlineComponentArray<UStaticMeshComponent*>(Owner))
 		if (Mesh != Root) Proxy = Cast<UStaticMeshComponent>(Mesh);
@@ -147,7 +148,12 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 		Component->TickComponent(0.35f, LEVELTICK_All, nullptr);
 		TestEqual(TEXT("Logical anchor stays fixed during flight"), Owner->GetActorLocation(), FVector(150, 0, 5));
 		TestTrue(TEXT("Visual mesh clears the landing point"), Proxy->GetComponentLocation().Z > 100);
-		TestEqual(TEXT("Ground beam waits for landing"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 0);
+		const TInlineComponentArray<UNiagaraComponent*> FlightEffects(Owner);
+		TestEqual(TEXT("One glow follows the airborne item"), FlightEffects.Num(), 1);
+		if (FlightEffects.Num() == 1)
+			TestEqual(TEXT("Flight glow follows the presentation mesh"), FlightEffects[0]->GetAttachParent(), static_cast<USceneComponent*>(Proxy));
+		Component->TickComponent(0.01f, LEVELTICK_All, nullptr);
+		TestEqual(TEXT("Repeated ticks do not duplicate the flight glow"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 1);
 		World->TimeSeconds = 1;
 		Component->TickComponent(0.65f, LEVELTICK_All, nullptr);
 		const TInlineComponentArray<UNiagaraComponent*> Beams(Owner);
@@ -155,6 +161,7 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 		if (Beams.Num() == 1)
 		{
 			auto* Beam = CastChecked<UNiagaraComponent>(Beams[0]);
+			TestEqual(TEXT("Landing replaces the flight glow"), Beam->GetAttachParent(), static_cast<USceneComponent*>(Root));
 			TestTrue(TEXT("Beam scale ignores authored item scale"), Beam->GetComponentScale().Equals(FVector(0.6f)));
 			Component->SetPickupAvailable(false);
 			TestFalse(TEXT("Pending claim hides its beam"), Beam->IsVisible());

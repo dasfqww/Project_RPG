@@ -31,6 +31,17 @@ namespace RPGLootPresentation
 
 	constexpr float SettleDuration = 0.18f;
 	constexpr double SoundGrace = 0.25;
+	const TCHAR* LaunchCue(ERPGLootRarity Rarity)
+	{
+		switch (Rarity)
+		{
+		case ERPGLootRarity::Epic: return TEXT("Special_Musical_01_Cue");
+		case ERPGLootRarity::Unique: return TEXT("Special_Powerup_10_Cue");
+		case ERPGLootRarity::Legendary: return TEXT("Special_Powerup_04_Cue");
+		default: return TEXT("Abstract_Pop_03_Cue");
+		}
+	}
+
 	const TCHAR* LandingCue(ERPGLootRarity Rarity)
 	{
 		switch (Rarity)
@@ -159,7 +170,11 @@ void URPGLootPresentationComponent::LoadPresentationAssets()
 	const FString Cue = RPGLootPresentation::LandingCue(Rarity);
 	ResolvedLandingSound = LandingSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
 		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
-	TArray<FSoftObjectPath> Paths = {ResolvedEffect.ToSoftObjectPath(), ResolvedLandingSound.ToSoftObjectPath()};
+	const FString StartCue = RPGLootPresentation::LaunchCue(Rarity);
+	ResolvedLaunchSound = LaunchSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
+		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
+	TArray<FSoftObjectPath> Paths = {ResolvedEffect.ToSoftObjectPath(), ResolvedLandingSound.ToSoftObjectPath(),
+		ResolvedLaunchSound.ToSoftObjectPath()};
 	if (!CollectedSound.IsNull()) Paths.Add(CollectedSound.ToSoftObjectPath());
 	if (!SoundConcurrency.IsNull()) Paths.Add(SoundConcurrency.ToSoftObjectPath());
 	AssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
@@ -177,8 +192,10 @@ void URPGLootPresentationComponent::OnRep_Flight()
 
 void URPGLootPresentationComponent::ResetPresentation()
 {
+	ClearFlightGlow();
 	if (Beam) { Beam->DestroyComponent(); Beam = nullptr; }
 	bLanded = false;
+	bLaunchSoundPlayed = false;
 	SetComponentTickEnabled(false);
 	if (VisualMesh)
 	{
@@ -211,6 +228,16 @@ void URPGLootPresentationComponent::UpdatePresentation()
 		VisualMesh->SetWorldLocation(Position);
 		const float Turn = ((Flight.Seed & 1) ? 1.f : -1.f) * 360.f * (1.f - Alpha);
 		VisualMesh->SetRelativeRotation(FRotator(0.f, Turn, 25.f * FMath::Sin(PI * Alpha)));
+		if (Age >= 0 && bAvailable)
+		{
+			if (!FlightGlow && ResolvedEffect.IsValid())
+				FlightGlow = CreateEffect(VisualMesh, TEXT("LootFlightGlow"), FMath::Clamp(EffectScale, 0.1f, 3.f) * 0.6f);
+			if (!bLaunchSoundPlayed && Age <= RPGLootPresentation::SoundGrace && ResolvedLaunchSound.IsValid())
+			{
+				bLaunchSoundPlayed = true;
+				PlayCue(ResolvedLaunchSound.Get(), Flight.Origin, SoundVolume * 0.6f);
+			}
+		}
 		SetComponentTickEnabled(true);
 		return;
 	}
@@ -222,31 +249,42 @@ void URPGLootPresentationComponent::UpdatePresentation()
 	SetComponentTickEnabled(SinceLanding < RPGLootPresentation::SettleDuration);
 }
 
+UNiagaraComponent* URPGLootPresentationComponent::CreateEffect(USceneComponent* Parent, const FName Name, const float Scale)
+{
+	auto* Effect = NewObject<UNiagaraComponent>(GetOwner(), Name);
+	Effect->SetupAttachment(Parent);
+	// Keep the glow upright and independent of scaled or spinning item meshes.
+	Effect->SetAbsolute(false, true, true);
+	Effect->SetWorldRotation(FRotator::ZeroRotator);
+	Effect->SetWorldScale3D(FVector(Scale));
+	Effect->SetAsset(ResolvedEffect.Get());
+	Effect->SetAutoActivate(false);
+	const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
+	Effect->SetCustomPrimitiveDataVector4(RPGLootPresentation::RarityTintIndex, FVector4(Tint.R, Tint.G, Tint.B, Tint.A));
+	Effect->RegisterComponent();
+	Effect->SetVisibility(bAvailable);
+	Effect->Activate(true);
+	return Effect;
+}
+
+void URPGLootPresentationComponent::ClearFlightGlow()
+{
+	if (FlightGlow) { FlightGlow->DestroyComponent(); FlightGlow = nullptr; }
+}
+
 void URPGLootPresentationComponent::Land(const bool bPlaySound)
 {
 	bLanded = true;
+	ClearFlightGlow();
 	if (ResolvedEffect.IsValid() && !Beam && GetOwner() && PresentedDropId != CollectedDropId)
-	{
-		Beam = NewObject<UNiagaraComponent>(GetOwner(), TEXT("LootGroundBeam"));
-		Beam->SetupAttachment(GetOwner()->GetRootComponent());
-		// Ground effect stays upright and independent of scaled weapon/potion meshes.
-		Beam->SetAbsolute(false, true, true);
-		Beam->SetWorldRotation(FRotator::ZeroRotator);
-		Beam->SetWorldScale3D(FVector(FMath::Clamp(EffectScale, 0.1f, 3.f)));
-		Beam->SetAsset(ResolvedEffect.Get());
-		Beam->SetAutoActivate(false);
-		const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
-		Beam->SetCustomPrimitiveDataVector4(RPGLootPresentation::RarityTintIndex, FVector4(Tint.R, Tint.G, Tint.B, Tint.A));
-		Beam->RegisterComponent();
-		Beam->SetVisibility(bAvailable);
-		Beam->Activate(true);
-	}
-	if (bPlaySound && bAvailable) PlayCue(ResolvedLandingSound.Get(), SoundVolume);
+		Beam = CreateEffect(GetOwner()->GetRootComponent(), TEXT("LootGroundBeam"), FMath::Clamp(EffectScale, 0.1f, 3.f));
+	if (bPlaySound && bAvailable) PlayCue(ResolvedLandingSound.Get(), GetOwner()->GetActorLocation(), SoundVolume);
 }
 
 void URPGLootPresentationComponent::SetPickupAvailable(const bool bInAvailable)
 {
 	bAvailable = bInAvailable;
+	if (FlightGlow) FlightGlow->SetVisibility(bAvailable);
 	if (Beam) Beam->SetVisibility(bAvailable && PresentedDropId != CollectedDropId);
 }
 
@@ -255,7 +293,7 @@ void URPGLootPresentationComponent::SetFocused(const bool bFocused)
 	if (VisualMesh) VisualMesh->SetRenderCustomDepth(bFocused);
 }
 
-void URPGLootPresentationComponent::PlayCue(USoundBase* Sound, const float Volume)
+void URPGLootPresentationComponent::PlayCue(USoundBase* Sound, const FVector Location, const float Volume)
 {
 	if (!Sound || !GetOwner() || GetNetMode() == NM_DedicatedServer) return;
 	if (!SpatialAttenuation)
@@ -266,7 +304,7 @@ void URPGLootPresentationComponent::PlayCue(USoundBase* Sound, const float Volum
 		SpatialAttenuation->Attenuation.AttenuationShapeExtents = FVector(120.f);
 		SpatialAttenuation->Attenuation.FalloffDistance = 1500.f;
 	}
-	UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation(),
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Location,
 		FMath::Clamp(Volume, 0.f, 1.f), 1.f, 0.f, SpatialAttenuation, SoundConcurrency.Get());
 }
 
@@ -280,9 +318,10 @@ void URPGLootPresentationComponent::MulticastCollected_Implementation(const FGui
 	if (!DropId.IsValid() || DropId != Flight.DropId || CollectedDropId == DropId) return;
 	CollectedDropId = DropId;
 	SetComponentTickEnabled(false);
+	ClearFlightGlow();
 	if (Beam) { Beam->DestroyComponent(); Beam = nullptr; }
 	if (VisualMesh) VisualMesh->SetVisibility(false);
-	PlayCue(CollectedSound.Get(), SoundVolume * 0.7f);
+	PlayCue(CollectedSound.Get(), GetOwner()->GetActorLocation(), SoundVolume * 0.7f);
 }
 
 void URPGLootPresentationComponent::TickComponent(const float DeltaTime, const ELevelTick TickType,
