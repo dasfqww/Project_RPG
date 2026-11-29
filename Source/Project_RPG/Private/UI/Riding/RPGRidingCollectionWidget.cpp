@@ -1,4 +1,5 @@
 #include "UI/Riding/RPGRidingCollectionWidget.h"
+#include "Manager/UIManager.h"
 #include "UI/Riding/RPGRidingPreferencesWidget.h"
 #include "UI/Riding/RPGMountQuickSlots.h"
 #include "UI/Riding/RPGMountDragDrop.h"
@@ -616,8 +617,21 @@ void URPGRidingCollectionWidget::CloseScreen()
     PreferencesOwner.Reset(); Registration.Reset(); RegistrationIds.Reset(); RegistrationSnapshot.Invalidate(); RegistrationReview.Invalidate(); SelectedRegistration.Invalidate();
     if (IsInViewport() || GetParent()) RemoveFromParent(); OnClosed.Broadcast();
 }
+void URPGRidingCollectionWidget::HandleEscape()
+{
+    if (Pages && Pages->GetActiveWidgetIndex() != 0) BackToCollection();
+    else CloseScreen();
+}
+
 FReply URPGRidingCollectionWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
-{ if (Event.GetKey() == EKeys::Escape) { if (Pages && Pages->GetActiveWidgetIndex() != 0) BackToCollection(); else CloseScreen(); return FReply::Handled(); } return Super::NativeOnKeyDown(Geometry, Event); }
+{
+    if (Event.GetKey() == EKeys::Escape)
+    {
+        if (!Event.IsRepeat() && !UUIManager::Get(this)->CloseTopPanel(this)) HandleEscape();
+        return FReply::Handled();
+    }
+    return Super::NativeOnKeyDown(Geometry, Event);
+}
 
 void URPGRidingCollectionWidget::SetPreferencesOwner(TSharedRef<FRPGRidingPreferencesClient> InOwner)
 { PreferencesOwner = InOwner; if (PreferencesPanel) PreferencesPanel->SetOwner(InOwner); }

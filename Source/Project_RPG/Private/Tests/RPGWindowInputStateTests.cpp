@@ -197,4 +197,41 @@ bool FRPGIndependentWindowStackTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGModalPanelPolicyTest,
+	"ProjectRPG.Item.UI.IndependentWindows.ModalCloseAndInput",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGModalPanelPolicyTest::RunTest(const FString&)
+{
+	using namespace RPGWindowInputStateTests;
+	FFixture Fixture;
+	if (!TestNotNull(TEXT("Window controller"), Fixture.Controller)) return false;
+	FRPGWindowInputState State;
+	State.BeginWindow(*Fixture.Controller, *Fixture.Inventory);
+	Fixture.Equipment->SetIsEnabled(false);
+	State.BeginWindow(*Fixture.Controller, *Fixture.Equipment);
+	int32 Requests = 0;
+	State.BeginWindow(*Fixture.Controller, *Fixture.Skill, 120, true,
+		FSimpleDelegate::CreateLambda([&]
+		{
+			// The feature can consume a close request without actually closing.
+			if (++Requests == 2) State.EndWindow(*Fixture.Skill);
+		}));
+
+	TestFalse(TEXT("Modal disables the previously enabled normal panel"), Fixture.Inventory->GetIsEnabled());
+	TStrongObjectPtr<URPGWidgetBase> Other(NewObject<URPGWidgetBase>());
+	Other->Initialize();
+	TestFalse(TEXT("Even a higher normal layer cannot open over a modal"),
+		State.BeginWindow(*Fixture.Controller, *Other, 250));
+	State.RaiseWindow(*Fixture.Inventory);
+	TestTrue(TEXT("Normal panel cannot steal modal focus"), State.GetTopWindow() == Fixture.Skill.Get());
+	TestTrue(TEXT("A close request may be handled in place"), State.RequestCloseTopWindow() && State.ContainsWindow(*Fixture.Skill));
+	TestTrue(TEXT("Next close request removes only the modal"), State.RequestCloseTopWindow() && !State.ContainsWindow(*Fixture.Skill));
+	TestTrue(TEXT("Normal panel regains its input"), Fixture.Inventory->GetIsEnabled());
+	TestFalse(TEXT("Originally disabled panel stays disabled"), Fixture.Equipment->GetIsEnabled());
+	State.Reset();
+	TestFalse(TEXT("Window input locks are released"), Fixture.Controller->IsMoveInputIgnored());
+	return true;
+}
+
 #endif

@@ -33,7 +33,6 @@
 #include "GameFramework/DefaultPawn.h"
 #include "Components/SphereComponent.h"
 #include "Manager/UIManager.h"
-#include "Component/UI/RPGSkillWindowComponent.h"
 #include "UI/RPGWindowInputState.h"
 #include "Slate/SGameLayerManager.h"
 #include "Widgets/SOverlay.h"
@@ -573,9 +572,8 @@ bool FRPGNarrativeNPCTest::RunTest(const FString&)
     auto* Instructor = Fixture.World->SpawnActor<ARPGNarrativeNPC>();
     if (!Controller || !Pawn || !Contact || !Instructor) return false;
     Controller->SetPlayer(Fixture.Player); Fixture.World->AddController(Controller); Controller->Possess(Pawn);
-    auto* Skills = NewObject<URPGSkillWindowComponent>(Controller);
-    Controller->AddInstanceComponent(Skills); Skills->RegisterComponent();
-    auto SharedInput = MakeShared<FRPGWindowInputState>(); Skills->SetWindowInputState(SharedInput);
+    const auto SharedInput = UUIManager::Get(Fixture.Player)->GetPanelState();
+    if (!TestTrue(TEXT("Local player owns the common panel state"), SharedInput.IsValid())) return false;
     Controller->SetIgnoreMoveInput(true); // An unrelated counted lock must survive NPC close.
     FRPGNarrativeTestAccess::ConfigureNPC(Contact, {TEXT("DEV.Contact.Offer"), TEXT("DEV.Contact.Explain"), TEXT("DEV.Contact.Report")});
     FRPGNarrativeTestAccess::ConfigureNPC(Instructor, {TEXT("DEV.Instructor.Explain")});
@@ -590,7 +588,7 @@ bool FRPGNarrativeNPCTest::RunTest(const FString&)
     static_cast<IInteractionInterface*>(Contact)->Interact(Controller);
     auto* Panel = Contact->GetOpenDialogue(Controller);
     if (!TestNotNull(TEXT("Interface opens LocalPlayer viewport panel"), Panel)) return false;
-    TestTrue(TEXT("NPC uses the controller's existing window input state"), SharedInput->ContainsWindow(*Panel));
+    TestTrue(TEXT("NPC uses the local player's common panel state"), SharedInput->ContainsWindow(*Panel));
     TestTrue(TEXT("NPC exposes mouse cursor"), Controller->bShowMouseCursor);
     if (!TestTrue(TEXT("NPC refresh callback"), Transport->Complete(Snapshot(0)))) return false;
     const int32 Sends = Transport->Sends;
@@ -649,7 +647,6 @@ bool FRPGNarrativeNPCTest::RunTest(const FString&)
     TestFalse(TEXT("No new progress from lifetime changes"), Flow->HasPendingChoice());
     TestTrue(TEXT("Only confirmed objective persisted"), Flow->GetQuestManager()->HasRevision(Character, 2));
     TestTrue(TEXT("LocalPlayer UI stack released"), !UUIManager::Get(Fixture.Player)->HasUIOpen());
-    Skills->DestroyComponent(); // Exercise the generic-controller fallback after the shared-controller path.
     auto* Guide = Fixture.World->SpawnActor<ARPGNarrativeNPC>();
     FRPGNarrativeTestAccess::ConfigureNPC(Guide, {TEXT("INFO.Start")});
     if (!TestTrue(TEXT("Information NPC opens"), Guide->OpenDialogue(Controller))) return false;
@@ -660,7 +657,7 @@ bool FRPGNarrativeNPCTest::RunTest(const FString&)
     TestTrue(TEXT("NPC information back"), Click(TEXT("INFO.Topic"), TEXT("back")));
     TestTrue(TEXT("NPC information close"), Click(TEXT("INFO.Start"), TEXT("close")));
     TestEqual(TEXT("NPC information navigation sends no command"), Transport->Sends, BeforeInformation);
-    TestTrue(TEXT("Fallback NPC widget can rebind without duplicating input locks"), Panel->OpenForNPC(Character, Guide));
+    TestTrue(TEXT("NPC widget can rebind without duplicating input locks"), Panel->OpenForNPC(Character, Guide));
     Transport->Complete(InformationSnapshot(false, 2)); Panel->FocusNPCInput();
     TestTrue(TEXT("Escape is handled by NPC window"), FRPGNarrativeTestAccess::BackNPC(Panel));
     TestFalse(TEXT("Escape closes viewport"), Panel->IsInViewport());

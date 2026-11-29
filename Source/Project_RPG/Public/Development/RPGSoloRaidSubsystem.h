@@ -7,7 +7,6 @@
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class URPGSoloRaidPanel;
-class FRPGWindowInputState;
 struct FKey;
 
 /** Explicit local developer workbench. Never created in Shipping or normal sessions. */
@@ -55,7 +54,6 @@ private:
     TWeakObjectPtr<AActor> LastTarget;
     TWeakObjectPtr<class ARPGPlayer> LastPlayerPawn;
     UPROPERTY(Transient) TObjectPtr<URPGSoloRaidPanel> Panel;
-    TSharedPtr<FRPGWindowInputState> PanelInput;
     double NextPoll = 0;
     double NextReport = 0;
     int32 BotIndex = -1;

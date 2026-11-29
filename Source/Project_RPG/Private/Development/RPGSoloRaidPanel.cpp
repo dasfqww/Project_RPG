@@ -7,7 +7,7 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
-#include "UI/RPGWindowInputState.h"
+#include "Manager/UIManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -100,17 +100,17 @@ void URPGSoloRaidSubsystem::TogglePanel()
     Panel = CreateWidget<URPGSoloRaidPanel>(PC);
     if (!Panel) return;
     Panel->SetWorkbench(this);
-    PanelInput = MakeShared<FRPGWindowInputState>();
-    // Use the existing counted input-lock/focus restoration contract.
     PC->FlushPressedKeys();
-    Panel->AddToPlayerScreen(250);
-    PanelInput->BeginWindow(*PC, *Panel, 250);
-    PanelInput->FocusWindow(*Panel);
+    if (!UUIManager::Get(PC)->OpenPanel(*Panel, 250,
+        FSimpleDelegate::CreateUObject(this, &ThisClass::ClosePanel), ERPGPanelInput::GameAndUI, true))
+    {
+        ClosePanel();
+        return;
+    }
     UE_LOG(LogTemp, Display, TEXT("SOLO_RAID_PANEL Open=1 HumanInputAutomation=0"));
 }
 void URPGSoloRaidSubsystem::ClosePanel()
 {
-    if (PanelInput) { PanelInput->Reset(); PanelInput.Reset(); }
     if (Panel) { Panel->RemoveFromParent(); Panel = nullptr; }
     UE_LOG(LogTemp, Display, TEXT("SOLO_RAID_PANEL Open=0"));
 }

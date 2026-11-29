@@ -15,6 +15,7 @@
 #include "Settings/RPGGameUserSettings.h"
 #include "UI/Skill/RPGSkillWindow.h"
 #include "UI/RPGWindowInputState.h"
+#include "Manager/UIManager.h"
 #include "UI/RPGWindowPlacement.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -135,12 +136,12 @@ bool URPGSkillWindowComponent::ShowWindow()
 	Window->OnWindowClosed.AddUObject(this, &ThisClass::CloseWindow);
 	Window->OnWindowInteraction.AddUObject(this, &ThisClass::RaiseWindow);
 	Window->SetIsFocusable(true);
-	if (!WindowInputState->BeginWindow(*Controller, *Window))
+	if (!UUIManager::Get(Controller)->OpenPanel(*Window, 20,
+		FSimpleDelegate::CreateUObject(this, &ThisClass::CloseWindow)))
 	{
 		CloseWindow();
 		return false;
 	}
-	Window->AddToViewport(40);
 	if (!bWindowOpen || !Window) return false;
 	RefreshCloseKeys();
 	if (!bWindowOpen || !Window || Controller->GetPawn() != Pawn)

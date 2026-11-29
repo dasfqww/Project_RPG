@@ -25,8 +25,8 @@
 #include "GameFramework/Pawn.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
 #include "Manager/HttpWebManager.h"
-#include "Component/UI/RPGSkillWindowComponent.h"
 #include "UI/RPGWindowInputState.h"
+#include "Manager/UIManager.h"
 #include "InputCoreTypes.h"
 
 void URPGNarrativeActionWidget::Configure(const FText& Label, const FString& DialogueId,
@@ -164,12 +164,11 @@ bool URPGNarrativeDialogueWidget::OpenContext(const FGuid CharacterId)
     }
     if (bNPCContext)
     {
-        const auto* Skills = GetOwningPlayer()->FindComponentByClass<URPGSkillWindowComponent>();
-        NPCInput = Skills ? Skills->GetWindowInputState() : nullptr;
-        if (!NPCInput) NPCInput = MakeShared<FRPGWindowInputState>();
+        NPCInput = UUIManager::Get(this)->GetPanelState();
         SetIsFocusable(true);
         const auto Input = NPCInput;
-        if (!Input->BeginWindow(*GetOwningPlayer(), *this, 100) || !EnsureNPCContext())
+        if (!Input || !Input->BeginWindow(*GetOwningPlayer(), *this, 100, false,
+            FSimpleDelegate::CreateUObject(this, &ThisClass::CloseScreen)) || !EnsureNPCContext())
         { Unbind(); ReleaseNPCInput(); return false; }
     }
     if (!Flow->IsBusy() && !Flow->HasPendingChoice()) Flow->Refresh();
@@ -192,7 +191,14 @@ void URPGNarrativeDialogueWidget::ReleaseNPCInput()
 }
 FReply URPGNarrativeDialogueWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-    if (bNPCContext && Event.GetKey() == EKeys::Escape) { CloseScreen(); return FReply::Handled(); }
+    if (Event.GetKey() == EKeys::Escape)
+    {
+        if (!Event.IsRepeat())
+        {
+            if (!UUIManager::Get(this)->CloseTopPanel(this)) CloseScreen();
+        }
+        return FReply::Handled();
+    }
     return Super::NativeOnPreviewKeyDown(Geometry, Event);
 }
 void URPGNarrativeDialogueWidget::NativeConstruct() { Super::NativeConstruct(); Render(); }

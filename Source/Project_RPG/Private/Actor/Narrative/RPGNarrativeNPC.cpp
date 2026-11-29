@@ -169,8 +169,9 @@ bool ARPGNarrativeNPC::OpenDialogue(APlayerController* Controller)
     if (!Dungeon || !FGuid::Parse(Dungeon->GetSelectedCharacterId(), Character)) return false;
     auto* Panel = CreateWidget<URPGNarrativeDialogueWidget>(Controller);
     if (!Panel || !Panel->OpenForNPC(Character, this)) return false;
-    OpenPanels.Add(Player, Panel); UI->PushUI(Panel);
-    if (!Panel->IsInViewport()) { Panel->CloseScreen(); OpenPanels.Remove(Player); return false; }
+    OpenPanels.Add(Player, Panel);
+    if (!UI->OpenPanel(*Panel, 100, FSimpleDelegate::CreateUObject(Panel, &URPGNarrativeDialogueWidget::CloseScreen), ERPGPanelInput::GameAndUI, true))
+    { Panel->CloseScreen(); OpenPanels.Remove(Player); return false; }
     Panel->FocusNPCInput(); return Panel->IsInViewport();
 }
 void ARPGNarrativeNPC::EndPlay(const EEndPlayReason::Type Reason)

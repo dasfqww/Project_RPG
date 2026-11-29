@@ -1,7 +1,7 @@
 #include "UI/Shop/RPGShopWidget.h"
 
 #include "Blueprint/WidgetTree.h"
-#include "Component/UI/RPGSkillWindowComponent.h"
+#include "Manager/UIManager.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -22,7 +22,6 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/PackageName.h"
-#include "UI/RPGWindowInputState.h"
 
 namespace RPGShopUI
 {
@@ -333,13 +332,6 @@ void URPGShopWidget::NativeConstruct()
     Super::NativeConstruct();
     bClosing = false;
     Subscribe();
-    if (auto* Controller = GetOwningPlayer(); Controller && Controller->IsLocalController())
-    {
-        const auto* Skills = Controller->FindComponentByClass<URPGSkillWindowComponent>();
-        InputState = Skills ? Skills->GetWindowInputState() : nullptr;
-        if (!InputState) InputState = MakeShared<FRPGWindowInputState>();
-        if (InputState->BeginWindow(*Controller, *this, 150)) InputState->FocusWindow(*this);
-    }
     RefreshView();
     if (auto Current = Owner.Pin())
     {
@@ -349,18 +341,11 @@ void URPGShopWidget::NativeConstruct()
     if (CloseButton && GetOwningPlayer()) CloseButton->SetUserFocus(GetOwningPlayer());
 }
 
-void URPGShopWidget::ReleaseInput()
-{
-    auto Previous = MoveTemp(InputState);
-    if (Previous) Previous->EndWindow(*this);
-}
-
 void URPGShopWidget::NativeDestruct()
 {
     if (auto Current = Owner.Pin()) { Current->OnViewChanged.Remove(ChangedHandle); Current->DismissSale(); }
     ChangedHandle.Reset();
     DisplayedReview.Invalidate();
-    ReleaseInput();
     Super::NativeDestruct();
 }
 
@@ -829,9 +814,16 @@ void URPGShopWidget::CloseScreen()
     bClosing = true;
     if (auto Current = Owner.Pin()) { Current->OnViewChanged.Remove(ChangedHandle); Current->DismissSale(); }
     ChangedHandle.Reset();
-    ReleaseInput();
     if (IsInViewport() || GetParent()) RemoveFromParent();
     OnClosed.Broadcast();
+}
+
+void URPGShopWidget::HandleEscape()
+{
+    const auto Current = Owner.Pin();
+    if (Current && Current->GetView().bHasReview) DismissSale();
+    else if (bNarrow && bDetailPage) BackToList();
+    else CloseScreen();
 }
 
 FReply URPGShopWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
@@ -840,10 +832,7 @@ FReply URPGShopWidget::NativeOnPreviewKeyDown(const FGeometry& Geometry, const F
     {
         if (!Event.IsRepeat())
         {
-            const auto Current = Owner.Pin();
-            if (Current && Current->GetView().bHasReview) DismissSale();
-            else if (bNarrow && bDetailPage) BackToList();
-            else CloseScreen();
+            if (!UUIManager::Get(this)->CloseTopPanel(this)) HandleEscape();
         }
         return FReply::Handled();
     }

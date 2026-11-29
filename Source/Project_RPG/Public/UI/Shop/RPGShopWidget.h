@@ -16,7 +16,6 @@ class USizeBox;
 class UTextBlock;
 class UTexture2D;
 class UVerticalBox;
-class FRPGWindowInputState;
 
 /** A selectable row. Mouse buttons never directly buy, sell or use an item. */
 UCLASS()
@@ -39,6 +38,7 @@ public:
     void SetShopOwner(TSharedRef<FRPGShopCoordinator> InOwner);
     UFUNCTION()
     void CloseScreen();
+    void HandleEscape();
     FSimpleMulticastDelegate OnClosed;
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
@@ -61,7 +61,6 @@ private:
     void SetQuantity(int32 Quantity);
     bool ReadQuantity(int32& Out) const;
     int32 MaximumQuantity(const FRPGShopScreenView& View) const;
-    void ReleaseInput();
     UButton* MakeButton(const TCHAR* Name, const FText& Label);
     UTextBlock* MakeText(const FText& Label, int32 Size = 14);
     void StyleButton(UButton& Button) const;
@@ -86,7 +85,6 @@ private:
     UFUNCTION() void RecheckStorage();
 
     TWeakPtr<FRPGShopCoordinator> Owner;
-    TSharedPtr<FRPGWindowInputState> InputState;
     FDelegateHandle ChangedHandle;
     FRPGTradeIntentScope BoundContext;
     FGuid DisplayedSnapshot, SelectedItem, DisplayedReview;

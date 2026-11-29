@@ -136,12 +136,19 @@ void URPGOnlineLobbyWidget::OpenTradeMenu()
 	if (TradePanel)
 	{
 		TradePanel->OnClosed.AddUObject(this, &ThisClass::HandleTradeClosed);
-		TradePanel->SetTradeOwner(Owner.ToSharedRef()); TradePanel->AddToViewport(140);
+		auto* Panel = TradePanel.Get();
+		Panel->SetTradeOwner(Owner.ToSharedRef());
+		if (!UUIManager::Get(this)->OpenPanel(*Panel, 140,
+			FSimpleDelegate::CreateUObject(Panel, &URPGTradeWidget::CloseScreen), ERPGPanelInput::PreserveInputMode))
+		{
+			Panel->CloseScreen();
+			if (TradePanel == Panel) TradePanel = nullptr;
+		}
 	}
 }
 void URPGOnlineLobbyWidget::HandleTradeClosed()
 {
-	if (CanUseTrading())
+	if (!UUIManager::Get(this)->HasUIOpen() && CanUseTrading())
 		if (auto* Button = Buttons.FindRef(TEXT("OpenTradeMenuButton")).Get(); Button && Button->GetIsEnabled() && Button->IsVisible())
 			Button->SetUserFocus(GetOwningPlayer());
 }
@@ -183,8 +190,12 @@ void URPGOnlineLobbyWidget::OpenRidingCollection()
 		if (const auto Preferences = Owner->GetPreferencesClient()) Panel->SetPreferencesOwner(Preferences.ToSharedRef());
 		if (RidingCollectionPanel == Panel && Panel->GetVisibility() != ESlateVisibility::Collapsed)
         {
-            Panel->AddToViewport(146);
-            if (!Reader->GetCollection()) Reader->Read();
+            if (UUIManager::Get(this)->OpenPanel(*Panel, 146,
+                FSimpleDelegate::CreateUObject(Panel, &URPGRidingCollectionWidget::HandleEscape), ERPGPanelInput::PreserveInputMode))
+            {
+                if (!Reader->GetCollection()) Reader->Read();
+            }
+            else Panel->CloseScreen();
         }
 	}
 }
@@ -192,7 +203,7 @@ void URPGOnlineLobbyWidget::HandleRidingCollectionClosed()
 {
 	if (auto* Owner = GetOwningLocalPlayer() ? GetOwningLocalPlayer()->GetSubsystem<URPGRidingCollectionSubsystem>() : nullptr) Owner->ReleaseReader();
 	RidingCollectionPanel = nullptr;
-	if (CanUseRidingCollection())
+	if (!UUIManager::Get(this)->HasUIOpen() && CanUseRidingCollection())
 		if (auto* Button = Buttons.FindRef(TEXT("OpenRidingCollectionButton")).Get(); Button && Button->GetIsEnabled() && Button->IsVisible())
 			Button->SetUserFocus(GetOwningPlayer());
 }
@@ -204,11 +215,22 @@ void URPGOnlineLobbyWidget::OpenAuctionMenu()
 	if(!Owner || !Owner->GetScreenView().bAvailable)return;
 	if(AuctionPanel && AuctionPanel->IsInViewport()){AuctionPanel->SetKeyboardFocus();return;}
 	AuctionPanel=CreateWidget<URPGAuctionWidget>(GetOwningPlayer(),URPGAuctionWidget::StaticClass());
-	if(AuctionPanel){AuctionPanel->OnClosed.AddUObject(this,&ThisClass::HandleAuctionClosed);AuctionPanel->SetOwner(Owner.ToSharedRef());AuctionPanel->AddToViewport(145);}
+	if (AuctionPanel)
+	{
+		auto* Panel = AuctionPanel.Get();
+		Panel->OnClosed.AddUObject(this, &ThisClass::HandleAuctionClosed);
+		Panel->SetOwner(Owner.ToSharedRef());
+		if (!UUIManager::Get(this)->OpenPanel(*Panel, 145,
+			FSimpleDelegate::CreateUObject(Panel, &URPGAuctionWidget::CloseScreen), ERPGPanelInput::PreserveInputMode))
+		{
+			Panel->CloseScreen();
+			if (AuctionPanel == Panel) AuctionPanel = nullptr;
+		}
+	}
 }
 void URPGOnlineLobbyWidget::HandleAuctionClosed()
 {
-	if(CanOpenAuctionMenu())if(auto* Button=Buttons.FindRef(TEXT("OpenAuctionMenuButton")).Get();Button && Button->GetIsEnabled() && Button->IsVisible())
+	if(!UUIManager::Get(this)->HasUIOpen() && CanOpenAuctionMenu())if(auto* Button=Buttons.FindRef(TEXT("OpenAuctionMenuButton")).Get();Button && Button->GetIsEnabled() && Button->IsVisible())
 		Button->SetUserFocus(GetOwningPlayer());
 }
 
@@ -233,7 +255,11 @@ void URPGOnlineLobbyWidget::OpenShopMenu()
 		auto* Panel = ShopPanel.Get();
 		Panel->OnClosed.AddUObject(this, &ThisClass::HandleShopClosed);
 		Panel->SetShopOwner(Owner.ToSharedRef());
-		if (ShopPanel == Panel) Panel->AddToViewport(150);
+		if (ShopPanel == Panel && !UUIManager::Get(this)->OpenPanel(*Panel, 150,
+			FSimpleDelegate::CreateUObject(Panel, &URPGShopWidget::HandleEscape), ERPGPanelInput::PreserveInputMode))
+		{
+			Panel->CloseScreen();
+		}
 	}
 }
 
@@ -242,7 +268,7 @@ void URPGOnlineLobbyWidget::HandleShopClosed()
 	ShopPanel = nullptr;
 	if (!IsInViewport()) return;
 	RefreshPresentation();
-	if (CanOpenShopMenu())
+	if (!UUIManager::Get(this)->HasUIOpen() && CanOpenShopMenu())
 		if (auto* Button = Buttons.FindRef(TEXT("OpenShopMenuButton")).Get(); Button && Button->GetIsEnabled() && Button->IsVisible())
 			Button->SetUserFocus(GetOwningPlayer());
 }
@@ -265,9 +291,15 @@ bool URPGOnlineLobbyWidget::OpenNarrativeDialogues()
 	if (!FGuid::Parse(Flow->GetSelectedCharacterId(), Character) || !Character.IsValid()) return false;
 	auto* Panel = CreateWidget<URPGNarrativeDialogueWidget>(GetOwningPlayer(), URPGNarrativeDialogueWidget::StaticClass());
 	if (!Panel || !Panel->OpenForCharacter(Character)) return false;
+	Panel->SetIsFocusable(true);
 	NarrativePanel = Panel;
-	UUIManager::Get(GetOwningLocalPlayer())->PushUI(Panel);
-	if (!Panel->IsInViewport()) { NarrativePanel = nullptr; return false; }
+	if (!UUIManager::Get(this)->OpenPanel(*Panel, 130,
+		FSimpleDelegate::CreateUObject(Panel, &URPGNarrativeDialogueWidget::CloseScreen), ERPGPanelInput::PreserveInputMode))
+	{
+		Panel->CloseScreen();
+		NarrativePanel = nullptr;
+		return false;
+	}
 	return true;
 }
 

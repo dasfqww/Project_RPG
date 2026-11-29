@@ -67,6 +67,7 @@ class PROJECT_RPG_API ARPGPlayerController : public APlayerController, public IG
 {
 	GENERATED_BODY()
 public:
+	virtual void SetPlayer(UPlayer* InPlayer) override;
 	ARPGPlayerController();
 	virtual void OnNetCleanup(UNetConnection* Connection) override;
 	/** Exact socket only during Super::OnNetCleanup, including its synchronous Logout. */

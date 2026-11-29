@@ -18,6 +18,7 @@
 #include "InputActionValue.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
+#include "Manager/UIManager.h"
 #include "Slate/SceneViewport.h"
 #include "UI/Content/RPGContentEntryWidget.h"
 #include "UI/Inventory/Projection/RPGRewardMailWidget.h"
@@ -67,7 +68,8 @@ struct FRPGItemWindowTestAccess
 	void Register(URPGInventoryProjectionWidget& Window)
 	{
 		Window.OnWindowClosed.AddUObject(Controller, &ARPGPlayerController::HandleProjectionWindowClosed, &Window);
-		Controller->WindowInputState->BeginWindow(*Controller, Window);
+		Controller->WindowInputState->BeginWindow(*Controller, Window, 20, false,
+			FSimpleDelegate::CreateUObject(Controller, &ARPGPlayerController::CloseProjectionWindow, &Window));
 		Window.SetVisibility(ESlateVisibility::Visible);
 		Window.ActivateWidget();
 	}
@@ -260,6 +262,8 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 
 	auto* Bag = FAccess::OpenInventory(*PC);
 	if (!TestNotNull(TEXT("Inventory window"), Bag)) return false;
+	TestTrue(TEXT("Inventory joins the local player's UI manager"),
+		UUIManager::Get(PC)->HasUIOpen() && UUIManager::Get(PC)->GetTopUI() == Bag);
 	TestTrue(TEXT("Inventory starts focused"), Bag->IsInViewport() && HasFocus(*Bag));
 	TestTrue(TEXT("Alt+M from a focused bag closes mail and keeps the bag"),
 		Slate.ProcessKeyDownEvent(MailEvent(true)) && !FAccess::IsMailOpen(*PC) && HasFocus(*Bag));

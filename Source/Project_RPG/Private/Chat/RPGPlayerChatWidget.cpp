@@ -5,7 +5,7 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/InputComponent.h"
-#include "Component/UI/RPGSkillWindowComponent.h"
+#include "Manager/UIManager.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
@@ -236,9 +236,9 @@ void URPGPlayerChatWidget::TogglePanel()
 	{
 		if (!IsCurrentPlayer()) return;
 		auto* PC = GetOwningPlayer();
-		const auto* Skills = PC->FindComponentByClass<URPGSkillWindowComponent>();
-		WindowInput = Skills ? Skills->GetWindowInputState() : nullptr;
-		if (!WindowInput || WindowInput->HasOpenWindows() || !WindowInput->BeginWindow(*PC, *this, 6, true))
+		WindowInput = UUIManager::Get(PC)->GetPanelState();
+		if (!WindowInput || WindowInput->HasOpenWindows() || !WindowInput->BeginWindow(*PC, *this, 6, true,
+			FSimpleDelegate::CreateUObject(this, &ThisClass::TogglePanel)))
 		{
 			WindowInput.Reset();
 			return;
@@ -271,7 +271,7 @@ FReply URPGPlayerChatWidget::NativeOnKeyDown(const FGeometry& Geometry, const FK
 {
 	if (!bLobby && bOpen && Event.GetKey() == EKeys::Escape)
 	{
-		TogglePanel();
+		if (!Event.IsRepeat() && !UUIManager::Get(this)->CloseTopPanel(this)) TogglePanel();
 		return FReply::Handled();
 	}
 	return Super::NativeOnKeyDown(Geometry, Event);

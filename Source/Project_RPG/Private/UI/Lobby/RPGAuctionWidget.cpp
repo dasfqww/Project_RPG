@@ -1,4 +1,5 @@
 #include "UI/Lobby/RPGAuctionWidget.h"
+#include "Manager/UIManager.h"
 #include "UI/Lobby/RPGTradingWindowLayout.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -176,4 +177,11 @@ void URPGAuctionWidget::CloseScreen(){Close();}
 void URPGAuctionWidget::Close()
 {if(bClosing)return;bClosing=true;if(const auto C=Owner.Pin()){C->OnViewChanged.Remove(ChangeHandle);C->DismissReview(DisplayedReview);}DisplayedReview.Invalidate();ChangeHandle.Reset();if(IsInViewport() || GetParent())RemoveFromParent();OnClosed.Broadcast();}
 FReply URPGAuctionWidget::NativeOnKeyDown(const FGeometry& G,const FKeyEvent& E)
-{if(E.GetKey()==EKeys::Escape){if(!E.IsRepeat())Close();return FReply::Handled();}return Super::NativeOnKeyDown(G,E);}
+{
+    if (E.GetKey() == EKeys::Escape)
+    {
+        if (!E.IsRepeat() && !UUIManager::Get(this)->CloseTopPanel(this)) Close();
+        return FReply::Handled();
+    }
+    return Super::NativeOnKeyDown(G, E);
+}

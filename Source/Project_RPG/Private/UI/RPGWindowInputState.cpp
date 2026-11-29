@@ -3,6 +3,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/GameViewportSubsystem.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "Widgets/SOverlay.h"
@@ -16,6 +17,19 @@ UUserWidget* FRPGWindowInputState::GetTopWindow() const
 {
 	const FWindowEntry* Top = GetTopEntry();
 	return Top ? Top->Window.Get() : nullptr;
+}
+
+TArray<UUserWidget*> FRPGWindowInputState::GetWindows(const UWorld* World) const
+{
+	TArray<UUserWidget*> Result;
+	for (const FWindowEntry& Entry : Windows)
+	{
+		if (UUserWidget* Window = Entry.Window.Get(); Window && (!World || Entry.World.Get() == World))
+		{
+			Result.Add(Window);
+		}
+	}
+	return Result;
 }
 
 UUserWidget* FRPGWindowInputState::FindWindow(TFunctionRef<bool(const UUserWidget&)> Matches) const
@@ -80,16 +94,20 @@ void FRPGWindowInputState::RefreshZOrder()
 	}
 }
 
-bool FRPGWindowInputState::BeginWindow(APlayerController& Controller, UUserWidget& Window, const int32 Layer, const bool bUIOnly)
+bool FRPGWindowInputState::BeginWindow(APlayerController& Controller, UUserWidget& Window,
+	const int32 Layer, const bool bUIOnly, FSimpleDelegate Close, const bool bPreserveInputMode)
 {
 	if (bInputLocksApplied && Owner.Get() != &Controller) return false;
 	if (ContainsWindow(Window)) return true;
+	const FWindowEntry* Top = GetTopEntry();
+	if (Top && Top->bUIOnly && !bUIOnly) return false;
 	const bool bFirstWindow = !bInputLocksApplied;
 	if (!bInputLocksApplied)
 	{
 		Owner = &Controller;
 		bPreviousCursorVisible = Controller.bShowMouseCursor;
 		PreviousFocus.Reset();
+		bInputModeChanged = false;
 		if (FSlateApplication::IsInitialized() && Controller.GetLocalPlayer())
 		{
 			const int32 UserIndex = FSlateApplication::Get().GetUserIndexForController(
@@ -101,9 +119,10 @@ bool FRPGWindowInputState::BeginWindow(APlayerController& Controller, UUserWidge
 		Controller.SetIgnoreLookInput(true);
 		bInputLocksApplied = true;
 	}
-	Windows.Add({&Window, Layer, bUIOnly});
+	Windows.Add({&Window, Layer, bUIOnly, bPreserveInputMode, MoveTemp(Close), Controller.GetWorld()});
 	Controller.SetShowMouseCursor(true);
-	if (bFirstWindow) OnFirstWindowOpened.Broadcast();
+	RefreshModalInput();
+	if (bFirstWindow && ContainsWindow(Window)) OnFirstWindowOpened.Broadcast();
 	return ContainsWindow(Window);
 }
 
@@ -114,12 +133,10 @@ bool FRPGWindowInputState::UpdateWindowOrder(UUserWidget& Window)
 	if (Index == INDEX_NONE) return false;
 	const FWindowEntry* PreviousTop = GetTopEntry();
 	// Preserve the previous window order while a UI-only modal owns input.
-	if (!PreviousTop || !PreviousTop->bUIOnly || PreviousTop->Layer <= Windows[Index].Layer)
-	{
-		const FWindowEntry Entry = Windows[Index];
-		Windows.RemoveAt(Index);
-		Windows.Add(Entry);
-	}
+	if (PreviousTop && PreviousTop->bUIOnly && PreviousTop->Window.Get() != &Window) return false;
+	FWindowEntry Entry = MoveTemp(Windows[Index]);
+	Windows.RemoveAt(Index);
+	Windows.Add(MoveTemp(Entry));
 	return true;
 }
 
@@ -133,25 +150,28 @@ void FRPGWindowInputState::RaiseWindow(UUserWidget& Window)
 void FRPGWindowInputState::FocusWindow(UUserWidget& Window)
 {
 	APlayerController* Controller = Owner.Get();
-	if (!Controller || !UpdateWindowOrder(Window)) return;
+	if (!Controller || !Controller->GetWorld() || Controller->GetWorld()->bIsTearingDown
+		|| !UpdateWindowOrder(Window)) return;
 	UUserWidget* Top = GetTopWindow();
 	if (!Top) return;
 	// TakeWidget may construct a widget and synchronously close it.
 	const TSharedRef<SWidget> Focus = Top->TakeWidget();
 	if (GetTopWindow() != Top || Owner.Get() != Controller) return;
-	const bool bUIOnly = GetTopEntry()->bUIOnly;
+	const FWindowEntry& Entry = *GetTopEntry();
 	RefreshZOrder();
 	Controller->SetShowMouseCursor(true);
 	if (!Controller->GetLocalPlayer()) return;
-	if (bUIOnly)
+	if (!Entry.bPreserveInputMode && Entry.bUIOnly)
 	{
+		bInputModeChanged = true;
 		FInputModeUIOnly Mode;
 		Mode.SetWidgetToFocus(Focus);
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		Controller->SetInputMode(Mode);
 	}
-	else
+	else if (!Entry.bPreserveInputMode)
 	{
+		bInputModeChanged = true;
 		FInputModeGameAndUI Mode;
 		Mode.SetWidgetToFocus(Focus);
 		Mode.SetHideCursorDuringCapture(false);
@@ -160,15 +180,67 @@ void FRPGWindowInputState::FocusWindow(UUserWidget& Window)
 	}
 	// Slate can handle a popup's close key before the viewport sees the event.
 	// Apply focus now, with UMG's deferred fallback if the widget is not ready yet.
-	if (FSlateApplication::IsInitialized() && Top->IsFocusable()) Top->SetUserFocus(Controller);
+	if (FSlateApplication::IsInitialized() && Top->IsFocusable() && !Top->HasUserFocusedDescendants(Controller))
+	{
+		Top->SetUserFocus(Controller);
+	}
 }
 
 void FRPGWindowInputState::EndWindow(UUserWidget& Window)
 {
+	const bool bWasTop = GetTopWindow() == &Window;
 	if (Windows.RemoveAll([&Window](const FWindowEntry& Entry) { return Entry.Window.Get() == &Window; }) == 0) return;
 	Windows.RemoveAll([](const FWindowEntry& Entry) { return !Entry.Window.IsValid(); });
-	if (Windows.IsEmpty()) Reset();
-	else FocusWindow(*GetTopWindow());
+	RefreshModalInput();
+	UUserWidget* Top = GetTopWindow();
+	if (!Top) Reset();
+	else if (bWasTop) FocusWindow(*Top);
+}
+
+bool FRPGWindowInputState::RequestCloseTopWindow()
+{
+	const FWindowEntry* Top = GetTopEntry();
+	if (!Top || !Top->Close.IsBound()) return false;
+	// The callback can remove its own entry or replace the current top.
+	const FSimpleDelegate Close = Top->Close;
+	Close.ExecuteIfBound();
+	return true;
+}
+
+void FRPGWindowInputState::RefreshModalInput()
+{
+	const FWindowEntry* Top = GetTopEntry();
+	const UUserWidget* Modal = Top && Top->bUIOnly ? Top->Window.Get() : nullptr;
+	TArray<TWeakObjectPtr<UUserWidget>> Restore;
+	for (auto It = DisabledByModal.CreateIterator(); It; ++It)
+	{
+		UUserWidget* Window = It->Get();
+		if (Modal && Window && Window != Modal && ContainsWindow(*Window)) continue;
+		if (Window) Restore.Add(*It);
+		It.RemoveCurrent();
+	}
+	TArray<TWeakObjectPtr<UUserWidget>> Disable;
+	if (Modal)
+	{
+		for (const FWindowEntry& Entry : Windows)
+		{
+			if (UUserWidget* Window = Entry.Window.Get(); Window && Window != Modal && Window->GetIsEnabled()
+				&& !DisabledByModal.Contains(Entry.Window))
+			{
+				DisabledByModal.Add(Entry.Window);
+				Disable.Add(Entry.Window);
+			}
+		}
+	}
+	// Field notifications can close windows. Apply changes outside registry iteration.
+	for (const auto& Window : Restore)
+	{
+		if (Window.IsValid() && !DisabledByModal.Contains(Window)) Window->SetIsEnabled(true);
+	}
+	for (const auto& Window : Disable)
+	{
+		if (Window.IsValid() && DisabledByModal.Contains(Window)) Window->SetIsEnabled(false);
+	}
 }
 
 void FRPGWindowInputState::Reset()
@@ -176,17 +248,30 @@ void FRPGWindowInputState::Reset()
 	APlayerController* Controller = Owner.Get();
 	const bool bRestore = bInputLocksApplied;
 	const bool bCursor = bPreviousCursorVisible;
+	const bool bRestoreMode = bInputModeChanged;
 	const TSharedPtr<SWidget> Focus = PreviousFocus.Pin();
 	// Clear our state before focus callbacks can open or close another window.
 	Windows.Reset();
 	Owner.Reset();
 	PreviousFocus.Reset();
 	bInputLocksApplied = false;
+	bInputModeChanged = false;
+	RefreshModalInput();
 	if (!Controller || !bRestore) return;
 	Controller->SetIgnoreMoveInput(false);
 	Controller->SetIgnoreLookInput(false);
 	Controller->SetShowMouseCursor(bCursor);
 	if (!Controller->GetLocalPlayer()) return;
+	if (!bRestoreMode)
+	{
+		if (Focus && FSlateApplication::IsInitialized())
+		{
+			const int32 UserIndex = FSlateApplication::Get().GetUserIndexForController(
+				Controller->GetLocalPlayer()->GetControllerId());
+			FSlateApplication::Get().SetUserFocus(UserIndex, Focus, EFocusCause::SetDirectly);
+		}
+		return;
+	}
 	if (bCursor)
 	{
 		FInputModeGameAndUI Mode;

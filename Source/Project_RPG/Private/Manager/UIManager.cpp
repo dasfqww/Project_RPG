@@ -1,5 +1,6 @@
 #include "Manager/UIManager.h"
 
+#include "Blueprint/GameViewportSubsystem.h"
 #include "Blueprint/UserWidget.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -7,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Manager/RPGManagerContext.h"
 #include "UI/RPGWidgetBase.h"
+#include "UI/RPGWindowInputState.h"
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UObjectGlobals.h"
 
@@ -50,157 +52,152 @@ UUIManager* UUIManager::Find(const UObject* Context)
 void UUIManager::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
+    Panels = MakeShared<FRPGWindowInputState>();
     bDeinitializing = false;
     FWorldDelegates::OnWorldCleanup.AddUObject(this, &ThisClass::OnWorldCleanup);
+    if (UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get())
+    {
+        Viewport->OnWidgetRemoved.AddUObject(this, &ThisClass::OnViewportWidgetRemoved);
+    }
 }
 
 void UUIManager::Deinitialize()
 {
     bDeinitializing = true;
     FWorldDelegates::OnWorldCleanup.RemoveAll(this);
+    if (UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get())
+    {
+        Viewport->OnWidgetRemoved.RemoveAll(this);
+    }
     ClearUI();
+    Panels.Reset();
     Super::Deinitialize();
 }
 
 void UUIManager::PlayerControllerChanged(APlayerController* NewPlayerController)
 {
-    // A replacement controller owns a new HUD and new popup instances.
-    ClearUI();
+    if (!NewPlayerController || !Panels || !Panels->IsOwnedBy(*NewPlayerController)) ClearUI();
     Super::PlayerControllerChanged(NewPlayerController);
+}
+
+TSharedPtr<FRPGWindowInputState> UUIManager::GetPanelState() const
+{
+    return bDeinitializing ? nullptr : Panels;
+}
+
+bool UUIManager::OpenPanel(UUserWidget& Panel, const int32 Layer, FSimpleDelegate Close,
+    const ERPGPanelInput Input, const bool bPlayerScreen)
+{
+    APlayerController* Controller = Panel.GetOwningPlayer();
+    UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+    const auto State = GetPanelState();
+    if (!State || bClearingUI || Find(&Panel) != this || !World || World->bIsTearingDown
+        || Controller->IsActorBeingDestroyed()) return false;
+    if (const auto* RPGPanel = Cast<URPGWidgetBase>(&Panel); RPGPanel && RPGPanel->IsRemovingFromParent()) return false;
+
+    TStrongObjectPtr<UUserWidget> KeepAlive(&Panel);
+    if (!State->BeginWindow(*Controller, Panel, Layer, Input == ERPGPanelInput::Modal,
+        MoveTemp(Close), Input == ERPGPanelInput::PreserveInputMode)) return false;
+    if (bDeinitializing || World->bIsTearingDown || !State->ContainsWindow(Panel))
+    {
+        State->EndWindow(Panel);
+        return false;
+    }
+    if (!Panel.IsInViewport())
+    {
+        if (bPlayerScreen) Panel.AddToPlayerScreen(Layer);
+        else Panel.AddToViewport(Layer);
+    }
+    if (!Panel.IsInViewport() || !State->ContainsWindow(Panel) || bDeinitializing || World->bIsTearingDown)
+    {
+        Panel.RemoveFromParent();
+        State->EndWindow(Panel);
+        return false;
+    }
+    State->FocusWindow(Panel);
+    return State->ContainsWindow(Panel);
+}
+
+bool UUIManager::CloseTopPanel(const UUserWidget* Source)
+{
+    const auto State = GetPanelState();
+    return State && !bClearingUI && (!Source || State->ContainsWindow(*Source)) && State->RequestCloseTopWindow();
+}
+
+void UUIManager::ClearPanelsForController(const APlayerController& Controller)
+{
+    if (Panels && Panels->IsOwnedBy(Controller)) ClearUI();
 }
 
 void UUIManager::PushUI(URPGWidgetBase* NewUI)
 {
-    if (!IsValid(NewUI) || NewUI->IsRemovingFromParent()) { return; }
-    UUIManager* Owner = Find(NewUI);
-    if (Owner != this)
+    if (UUIManager* Owner = Find(NewUI); Owner && IsValid(NewUI))
     {
-        if (Owner) { Owner->PushUI(NewUI); }
-        return;
+        Owner->OpenPanel(*NewUI, 100,
+            FSimpleDelegate::CreateUObject(NewUI, &URPGWidgetBase::RemoveFromParent),
+            ERPGPanelInput::Modal, true);
     }
-    UWorld* World = NewUI->GetWorld();
-    if (bClearingUI || bDeinitializing || !World || World->bIsTearingDown
-        || PopUpUIStack.Contains(NewUI)) { return; }
-
-    TStrongObjectPtr<URPGWidgetBase> KeepAlive(NewUI);
-    if (URPGWidgetBase* Top = GetTopUI()) { Top->SetIsEnabled(false); }
-    if (bClearingUI || bDeinitializing || World->bIsTearingDown
-        || NewUI->IsRemovingFromParent() || PopUpUIStack.Contains(NewUI))
-    {
-        ActivateTopUI();
-        return;
-    }
-    PopUpUIStack.Add(NewUI);
-    WidgetWorlds.Add(NewUI, World);
-    if (!NewUI->IsInViewport() && !NewUI->AddToPlayerScreen())
-    {
-        ForgetUI(NewUI);
-        return;
-    }
-    // NativeConstruct may remove the widget or tear down its owner.
-    if (bDeinitializing || World->bIsTearingDown || !PopUpUIStack.Contains(NewUI))
-    {
-        ForgetUI(NewUI);
-        NewUI->RemoveFromParent();
-        return;
-    }
-    NewUI->SetIsEnabled(GetTopUI() == NewUI);
-    NewUI->SetVisibility(ESlateVisibility::Visible);
 }
 
 void UUIManager::PopUI()
 {
-    if (URPGWidgetBase* Top = GetTopUI()) { RemoveUI(Top); }
+    CloseTopPanel();
 }
 
 void UUIManager::RemoveUI(URPGWidgetBase* TargetUI)
 {
-    if (!IsValid(TargetUI)) { return; }
-    UUIManager* Owner = Find(TargetUI);
-    if (Owner != this)
+    if (UUIManager* Owner = Find(TargetUI); Owner && Owner->Panels && IsValid(TargetUI)
+        && Owner->Panels->ContainsWindow(*TargetUI))
     {
-        if (Owner) { Owner->RemoveUI(TargetUI); }
-        return;
+        TargetUI->RemoveFromParent();
     }
-    if (!PopUpUIStack.Contains(TargetUI)) { return; }
-    const bool bWasTop = GetTopUI() == TargetUI;
-    TStrongObjectPtr<URPGWidgetBase> KeepAlive(TargetUI);
-    PopUpUIStack.Remove(TargetUI);
-    WidgetWorlds.Remove(TargetUI);
-    TargetUI->RemoveFromParent();
-    if (bWasTop) { ActivateTopUI(); }
 }
 
 void UUIManager::ForgetUI(URPGWidgetBase* TargetUI)
 {
-    if (HasAnyFlags(RF_ClassDefaultObject))
-    {
-        if (UUIManager* Owner = Find(TargetUI)) { Owner->ForgetUI(TargetUI); }
-        return;
-    }
-    WidgetWorlds.Remove(TargetUI);
-    const bool bWasTop = !PopUpUIStack.IsEmpty() && PopUpUIStack.Last() == TargetUI;
-    if (PopUpUIStack.Remove(TargetUI) > 0 && bWasTop) { ActivateTopUI(); }
+    if (Panels && IsValid(TargetUI)) Panels->EndWindow(*TargetUI);
 }
 
-void UUIManager::ActivateTopUI()
+UUserWidget* UUIManager::GetTopUI() const
 {
-    if (bClearingUI || bDeinitializing) { return; }
-    if (URPGWidgetBase* Top = GetTopUI())
-    {
-        UWorld* World = Top->GetWorld();
-        if (!World || World->bIsTearingDown) { return; }
-        Top->SetIsEnabled(true);
-        Top->SetVisibility(ESlateVisibility::Visible);
-    }
+    return Panels ? Panels->GetTopWindow() : nullptr;
 }
 
-URPGWidgetBase* UUIManager::GetTopUI() const
+bool UUIManager::HasUIOpen() const
 {
-    if (HasAnyFlags(RF_ClassDefaultObject) || bDeinitializing) { return nullptr; }
-    for (int32 Index = PopUpUIStack.Num() - 1; Index >= 0; --Index)
-    {
-        URPGWidgetBase* Widget = PopUpUIStack[Index];
-        if (IsValid(Widget)) { return Widget; }
-    }
-    return nullptr;
+    return Panels && Panels->HasOpenWindows();
 }
 
 void UUIManager::ClearUI()
 {
-    if (HasAnyFlags(RF_ClassDefaultObject)) { return; }
     ClearUIForWorld(nullptr);
 }
 
 void UUIManager::ClearUIForWorld(UWorld* World)
 {
-    if (bClearingUI) { return; }
+    const auto State = Panels;
+    if (!State || bClearingUI) return;
     TGuardValue<bool> ClearingGuard(bClearingUI, true);
-    TArray<TStrongObjectPtr<URPGWidgetBase>> Removed;
-    for (int32 Index = PopUpUIStack.Num() - 1; Index >= 0; --Index)
+    TArray<TStrongObjectPtr<UUserWidget>> Removed;
+    for (UUserWidget* Panel : State->GetWindows(World)) Removed.Emplace(Panel);
+    if (!World || Removed.Num() == State->GetWindows().Num())
     {
-        URPGWidgetBase* Widget = PopUpUIStack[Index];
-        if (!IsValid(Widget) || !World || WidgetWorlds.FindRef(Widget).Get() == World)
-        {
-            if (IsValid(Widget)) { Removed.Emplace(Widget); }
-            WidgetWorlds.Remove(Widget);
-            PopUpUIStack.RemoveAt(Index);
-        }
+        State->Reset();
     }
-    if (!World) { WidgetWorlds.Reset(); }
-    for (const TStrongObjectPtr<URPGWidgetBase>& Widget : Removed)
+    for (const auto& Panel : Removed)
     {
-        Widget->RemoveFromParent();
+        if (Panel->IsInViewport()) Panel->RemoveFromParent();
+        State->EndWindow(*Panel.Get());
     }
 }
 
 void UUIManager::OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources)
 {
-    const TWeakObjectPtr<URPGWidgetBase> PreviousTop(GetTopUI());
-    const bool bHadTop = PreviousTop.IsValid();
     ClearUIForWorld(World);
-    if (bHadTop && PreviousTop != TWeakObjectPtr<URPGWidgetBase>(GetTopUI()))
-    {
-        ActivateTopUI();
-    }
+}
+
+void UUIManager::OnViewportWidgetRemoved(UWidget* Widget)
+{
+    const auto State = Panels;
+    if (auto* Panel = Cast<UUserWidget>(Widget); State && Panel) State->EndWindow(*Panel);
 }

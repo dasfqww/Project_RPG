@@ -49,6 +49,7 @@
 #include "Component/UI/RPGSkillWindowComponent.h"
 #include "UI/Skill/RPGSkillWindow.h"
 #include "UI/RPGWindowInputState.h"
+#include "Manager/UIManager.h"
 #include "Actor/Content/RPGContentEntryActor.h"
 #include "Blueprint/GameViewportSubsystem.h"
 #include "UI/Content/RPGContentEntryWidget.h"
@@ -639,6 +640,17 @@ void ARPGPlayerController::OnNetCleanup(UNetConnection* Connection)
 	Super::OnNetCleanup(Connection);
 }
 
+void ARPGPlayerController::SetPlayer(UPlayer* InPlayer)
+{
+	Super::SetPlayer(InPlayer);
+	if (const auto State = UUIManager::Get(this)->GetPanelState(); State && State != WindowInputState)
+	{
+		WindowInputState->Reset();
+		WindowInputState = State;
+		SkillWindowComponent->SetWindowInputState(State.ToSharedRef());
+	}
+}
+
 void ARPGPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
@@ -663,7 +675,10 @@ void ARPGPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		InventoryProjectionViewModel->InitializeFromPlayerController(nullptr);
 		InventoryProjectionViewModel = nullptr;
 	}
-	WindowInputState->Reset();
+	if (auto* Manager = UUIManager::Get(this); Manager->GetPanelState() == WindowInputState)
+	{
+		Manager->ClearPanelsForController(*this);
+	}
 	if (QuickSlotComponent) QuickSlotComponent->ReleaseAllSkillInputs();
 	if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
 	{
@@ -1063,11 +1078,6 @@ void ARPGPlayerController::Input_PickUp_Items(const FInputActionValue& InputActi
 
 void ARPGPlayerController::Input_ToggleMenu(const FInputActionValue& Value)
 {
-	if (GameplayAbandonmentWidget)
-	{
-		CloseDungeonAbandonmentConfirmation(GameplayAbandonmentWidget);
-		return;
-	}
 	if (CloseTopPlayerWindow()) return;
 	if (ShowDungeonAbandonmentConfirmation()) return;
 	if (HUD) HUD->ToggleMenu();
@@ -1084,7 +1094,9 @@ bool ARPGPlayerController::ShowDungeonAbandonmentConfirmation()
 	Widget->InitializeGameplayAbandonment();
 	Widget->SetIsFocusable(true);
 	GameplayAbandonmentWidget = Widget.Get();
-	if (!WindowInputState->BeginWindow(*this, *Widget, 120))
+	if (!UUIManager::Get(this)->OpenPanel(*Widget, 120,
+		FSimpleDelegate::CreateUObject(this, &ThisClass::CloseDungeonAbandonmentConfirmation, Widget.Get()),
+		ERPGPanelInput::Modal, true))
 	{
 		CloseDungeonAbandonmentConfirmation(Widget.Get());
 		return false;
@@ -1093,7 +1105,7 @@ bool ARPGPlayerController::ShowDungeonAbandonmentConfirmation()
 	// a replacement. Never attach the old widget or clear the replacement's input.
 	if (GameplayAbandonmentWidget != Widget.Get() || IsActorBeingDestroyed() || !GetWorld() || GetWorld()->bIsTearingDown
 		|| !IsValid(Flow) || !Flow->CanQueueDungeonAbandonmentFromGameplay(this)
-		|| !Widget->AddToPlayerScreen(120) || GameplayAbandonmentWidget != Widget.Get()
+		|| !Widget->IsInViewport() || GameplayAbandonmentWidget != Widget.Get()
 		|| !Widget->OpenGameplayAbandonmentConfirmation())
 	{
 		CloseDungeonAbandonmentConfirmation(Widget.Get());
@@ -1217,20 +1229,19 @@ bool ARPGPlayerController::AttachPlayerModal(URPGWidgetBase& Widget, const int32
 	const TStrongObjectPtr<URPGWidgetBase> KeepAlive(&Widget);
 	Widget.SetIsFocusable(true);
 	Widget.SetVisibility(ESlateVisibility::Visible);
-	FGameViewportWidgetSlot Slot;
-	Slot.ZOrder = Layer;
 	UWorld* World = GetWorld();
 	if (Viewport && World && World->GetGameViewport()
 		&& (ContentEntryPopup == &Widget || ContentEntryConfirmation == &Widget || RPGItemCodex::IsWindow(Widget)))
 	{
 		if (!Viewport->OnWidgetRemoved.IsBoundToObject(this))
 			Viewport->OnWidgetRemoved.AddUObject(this, &ThisClass::OnPlayerModalRemoved);
-		if (WindowInputState->BeginWindow(*this, Widget, Layer, true)
-			&& !bItemPresentationEnded && !World->bIsTearingDown && Viewport->AddWidget(&Widget, Slot)
-			&& Widget.IsInViewport() && WindowInputState->ContainsWindow(Widget))
+		if (UUIManager::Get(this)->OpenPanel(Widget, Layer,
+			FSimpleDelegate::CreateWeakLambda(this, [this, Panel = TWeakObjectPtr<URPGWidgetBase>(&Widget)]
+			{
+				if (auto* Current = Panel.Get()) ClosePlayerModal(*Current);
+			}), ERPGPanelInput::Modal))
 		{
-			WindowInputState->FocusWindow(Widget);
-			return WindowInputState->ContainsWindow(Widget);
+			return true;
 		}
 	}
 	ClosePlayerModal(Widget);
@@ -1351,7 +1362,6 @@ bool ARPGPlayerController::EnsureInventoryProjectionWidget(const bool bEquipment
 		return false;
 	}
 
-	Widget->AddToViewport(20);
 	Widget->SetVisibility(ESlateVisibility::Collapsed);
 	return true;
 }
@@ -1373,9 +1383,14 @@ void ARPGPlayerController::DisplayInventoryProjection(
 	Widget->OnWindowInteraction.RemoveAll(this);
 	Widget->OnWindowInteraction.AddUObject(this, &ThisClass::RaiseProjectionWindow, Widget);
 	Widget->SetIsFocusable(true);
-	if (!WindowInputState->BeginWindow(*this, *Widget)) return;
+	if (!UUIManager::Get(this)->OpenPanel(*Widget, 20,
+		FSimpleDelegate::CreateUObject(this, &ThisClass::CloseProjectionWindow, Widget)))
+	{
+		Widget->OnWindowClosed.RemoveAll(this);
+		Widget->OnWindowInteraction.RemoveAll(this);
+		return;
+	}
 	if (bItemPresentationEnded || !WindowInputState->ContainsWindow(*Widget)) return;
-	if (!Widget->IsInViewport()) Widget->AddToViewport(20);
 	Widget->SetVisibility(ESlateVisibility::Visible);
 	Widget->ActivateWidget();
 	if (!bItemPresentationEnded && WindowInputState->ContainsWindow(*Widget) && Widget->IsActivated())
@@ -1410,23 +1425,7 @@ void ARPGPlayerController::CloseProjectionWindow(URPGInventoryProjectionWidget* 
 
 bool ARPGPlayerController::CloseTopPlayerWindow()
 {
-	UUserWidget* Top = WindowInputState->GetTopWindow();
-	if (Top && (Top == ContentEntryPopup || Top == ContentEntryConfirmation || RPGItemCodex::IsWindow(*Top)))
-	{
-		ClosePlayerModal(*CastChecked<URPGWidgetBase>(Top));
-		return true;
-	}
-	if (IsProjectionWindow(Top))
-	{
-		CloseProjectionWindow(Cast<URPGInventoryProjectionWidget>(Top));
-		return true;
-	}
-	if (Top && SkillWindowComponent && Top == SkillWindowComponent->GetWindow())
-	{
-		SkillWindowComponent->CloseWindow();
-		return true;
-	}
-	return false;
+	return WindowInputState->RequestCloseTopWindow();
 }
 
 void ARPGPlayerController::HandleProjectionWindowClosed(URPGInventoryProjectionWidget* Widget)
@@ -1498,7 +1497,6 @@ void ARPGPlayerController::ShowRewardMail()
 		{
 			return;
 		}
-		RewardMailWidget->AddToViewport(20);
 		RewardMailWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 	DisplayInventoryProjection(RewardMailWidget);

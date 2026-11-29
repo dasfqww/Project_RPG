@@ -45,6 +45,7 @@ public:
     void OpenRegistration();
     void OpenPreferences();
     UFUNCTION() void CloseScreen();
+    void HandleEscape();
     FSimpleMulticastDelegate OnClosed;
 protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;

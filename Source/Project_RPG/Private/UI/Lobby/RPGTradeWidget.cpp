@@ -1,4 +1,5 @@
 #include "UI/Lobby/RPGTradeWidget.h"
+#include "Manager/UIManager.h"
 #include "UI/Lobby/RPGTradingWindowLayout.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -222,6 +223,10 @@ void URPGTradeWidget::CloseTrade()
 }
 FReply URPGTradeWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
-    if (Event.GetKey() == EKeys::Escape) { if (!Event.IsRepeat()) CloseTrade(); return FReply::Handled(); }
+    if (Event.GetKey() == EKeys::Escape)
+    {
+        if (!Event.IsRepeat() && !UUIManager::Get(this)->CloseTopPanel(this)) CloseTrade();
+        return FReply::Handled();
+    }
     return Super::NativeOnKeyDown(Geometry, Event);
 }

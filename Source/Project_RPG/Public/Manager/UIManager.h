@@ -5,8 +5,18 @@
 #include "UIManager.generated.h"
 
 class URPGWidgetBase;
+class UUserWidget;
+class UWidget;
+class FRPGWindowInputState;
 
-/** Popup ordering owned by one local player. */
+enum class ERPGPanelInput : uint8
+{
+    GameAndUI,
+    Modal,
+    PreserveInputMode
+};
+
+/** Top-level panels and their input session, owned by one local player. */
 UCLASS()
 class PROJECT_RPG_API UUIManager : public ULocalPlayerSubsystem
 {
@@ -22,20 +32,23 @@ public:
     virtual void Deinitialize() override;
     virtual void PlayerControllerChanged(APlayerController* NewPlayerController) override;
 
+    TSharedPtr<FRPGWindowInputState> GetPanelState() const;
+    bool OpenPanel(UUserWidget& Panel, int32 Layer, FSimpleDelegate Close,
+        ERPGPanelInput Input = ERPGPanelInput::GameAndUI, bool bPlayerScreen = false);
+    bool CloseTopPanel(const UUserWidget* Source = nullptr);
+    void ClearPanelsForController(const APlayerController& Controller);
+
     void PushUI(URPGWidgetBase* NewUI);
     void PopUI();
     void RemoveUI(URPGWidgetBase* TargetUI);
     /** Remove a stack reference after an external RemoveFromParent/feature teardown. */
     void ForgetUI(URPGWidgetBase* TargetUI);
     void ClearUI();
-    URPGWidgetBase* GetTopUI() const;
-    bool HasUIOpen() const { return GetTopUI() != nullptr; }
+    UUserWidget* GetTopUI() const;
+    bool HasUIOpen() const;
 
 private:
-    UPROPERTY()
-    TArray<TObjectPtr<URPGWidgetBase>> PopUpUIStack;
-
-    TMap<TWeakObjectPtr<URPGWidgetBase>, TWeakObjectPtr<UWorld>> WidgetWorlds;
+    TSharedPtr<FRPGWindowInputState> Panels;
     bool bClearingUI = false;
     bool bDeinitializing = true;
 
@@ -44,5 +57,5 @@ private:
 
     void OnWorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources);
     void ClearUIForWorld(UWorld* World);
-    void ActivateTopUI();
+    void OnViewportWidgetRemoved(UWidget* Widget);
 };

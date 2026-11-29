@@ -3,6 +3,7 @@
 #include "Controller/RPGPlayerController.h"
 #include "Component/UI/QuickSlotComponent.h"
 #include "GameFramework/Pawn.h"
+#include "Manager/UIManager.h"
 #include "Riding/RPGRidingSessionComponent.h"
 #include "UI/Riding/RPGMountQuickSlots.h"
 #include "UI/Riding/RPGRidingCollectionWidget.h"
@@ -77,23 +78,17 @@ void URPGItemQuickSlotBar::OpenMountCollection()
     MountCollection = CreateWidget<URPGRidingCollectionWidget>(PC);
     if (!MountCollection) return;
 
-    const bool bRestoreGameInput = !PC->ShouldShowMouseCursor();
     MountCollection->SetGameplayQuickSlots(this);
-    MountCollection->OnClosed.AddWeakLambda(this, [this, bRestoreGameInput]
+    MountCollection->OnClosed.AddWeakLambda(this, [this]
     {
         MountCollection = nullptr;
-        if (auto* Controller = GetOwningPlayer(); Controller && bRestoreGameInput)
-        {
-            Controller->SetInputMode(FInputModeGameOnly());
-            Controller->SetShowMouseCursor(false);
-        }
     });
-    MountCollection->AddToViewport(140);
-    FInputModeGameAndUI Mode;
-    Mode.SetWidgetToFocus(MountCollection->TakeWidget());
-    Mode.SetHideCursorDuringCapture(false);
-    PC->SetInputMode(Mode);
-    PC->SetShowMouseCursor(true);
+    auto* Panel = MountCollection.Get();
+    if (!UUIManager::Get(PC)->OpenPanel(*Panel, 140,
+        FSimpleDelegate::CreateUObject(Panel, &URPGRidingCollectionWidget::HandleEscape)))
+    {
+        Panel->CloseScreen();
+    }
 }
 
 void URPGItemQuickSlotBar::NativeDestruct()
