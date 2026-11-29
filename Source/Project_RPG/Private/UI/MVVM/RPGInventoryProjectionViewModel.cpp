@@ -583,21 +583,42 @@ bool URPGInventoryProjectionViewModel::RequestConsume(
 	return true;
 }
 
+const IRPGItemActionPolicyCatalog* URPGInventoryProjectionViewModel::GetActionPolicies() const
+{
+	const URPGInventoryProjectionComponent* Projection = ProjectionComponent.Get();
+	UGameInstance* GameInstance = Projection && Projection->GetWorld()
+		? Projection->GetWorld()->GetGameInstance() : nullptr;
+	const UDataManager* DataManager = GameInstance
+		? GameInstance->GetSubsystem<UDataManager>() : nullptr;
+	return DataManager ? &DataManager->GetItemActionPolicyCatalog() : nullptr;
+}
+
+bool URPGInventoryProjectionViewModel::CanEquipDraggedItem(const FGuid ItemId,
+	const int64 ExpectedRevision, const EEquipmentSlotType SlotType) const
+{
+	FRPGInventoryProjectionEntry Entry;
+	if (!TryGetInventoryDragEntry(ItemId, Entry) || Entry.GetRevision() != ExpectedRevision ||
+		GetItemSlotPresentationState(ItemId, ERPGItemContainerType::Inventory) != ERPGItemSlotPresentationState::Idle ||
+		IsEquipmentSlotUnavailable(static_cast<int32>(SlotType))) return false;
+
+	const IRPGItemActionPolicyCatalog* Policies = GetActionPolicies();
+	FRPGItemActionPolicy Policy;
+	return Policies && Policies->TryFindActionPolicy(Entry.GetDefinitionId(), Policy) &&
+		Policy.IsValid() && Policy.DefinitionId == Entry.GetDefinitionId() &&
+		Policy.DefinitionVersion == Entry.GetDefinitionVersion() && Policy.CanEquipInSlot(SlotType);
+}
+
 bool URPGInventoryProjectionViewModel::RequestDefaultAction(
 	const FGuid ItemId, FGuid& OutRequestId)
 {
 	OutRequestId.Invalidate();
 	if (GetItemSlotPresentationState(ItemId, ERPGItemContainerType::Inventory) !=
 		ERPGItemSlotPresentationState::Idle) return false;
-	const URPGInventoryProjectionComponent* Projection = ProjectionComponent.Get();
-	UGameInstance* GameInstance = Projection && Projection->GetWorld()
-		? Projection->GetWorld()->GetGameInstance() : nullptr;
-	const UDataManager* DataManager = GameInstance
-		? GameInstance->GetSubsystem<UDataManager>() : nullptr;
-	if (!DataManager)
+	const IRPGItemActionPolicyCatalog* Policies = GetActionPolicies();
+	if (!Policies)
 		return RejectLocalAction(NSLOCTEXT("RPGItemFeedback", "LocalActionDataUnavailable",
 			"Action not sent: item action data is unavailable or out of date."));
-	return RequestDefaultActionUsingPolicies(ItemId, DataManager->GetItemActionPolicyCatalog(), OutRequestId);
+	return RequestDefaultActionUsingPolicies(ItemId, *Policies, OutRequestId);
 }
 
 bool URPGInventoryProjectionViewModel::RequestDefaultActionUsingPolicies(

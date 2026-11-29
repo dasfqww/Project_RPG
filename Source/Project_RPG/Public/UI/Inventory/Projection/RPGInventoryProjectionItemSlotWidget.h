@@ -48,6 +48,7 @@ protected:
 		const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 
 private:
+	friend class FRPGEquipmentSlotDropTest;
 	friend class FRPGItemStackSplitInputTest;
 	friend class FRPGInventorySplitQuantityInputTest;
 	bool CanAcceptInventoryDrop(const UDragDropOperation* InOperation) const;

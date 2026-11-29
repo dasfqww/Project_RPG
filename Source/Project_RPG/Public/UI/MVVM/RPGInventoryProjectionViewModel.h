@@ -166,6 +166,7 @@ public:
 
 	/** Capture a live revision at drag start; stale drags must not submit newer state. */
 	bool TryGetInventoryDragEntry(FGuid ItemId, FRPGInventoryProjectionEntry& OutEntry) const;
+	bool CanEquipDraggedItem(FGuid ItemId, int64 ExpectedRevision, EEquipmentSlotType SlotType) const;
 	bool CanMoveItemToSlot(FGuid ItemId, int64 ExpectedRevision, int32 InventorySlotIndex) const;
 	bool RequestMoveItem(FGuid ItemId, int64 ExpectedRevision,
 		int32 InventorySlotIndex, FGuid& OutRequestId);
@@ -353,6 +354,7 @@ private:
 	bool IsInventorySlotReserved(int32 SlotIndex) const;
 	bool IsEquipmentSlotReserved(int32 SlotIndex) const;
 	bool IsEquipmentSlotUnavailable(int32 SlotIndex) const;
+	const IRPGItemActionPolicyCatalog* GetActionPolicies() const;
 	bool IsItemActionPending(FGuid ItemId) const;
 	void RefreshPendingItemCommandCount();
 	bool IsMailClaimSettledInProjection(const FGuid& ItemId) const;

@@ -34,7 +34,7 @@ void URPGInventoryProjectionItemSlotWidget::SetItem(
 	UpdateFrameColor();
 	const FText Hint = bEquipment
 		? NSLOCTEXT("RPGItemUI", "UnequipHint", "Right-click: unequip into a free inventory slot")
-		: NSLOCTEXT("RPGItemUI", "UseEquipSelectSplitMoveHint", "Right-click: use or equip\nDrag: move, merge, swap, or assign to quick slot\nShift + drag to an empty bag slot: split half\nCtrl + drag to an empty bag slot: choose split quantity");
+		: NSLOCTEXT("RPGItemUI", "UseEquipSelectSplitMoveHint", "Right-click: use or equip\nDrag: move, merge, swap, equip in a compatible slot, or assign to quick slot\nShift + drag to an empty bag slot: split half\nCtrl + drag to an empty bag slot: choose split quantity");
 	const auto Presentation = InViewModel
 		? InViewModel->GetItemPresentation(ItemId) : URPGInventoryProjectionViewModel::FItemPresentation();
 	const FText Details = Presentation.GetDetailsText();
@@ -308,11 +308,17 @@ bool URPGInventoryProjectionItemSlotWidget::CanAcceptInventoryDrop(
 {
 	const URPGItemIdDragDropOperation* Drag = Cast<URPGItemIdDragDropOperation>(InOperation);
 	const URPGInventoryProjectionViewModel* Model = ViewModel.Get();
-	if (bEquipment || !Model || !Drag || Drag->SourceViewModel.Get() != Model ||
+	if (!Model || !Drag || Drag->SourceViewModel.Get() != Model ||
 		GetCurrentPresentationState() != ERPGItemSlotPresentationState::Idle ||
 		(Drag->bChooseSplitQuantity && !Drag->bSplitStack))
 	{
 		return false;
+	}
+	if (bEquipment)
+	{
+		return !ItemId.IsValid() && !Drag->bSplitStack &&
+			Model->CanEquipDraggedItem(Drag->ItemId, Drag->ExpectedRevision,
+				static_cast<EEquipmentSlotType>(EquipmentSlotIndex));
 	}
 	if (Drag->bSplitStack)
 		return !ItemId.IsValid() && Model->CanSplitItem(Drag->ItemId, Drag->ExpectedRevision,
@@ -443,6 +449,10 @@ bool URPGInventoryProjectionItemSlotWidget::NativeOnDrop(
 	}
 	const URPGItemIdDragDropOperation* Drag = Cast<URPGItemIdDragDropOperation>(InOperation);
 	FGuid RequestId;
+	if (bEquipment)
+	{
+		return ViewModel->RequestEquip(Drag->ItemId, static_cast<EEquipmentSlotType>(EquipmentSlotIndex), RequestId);
+	}
 	if (Drag->bChooseSplitQuantity)
 	{
 		auto* Screen = GetTypedOuter<URPGInventoryProjectionWidget>();

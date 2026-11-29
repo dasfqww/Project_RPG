@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-11-30 가방에서 빈 호환 장비 슬롯으로 드래그하면 선택한 슬롯에 서버 장착 명령을 보낸다. UE 5.8 격리 Editor 모듈에서 드롭 및 기존 우클릭 검사 통과. 기존 Ctrl 분리 검사의 탭 번호 불일치를 확인했고, 소비 탭을 사용한 격리 입력에서 통과했다. [장비 슬롯 조작](ITEM_INVENTORY_PROJECTION.md#가방에서-장비-슬롯을-지정해-장착하기).
+
 - [x] 2026-11-30 플레이어블 캐릭터를 UE5 Manny로 교체했다. 플레이어 5종의 메시·AnimClass, 시퀀스 118개, 몽타주 37개, 블렌드 스페이스 4개, 애니메이션 블루프린트 4개를 확인했다. 대검·방패·궤적 소켓 4개, 몽타주 노티파이 88개 및 루트 모션 클립 23개의 이동을 보존했다. 실제 BP_Player를 빙의한 D3D11 PIE에서 대검 동작 5종의 몽타주와 손·발 포즈를 확인했다. MCP로 원본 프로젝트에 적용하고 열린 에디터의 결과를 격리 검증과 대조했다.
 
 - [x] 2026-11-30 월드 드롭 착지 이펙트에 에픽 보라, 유니크 노랑, 전설 초록을 적용했다. 격리 UE 5.8 D3D12 렌더에서 세 색상을 확인했다. [드롭 연출 등급](ITEM_LOOT_PRESENTATION.md#등급과-작성-설정).
@@ -1034,6 +1036,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| equip-drop-30 | 가방에서 지정 슬롯으로 드래그 장착 | RPGInventoryProjectionItemSlotWidget·ViewModel, RPGEquipmentSlotDropTests, ITEM_INVENTORY_PROJECTION 및 본인 로드맵 조각 | 격리 컴파일·링크 및 자동화 완료. 임시 373,756,466 bytes 정리. Saved/BuildChecks/EquipDrop30 | main index/ref 및 origin/main 본인 7경로 순차 게시 예약. 원격 일치 시 해제 |
 | player-manny-30 | UE5 Manny 플레이어 메시와 애니메이션 | BP_Player·Intro2/3, 플레이어 Anim·Combat/Reactions·Manny 경로의 에셋 167개 및 본인 로드맵 두 조각 | MCP 8000 적용 및 재조회, 격리 PIE 완료. Saved/BuildChecks/PlayerManny30에 결과 보존 | 본인 에셋·로드맵 범위 main index/ref 및 origin/main 순차 게시 예약. 원격 해시 일치 시 해제 |
 | loot-rarity-colors-30 | 에픽 보라·유니크 노랑·전설 초록 착지 연출 | `RPGLootPresentationComponent.cpp`, `Content/DrapEffet/Meterials` 머티리얼 6개, `ITEM_LOOT_PRESENTATION.md`, 본인 로드맵 기록 | 격리 D3D12 렌더 1건, 임시 323,861,375 bytes 정리, `Saved/BuildChecks/LootRarityColors30` | `main` Git index/ref 본인 경로 예약 · 원격 일치 시 해제 |
 | local-panel-manager-30 | 로컬 플레이어별 패널 등록·수명·Esc/포커스 통합 | Public/{Manager/UIManager.h,UI/RPGWindowInputState.h,Controller/RPGPlayerController.h,UI/Shop/RPGShopWidget.h,UI/Riding/RPGRidingCollectionWidget.h,Development/RPGSoloRaidSubsystem.h}, Private/{Manager/UIManager.cpp,UI/RPGWindowInputState.cpp,Controller/RPGPlayerController.cpp,Component/UI/RPGSkillWindowComponent.cpp,Actor/Narrative/RPGNarrativeNPC.cpp,UI/Narrative/RPGNarrativeDialogueWidget.cpp,UI/Lobby/{RPGOnlineLobbyMenu.cpp,RPGTradeWidget.cpp,RPGAuctionWidget.cpp},UI/Shop/RPGShopWidget.cpp,UI/Riding/RPGRidingCollectionWidget.cpp,UI/ItemQuickSlot/RPGItemQuickSlotBar.cpp,Development/RPGSoloRaidPanel.cpp,Chat/RPGPlayerChatWidget.cpp,Tests/{RPGWindowInputStateTests.cpp,RPGItemWindowTests.cpp,RPGNarrativeTests.cpp}}, Docs/MANAGER_LIFETIME_REFACTOR.md와 본인 로드맵 조각 | UE 5.8 에디터 빌드·집중 자동화 19건·D3D11 마을 아이템 사전 1건 통과. 임시 DLL 25,097,728 bytes·정션 39개 정리, 자동 실행 정책으로 나머지 1,944,850 bytes 보존. Saved/BuildChecks/LocalPanelManager30 | 구현·검증 자원 해제. 본인 24경로와 로드맵 두 조각의 main index/ref 및 origin/main 순차 게시 예약. 포함 커밋의 원격 일치 시 해제 |
