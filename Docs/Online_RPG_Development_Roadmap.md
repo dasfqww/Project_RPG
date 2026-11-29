@@ -296,6 +296,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 월드 드롭 출발 섬광과 주변 조명을 추가하고 등장음의 볼륨을 높였다. 격리 자동화 4건, 프로젝트 관련 C++ 컴파일, D3D12 비행 발광 캡처를 확인했다. 시연에서는 원본 등장음 WAV를 함께 재생한다. [드롭 연출](ITEM_LOOT_PRESENTATION.md#드롭에서-획득까지).
 - [x] 2026-11-30 시작·목표 흉갑과 장갑 4종의 장착 기록에 Manny 몸통·양손 포즈를 따르는 방어구 외형을 연결했다. D3D11 장비 창 전후 렌더, 중복 복원·부위별 해제·교체 및 장비 능력치 회귀 검증. [방어구 부착](ITEM_ASYNC_COMMANDS_AND_EQUIPMENT.md).
 
 - [x] 월드 드롭이 출발할 때 등급별 발광이 비행 메시를 따라가고 출발 위치에서 등장음이 한 번 재생된다. 격리 UE 자동화 4건·프로젝트 관련 C++ 컴파일 통과. [드롭 연출](ITEM_LOOT_PRESENTATION.md#드롭에서-획득까지).
@@ -1039,6 +1040,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| loot-launch-flash | 드롭 출발 섬광과 등장음 | `RPGLootPresentationComponent.h/.cpp`, `RPGLootPresentationTests.cpp`, `Content/DrapEffet/Integration/M_LootLaunchFlash.uasset`, `ITEM_LOOT_PRESENTATION.md`, 본인 로드맵 | UE 자동화 4건·관련 C++ 컴파일·D3D12 비행 렌더 통과, 임시 837,674,345 bytes 정리, `Saved/BuildChecks/LootLaunchFlashVisual` 캡처와 원본 음원 | `main` Git index/ref 본인 경로 예약 · 원격 일치 시 해제 |
 | loot-flight-feedback | 드롭 등장 발광과 공간음 | `RPGLootPresentationComponent.h/.cpp`, `RPGLootPresentationTests.cpp`, `ITEM_LOOT_PRESENTATION.md`, 본인 로드맵 행 | 격리 UE 자동화 4건·프로젝트 관련 C++ 4개 통과, 임시 212,122,854 bytes 정리 | `main` Git index/ref 본인 경로 예약 · 원격 일치 시 해제 |
 | wearable-armor-30 | Manny 흉갑·양손 장갑의 착용 외형 | RPGWearableArmor, BP_WornChest/Gloves, 진행 장비 데이터 4개, 장비 창 프리뷰, 작성 규칙·검사·장비 계약·본인 기록 | UE 5.8 Editor 빌드, D3D11 착용 전후 렌더·격리 검사 2건 통과. Saved/BuildChecks/WearableArmor30. 임시 325,438,577 bytes·정션 39개 정리 | main index/ref·origin/main 본인 경로 순차 게시 예약. 원격 일치 시 해제 |
 | equip-drop-30 | 가방에서 지정 슬롯으로 드래그 장착 | RPGInventoryProjectionItemSlotWidget·ViewModel, RPGEquipmentSlotDropTests, ITEM_INVENTORY_PROJECTION 및 본인 로드맵 조각 | 격리 컴파일·링크 및 자동화 완료. 임시 373,756,466 bytes 정리. Saved/BuildChecks/EquipDrop30 | main index/ref 및 origin/main 본인 7경로 순차 게시 예약. 원격 일치 시 해제 |

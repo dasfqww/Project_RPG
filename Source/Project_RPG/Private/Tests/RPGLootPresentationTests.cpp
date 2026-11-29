@@ -1,4 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Components/PointLightComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Item/PickUp/RPGLootPresentationComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -132,6 +134,7 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 	Component->BeginDropFlight(FGuid::NewGuid(), FVector(0, 0, 100), 4);
 	Owner->DispatchBeginPlay();
 	TestEqual(TEXT("Presentation waits for its scheduled launch"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 0);
+	TestEqual(TEXT("No flash before launch"), TInlineComponentArray<UPointLightComponent*>(Owner).Num(), 0);
 	UStaticMeshComponent* Proxy = nullptr;
 	for (auto* Mesh : TInlineComponentArray<UStaticMeshComponent*>(Owner))
 		if (Mesh != Root) Proxy = Cast<UStaticMeshComponent>(Mesh);
@@ -144,10 +147,19 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 		TestTrue(TEXT("Interaction outline follows visible proxy"), Proxy->bRenderCustomDepth);
 		Component->SetFocused(false);
 		TestFalse(TEXT("Interaction outline clears"), Proxy->bRenderCustomDepth);
+		World->TimeSeconds = 0.12;
+		Component->TickComponent(0.12f, LEVELTICK_All, nullptr);
+		const TInlineComponentArray<UPointLightComponent*> FlashLights(Owner);
+		TestEqual(TEXT("An emissive flare appears at launch"), TInlineComponentArray<UMaterialBillboardComponent*>(Owner).Num(), 1);
+		TestEqual(TEXT("Launch creates one immediate flash"), FlashLights.Num(), 1);
+		if (FlashLights.Num() == 1)
+			TestTrue(TEXT("Flash illuminates the launch"), FlashLights[0]->Intensity > 0.f);
 		World->TimeSeconds = 0.35;
 		Component->TickComponent(0.35f, LEVELTICK_All, nullptr);
 		TestEqual(TEXT("Logical anchor stays fixed during flight"), Owner->GetActorLocation(), FVector(150, 0, 5));
 		TestTrue(TEXT("Visual mesh clears the landing point"), Proxy->GetComponentLocation().Z > 100);
+		TestEqual(TEXT("Launch flash expires before landing"), TInlineComponentArray<UPointLightComponent*>(Owner).Num(), 0);
+		TestEqual(TEXT("Emissive flare expires before landing"), TInlineComponentArray<UMaterialBillboardComponent*>(Owner).Num(), 0);
 		const TInlineComponentArray<UNiagaraComponent*> FlightEffects(Owner);
 		TestEqual(TEXT("One glow follows the airborne item"), FlightEffects.Num(), 1);
 		if (FlightEffects.Num() == 1)

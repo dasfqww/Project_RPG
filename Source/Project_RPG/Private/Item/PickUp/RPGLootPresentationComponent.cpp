@@ -1,17 +1,21 @@
 #include "Item/PickUp/RPGLootPresentationComponent.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundConcurrency.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace RPGLootPresentation
 {
@@ -31,6 +35,7 @@ namespace RPGLootPresentation
 
 	constexpr float SettleDuration = 0.18f;
 	constexpr double SoundGrace = 0.25;
+	constexpr double LaunchFlashDuration = 0.22;
 	const TCHAR* LaunchCue(ERPGLootRarity Rarity)
 	{
 		switch (Rarity)
@@ -58,6 +63,9 @@ namespace RPGLootPresentation
 
 URPGLootPresentationComponent::URPGLootPresentationComponent()
 {
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flare(
+		TEXT("/Game/DrapEffet/Integration/M_LootLaunchFlash.M_LootLaunchFlash"));
+	LaunchFlareMaterial = Flare.Object;
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
@@ -230,12 +238,13 @@ void URPGLootPresentationComponent::UpdatePresentation()
 		VisualMesh->SetRelativeRotation(FRotator(0.f, Turn, 25.f * FMath::Sin(PI * Alpha)));
 		if (Age >= 0 && bAvailable)
 		{
+			UpdateLaunchFlash(Age);
 			if (!FlightGlow && ResolvedEffect.IsValid())
 				FlightGlow = CreateEffect(VisualMesh, TEXT("LootFlightGlow"), FMath::Clamp(EffectScale, 0.1f, 3.f) * 0.6f);
 			if (!bLaunchSoundPlayed && Age <= RPGLootPresentation::SoundGrace && ResolvedLaunchSound.IsValid())
 			{
 				bLaunchSoundPlayed = true;
-				PlayCue(ResolvedLaunchSound.Get(), Flight.Origin, SoundVolume * 0.6f);
+				PlayCue(ResolvedLaunchSound.Get(), Flight.Origin, SoundVolume * 0.85f);
 			}
 		}
 		SetComponentTickEnabled(true);
@@ -270,6 +279,48 @@ UNiagaraComponent* URPGLootPresentationComponent::CreateEffect(USceneComponent* 
 void URPGLootPresentationComponent::ClearFlightGlow()
 {
 	if (FlightGlow) { FlightGlow->DestroyComponent(); FlightGlow = nullptr; }
+	ClearLaunchFlash();
+}
+
+void URPGLootPresentationComponent::ClearLaunchFlash()
+{
+	if (LaunchFlare) { LaunchFlare->DestroyComponent(); LaunchFlare = nullptr; }
+	LaunchFlareInstance = nullptr;
+	if (LaunchFlash) { LaunchFlash->DestroyComponent(); LaunchFlash = nullptr; }
+}
+
+void URPGLootPresentationComponent::UpdateLaunchFlash(const double Age)
+{
+	if (Age >= RPGLootPresentation::LaunchFlashDuration)
+	{
+		ClearLaunchFlash();
+		return;
+	}
+	if (!LaunchFlash)
+	{
+		LaunchFlash = NewObject<UPointLightComponent>(GetOwner(), TEXT("LootLaunchFlash"));
+		LaunchFlash->SetupAttachment(VisualMesh);
+		LaunchFlash->SetCastShadows(false);
+		LaunchFlash->SetAttenuationRadius(250.f);
+		const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
+		const FLinearColor FlashColor = Tint.A > 0.f ? Tint : FLinearColor(1.f, 0.64f, 0.32f);
+		LaunchFlash->SetLightColor(FlashColor);
+		LaunchFlash->RegisterComponent();
+		if (LaunchFlareMaterial)
+		{
+			LaunchFlare = NewObject<UMaterialBillboardComponent>(GetOwner(), TEXT("LootLaunchFlare"));
+			LaunchFlare->SetupAttachment(VisualMesh);
+			LaunchFlare->SetAbsolute(false, true, true);
+			LaunchFlare->SetWorldScale3D(FVector::OneVector);
+			LaunchFlareInstance = UMaterialInstanceDynamic::Create(LaunchFlareMaterial, LaunchFlare);
+			LaunchFlareInstance->SetVectorParameterValue(TEXT("FlashColor"), FlashColor);
+			LaunchFlare->AddElement(LaunchFlareInstance, nullptr, false, 70.f, 70.f, nullptr);
+			LaunchFlare->RegisterComponent();
+		}
+	}
+	const float Remaining = 1.f - static_cast<float>(Age / RPGLootPresentation::LaunchFlashDuration);
+	LaunchFlash->SetIntensity(2000.f * FMath::Square(Remaining));
+	if (LaunchFlareInstance) LaunchFlareInstance->SetScalarParameterValue(TEXT("FlashStrength"), Remaining);
 }
 
 void URPGLootPresentationComponent::Land(const bool bPlaySound)
@@ -285,6 +336,8 @@ void URPGLootPresentationComponent::SetPickupAvailable(const bool bInAvailable)
 {
 	bAvailable = bInAvailable;
 	if (FlightGlow) FlightGlow->SetVisibility(bAvailable);
+	if (LaunchFlash) LaunchFlash->SetVisibility(bAvailable);
+	if (LaunchFlare) LaunchFlare->SetVisibility(bAvailable);
 	if (Beam) Beam->SetVisibility(bAvailable && PresentedDropId != CollectedDropId);
 }
 

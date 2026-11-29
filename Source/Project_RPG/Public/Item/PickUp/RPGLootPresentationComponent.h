@@ -7,6 +7,10 @@
 struct FStreamableHandle;
 class UNiagaraComponent;
 class UNiagaraSystem;
+class UMaterialBillboardComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UPointLightComponent;
 class UStaticMeshComponent;
 class USoundBase;
 class USoundAttenuation;
@@ -93,6 +97,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SourceMesh;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> VisualMesh;
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> FlightGlow;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> LaunchFlash;
+	UPROPERTY(Transient) TObjectPtr<UMaterialBillboardComponent> LaunchFlare;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> LaunchFlareInstance;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LaunchFlareMaterial;
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> Beam;
 	UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
 	TSharedPtr<FStreamableHandle> AssetLoad;
@@ -112,6 +120,8 @@ private:
 	void UpdatePresentation();
 	UNiagaraComponent* CreateEffect(USceneComponent* Parent, FName Name, float Scale);
 	void ClearFlightGlow();
+	void ClearLaunchFlash();
+	void UpdateLaunchFlash(double Age);
 	void Land(bool bPlaySound);
 	void ResetPresentation();
 	void PlayCue(USoundBase* Sound, FVector Location, float Volume);
