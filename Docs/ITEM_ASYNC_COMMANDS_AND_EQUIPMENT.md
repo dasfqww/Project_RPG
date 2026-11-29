@@ -597,6 +597,12 @@ Reconciler는 매번 현재 owner의 전체 authoritative record snapshot을 입
 - 생성 Actor는 서버에서 복제를 활성화하고 캐릭터 Mesh의 `AttachSocket`에
   `EquippedActorRelativeTransform`으로 부착한다.
 
+시작·목표 흉갑과 장갑은 장비 정의의 `EquippedActorClass`로 각각 `BP_WornChest`,
+`BP_WornGloves`를 지정한다. 두 클래스는 캐릭터 메시 원점에 부착되며 Dark Knight의
+몸통 및 양손 스켈레탈 메시가 Manny의 본 포즈를 따른다. 장갑 한 쌍은 손 슬롯 하나로
+관리한다. 외형 Actor는 충돌과 오버랩을 끄고 착용 캐릭터의 네트워크 가시성을 따른다.
+장비 창은 미리보기 캐릭터의 포즈를 방어구에도 적용한다.
+
 Legacy `URPGItemBase`와 기존 장비 컴포넌트의 타입은 아직 자산/호환 함수 참조를 위해
 유지한다. 새 권위 경로는 그 객체를 영속 상태나 판정 근거로 사용하지 않는다.
 `URPGInventoryComponent`는 별도 목록·복제·UI·저장을 제거한 호환 파사드이며,

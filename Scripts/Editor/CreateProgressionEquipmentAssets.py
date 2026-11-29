@@ -194,6 +194,12 @@ def main():
     # The existing loadout author intentionally leaves hand policy at Count.
     # Reuse it exactly; a new item definition must not invent a two-hand rule.
     expected_shapes = {"weapon": equipment_shape(source), "chest": equipment_shape(armor_default), "gloves": equipment_shape(armor_default)}
+    wearables = {}
+    for kind, name in (("chest", "BP_WornChest"), ("gloves", "BP_WornGloves")):
+        wearable = unreal.EditorAssetLibrary.load_blueprint_class("/Game/Blueprints/Item/Equipment/Wearables/" + name)
+        require(wearable is not None, "Missing wearable armor class: " + name)
+        wearables[kind] = wearable
+        expected_shapes[kind]["equipped_actor_class"] = path_of(wearable)
     slots = {"weapon": unreal.EquipmentSlotType.WEAPON_PRIMARY_R,
              "chest": unreal.EquipmentSlotType.CHEST, "gloves": unreal.EquipmentSlotType.HANDS}
     require(slots["weapon"] in source.get_editor_property("compatible_slots"), "GreatSword template does not support the primary right slot")
@@ -236,6 +242,8 @@ def main():
                         require(equipment_value(fragment, key) == value, "Native default differs: " + key)
                     else:
                         fragment.set_editor_property(key, value)
+            else:
+                fragment.set_editor_property("equipped_actor_class", wearables[kind])
             fragment.set_editor_property("compatible_slots", {slots[kind]})
             asset.set_editor_property("fragments", [fragment])
             states[model] = inspect(unreal, asset, model, expected_shapes[kind], slots[kind])

@@ -140,8 +140,15 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 			{
 				SkeletalCopy->SetSkinnedAssetAndUpdate(Skeletal->GetSkeletalMeshAsset());
 			}
-			SkeletalCopy->CopyPoseFromSkeletalComponent(Skeletal);
-			SkeletalCopy->RefreshBoneTransforms();
+			// The body copy is updated first. Worn armor has no independent local pose.
+			USkinnedMeshComponent* PortraitLeader = Skeletal->LeaderPoseComponent.Get() == Body
+				? Cast<USkinnedMeshComponent>(MeshCopies.FindRef(Body)) : nullptr;
+			SkeletalCopy->SetLeaderPoseComponent(PortraitLeader);
+			if (!PortraitLeader)
+			{
+				SkeletalCopy->CopyPoseFromSkeletalComponent(Skeletal);
+				SkeletalCopy->RefreshBoneTransforms();
+			}
 		}
 		else
 		{
