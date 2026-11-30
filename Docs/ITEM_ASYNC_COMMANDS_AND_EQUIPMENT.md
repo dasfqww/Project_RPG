@@ -603,6 +603,11 @@ Reconciler는 매번 현재 owner의 전체 authoritative record snapshot을 입
 관리한다. 외형 Actor는 충돌과 오버랩을 끄고 착용 캐릭터의 네트워크 가시성을 따른다.
 장비 창은 미리보기 캐릭터의 포즈를 방어구에도 적용한다.
 
+가죽 투구(`GameItem.Equipment.Helm.Default`)에는 `BP_WornHelmet`을 연결한다.
+이 블루프린트는 기존 Dark Knight 투구의 스켈레탈 메시를 사용한다. 캐릭터 메시
+원점에 부착하고 Manny의 머리 본 포즈를 따른다. 장비 정의의 상대 변환은
+머리 중심을 기준으로 투구 배율과 위치를 보정한다.
+
 Legacy `URPGItemBase`와 기존 장비 컴포넌트의 타입은 아직 자산/호환 함수 참조를 위해
 유지한다. 새 권위 경로는 그 객체를 영속 상태나 판정 근거로 사용하지 않는다.
 `URPGInventoryComponent`는 별도 목록·복제·UI·저장을 제거한 호환 파사드이며,
