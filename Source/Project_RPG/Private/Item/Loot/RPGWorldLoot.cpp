@@ -2,6 +2,7 @@
 #include "DataTable/DropItemData.h"
 #include "Item/PickUp/RPGPickUpBase.h"
 #include "Component/RPGItemCommandComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Player/RPGPlayerState.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Engine/World.h"
@@ -43,9 +44,20 @@ int32 RPGWorldLoot::Spawn(AActor& Source, const TArray<FDropItem>& FrozenDrops)
     const FVector Start = Source.GetActorLocation();
     FCollisionQueryParams Query(SCENE_QUERY_STAT(WorldLootLanding), false, &Source);
     const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+    const auto TraceGround = [&](FHitResult& Hit, const FVector& Top, const FVector& Bottom)
+    {
+        if (World->LineTraceSingleByObjectType(Hit, Top, Bottom, Objects, Query) && Hit.ImpactNormal.Z >= .65f)
+            return true;
+        // Some walkable level meshes use a dynamic collision profile.
+        if (!World->LineTraceSingleByChannel(Hit, Top, Bottom, ECC_Visibility, Query) || Hit.ImpactNormal.Z < .65f)
+            return false;
+        const auto* Surface = Hit.GetComponent();
+        const auto* SurfaceActor = Hit.GetActor();
+        return Surface && !Surface->IsSimulatingPhysics() && Surface->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block &&
+            !Cast<APawn>(SurfaceActor) && !Cast<IInteractionInterface>(SurfaceActor);
+    };
     FHitResult BaseHit;
-    const bool bGround = World->LineTraceSingleByObjectType(BaseHit, Start + FVector::UpVector * 100.f,
-        Start - FVector::UpVector * 300.f, Objects, Query);
+    const bool bGround = TraceGround(BaseHit, Start + FVector::UpVector * 100.f, Start - FVector::UpVector * 300.f);
     const FVector Base = bGround ? BaseHit.ImpactPoint : Start;
     const float Yaw = FMath::FRandRange(0.f, 2.f * PI);
     int32 Count = 0, Index = 0;
@@ -57,19 +69,19 @@ int32 RPGWorldLoot::Spawn(AActor& Source, const TArray<FDropItem>& FrozenDrops)
         const float Angle = Yaw + Seed * 2.39996323f;
         const float Radius = FMath::Min(180.f, 65.f + 22.f * FMath::Sqrt(static_cast<float>(Seed)));
         const FVector Candidate = Base + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0) * Radius;
-        FVector Landing = Base;
+        const FHitResult* LandingHit = bGround ? &BaseHit : nullptr;
         FHitResult Ground, Wall;
-        if (bGround && World->LineTraceSingleByObjectType(Ground, Candidate + FVector::UpVector * 120.f,
-            Candidate - FVector::UpVector * 250.f, Objects, Query) && Ground.ImpactNormal.Z >= .65f &&
+        if (bGround && TraceGround(Ground, Candidate + FVector::UpVector * 120.f, Candidate - FVector::UpVector * 250.f) &&
             !World->LineTraceSingleByObjectType(Wall, Base + FVector::UpVector * 35.f,
-                Ground.ImpactPoint + FVector::UpVector * 35.f, Objects, Query)) Landing = Ground.ImpactPoint;
+                Ground.ImpactPoint + FVector::UpVector * 35.f, Objects, Query)) LandingHit = &Ground;
+        const FVector Landing = LandingHit ? LandingHit->ImpactPoint : Base;
         bool bReady = false;
         FActorSpawnParameters Params;
-        Params.CustomPreSpawnInitialization = [&bReady, Quantity=Drop.DropQuantity, Origin=Start+FVector::UpVector*20.f, Seed](AActor* A)
+        Params.CustomPreSpawnInitialization = [&bReady, LandingHit, Quantity=Drop.DropQuantity, Origin=Start+FVector::UpVector*20.f, Seed](AActor* A)
         {
             auto* P = CastChecked<ARPGPickUpBase>(A);
             bReady = P->InitializeServerDropQuantity(Quantity);
-            if (bReady) P->InitializeDropPresentation(Origin, Seed);
+            if (bReady) P->InitializeDropPresentation(Origin, Seed, LandingHit);
             else P->TryClaimPickup();
         };
         auto* Pickup = World->SpawnActor<ARPGPickUpBase>(Drop.ItemClass, Landing + FVector::UpVector * 5.f,

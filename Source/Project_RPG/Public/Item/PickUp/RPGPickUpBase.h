@@ -45,7 +45,7 @@ public:
 	/** Initializes a fresh server drop without reviving the retired mutable item path. */
 	virtual bool CanInitializeServerDropQuantity(int32 Quantity) const;
 	virtual bool InitializeServerDropQuantity(int32 Quantity);
-	void InitializeDropPresentation(const FVector& Origin, int32 Seed);
+	void InitializeDropPresentation(const FVector& Origin, int32 Seed, const FHitResult* Ground);
 
 	void PickedUp();
 	bool TryClaimPickup();

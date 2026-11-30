@@ -92,12 +92,12 @@ void ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPool
     LootPresentation->SetPickupAvailable(true);
 }
 
-void ARPGPickUpBase::InitializeDropPresentation(const FVector& Origin, const int32 Seed)
+void ARPGPickUpBase::InitializeDropPresentation(const FVector& Origin, const int32 Seed, const FHitResult* Ground)
 {
     if (!HasAuthority() || IsActorBeingDestroyed() || !bIsAvailableForPickup ||
         (PickupGrantComponent && PickupGrantComponent->IsPending())) return;
     if (!PickupDropId.IsValid()) PickupDropId = FGuid::NewGuid();
-    if (LootPresentation->BeginDropFlight(PickupDropId, Origin, Seed))
+    if (LootPresentation->BeginDropFlight(PickupDropId, Origin, Seed, Ground))
         PickupMesh->SetSimulatePhysics(false);
 }
 

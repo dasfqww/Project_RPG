@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "RPGLootPresentationComponent.generated.h"
-
+struct FHitResult;
 struct FStreamableHandle;
 class UNiagaraComponent;
 class UNiagaraSystem;
@@ -35,6 +35,8 @@ struct FRPGLootFlight
 	GENERATED_BODY()
 	UPROPERTY() FGuid DropId;
 	UPROPERTY() FVector Origin = FVector::ZeroVector;
+	UPROPERTY() FVector GroundPoint = FVector::ZeroVector;
+	UPROPERTY() FVector GroundNormal = FVector::ZeroVector;
 	UPROPERTY() double StartedAt = 0;
 	UPROPERTY() float Duration = 0;
 	UPROPERTY() float Height = 0;
@@ -54,7 +56,7 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	void InitializeRestingDrop(const FGuid& DropId);
-	bool BeginDropFlight(const FGuid& DropId, const FVector& Origin, int32 Seed);
+	bool BeginDropFlight(const FGuid& DropId, const FVector& Origin, int32 Seed, const FHitResult* Ground = nullptr);
 	bool IsInFlight() const;
 	void SetPickupAvailable(bool bAvailable);
 	void SetFocused(bool bFocused);
@@ -118,6 +120,7 @@ private:
 	void RefreshDrop();
 	void LoadPresentationAssets();
 	void UpdatePresentation();
+	void ResolveLandingPose(FVector& Position, FQuat& Rotation) const;
 	UNiagaraComponent* CreateEffect(USceneComponent* Parent, FName Name, float Scale);
 	void ClearFlightGlow();
 	void ClearLaunchFlash();

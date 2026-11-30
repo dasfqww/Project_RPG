@@ -4,6 +4,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Engine/AssetManager.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
@@ -124,13 +125,19 @@ void URPGLootPresentationComponent::InitializeRestingDrop(const FGuid& DropId)
 	if (HasBegunPlay()) RefreshDrop();
 }
 
-bool URPGLootPresentationComponent::BeginDropFlight(const FGuid& DropId, const FVector& Origin, const int32 Seed)
+bool URPGLootPresentationComponent::BeginDropFlight(const FGuid& DropId, const FVector& Origin, const int32 Seed, const FHitResult* Ground)
 {
 	if (!bEnabled || !GetOwner() || !GetOwner()->HasAuthority() || !DropId.IsValid() || Origin.ContainsNaN()) return false;
 	if (Flight.DropId == DropId && Flight.Duration > 0) return false;
 	if (HasBegunPlay()) ResetPresentation();
+	Flight = {};
 	Flight.DropId = DropId;
 	Flight.Origin = Origin;
+	if (Ground && !Ground->ImpactPoint.ContainsNaN() && !Ground->ImpactNormal.ContainsNaN() && Ground->ImpactNormal.Z >= .65f)
+	{
+		Flight.GroundPoint = Ground->ImpactPoint;
+		Flight.GroundNormal = Ground->ImpactNormal;
+	}
 	Flight.StartedAt = ServerTime() + FMath::Clamp(Seed, 0, 12) * 0.025;
 	Flight.Duration = FMath::Clamp(FlightDuration, 0.2f, 2.f);
 	Flight.Height = FMath::Clamp(ArcHeight, 0.f, 300.f);
@@ -225,17 +232,44 @@ void URPGLootPresentationComponent::RefreshDrop()
 	UpdatePresentation();
 }
 
+void URPGLootPresentationComponent::ResolveLandingPose(FVector& Position, FQuat& Rotation) const
+{
+	Position = GetOwner()->GetActorLocation();
+	Rotation = SourceMesh->GetComponentQuat();
+	if (Flight.GroundNormal.IsZero()) return;
+
+	const FQuat Floor = FQuat::FindBetweenNormals(FVector::UpVector, Flight.GroundNormal.GetSafeNormal());
+	FQuat LocalRotation = Floor.Inverse() * Rotation;
+	const FBox LocalBounds = VisualMesh->GetStaticMesh()->GetBoundingBox();
+	const FVector Scale = VisualMesh->GetComponentScale();
+	FBox FloorBounds = LocalBounds.TransformBy(FTransform(LocalRotation, FVector::ZeroVector, Scale));
+	const FVector Size = FloorBounds.GetSize();
+	// Tall pickups such as swords should settle on their side.
+	if (Size.Z > 1.5 * FMath::Max(Size.X, Size.Y))
+	{
+		LocalRotation = FQuat(FVector::RightVector, UE_HALF_PI) * LocalRotation;
+		FloorBounds = LocalBounds.TransformBy(FTransform(LocalRotation, FVector::ZeroVector, Scale));
+	}
+	const FVector Center = FloorBounds.GetCenter();
+	Position = Flight.GroundPoint + Floor.RotateVector(FVector(-Center.X, -Center.Y, 0.5 - FloorBounds.Min.Z));
+	Rotation = Floor * LocalRotation;
+}
+
 void URPGLootPresentationComponent::UpdatePresentation()
 {
 	if (!VisualMesh || !GetOwner()) return;
+	FVector LandingPosition;
+	FQuat LandingRotation;
+	ResolveLandingPose(LandingPosition, LandingRotation);
 	const double Age = ServerTime() - Flight.StartedAt;
 	if (Flight.Duration > 0 && Age < Flight.Duration)
 	{
 		const float Alpha = FMath::Clamp(static_cast<float>(Age / Flight.Duration), 0.f, 1.f);
-		const FVector Position = EvaluateArc(Flight.Origin, GetOwner()->GetActorLocation(), Alpha, Flight.Height);
-		VisualMesh->SetWorldLocation(Position);
+		const FVector Position = EvaluateArc(Flight.Origin, LandingPosition, Alpha, Flight.Height);
 		const float Turn = ((Flight.Seed & 1) ? 1.f : -1.f) * 360.f * (1.f - Alpha);
-		VisualMesh->SetRelativeRotation(FRotator(0.f, Turn, 25.f * FMath::Sin(PI * Alpha)));
+		const FQuat Spin = FRotator(0.f, Turn, 25.f * FMath::Sin(PI * Alpha)).Quaternion();
+		const FQuat Tilt = FQuat::Slerp(SourceMesh->GetComponentQuat(), LandingRotation, Alpha);
+		VisualMesh->SetWorldLocationAndRotation(Position, Spin * Tilt);
 		if (Age >= 0 && bAvailable)
 		{
 			UpdateLaunchFlash(Age);
@@ -253,8 +287,7 @@ void URPGLootPresentationComponent::UpdatePresentation()
 	if (!bLanded)
 		Land(Flight.Duration > 0 && Age <= Flight.Duration + RPGLootPresentation::SoundGrace);
 	const float SinceLanding = Flight.Duration > 0 ? static_cast<float>(Age - Flight.Duration) : 1.f;
-	VisualMesh->SetWorldLocation(GetOwner()->GetActorLocation() + FVector::UpVector * EvaluateSettle(SinceLanding));
-	VisualMesh->SetRelativeRotation(FRotator::ZeroRotator);
+	VisualMesh->SetWorldLocationAndRotation(LandingPosition + FVector::UpVector * EvaluateSettle(SinceLanding), LandingRotation);
 	SetComponentTickEnabled(SinceLanding < RPGLootPresentation::SettleDuration);
 }
 
@@ -327,9 +360,13 @@ void URPGLootPresentationComponent::Land(const bool bPlaySound)
 {
 	bLanded = true;
 	ClearFlightGlow();
+	const FVector GroundLocation = Flight.GroundNormal.IsZero() ? GetOwner()->GetActorLocation() : Flight.GroundPoint;
 	if (ResolvedEffect.IsValid() && !Beam && GetOwner() && PresentedDropId != CollectedDropId)
+	{
 		Beam = CreateEffect(GetOwner()->GetRootComponent(), TEXT("LootGroundBeam"), FMath::Clamp(EffectScale, 0.1f, 3.f));
-	if (bPlaySound && bAvailable) PlayCue(ResolvedLandingSound.Get(), GetOwner()->GetActorLocation(), SoundVolume);
+		Beam->SetWorldLocation(GroundLocation);
+	}
+	if (bPlaySound && bAvailable) PlayCue(ResolvedLandingSound.Get(), GroundLocation, SoundVolume);
 }
 
 void URPGLootPresentationComponent::SetPickupAvailable(const bool bInAvailable)

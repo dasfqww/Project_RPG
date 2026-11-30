@@ -125,13 +125,17 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 	Owner->SetRootComponent(Root);
 	Root->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 	Root->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	Root->SetWorldScale3D(FVector(2));
+	Root->SetWorldScale3D(FVector(1, 1, 4));
 	Root->RegisterComponent();
-	Owner->SetActorLocation(FVector(150, 0, 5));
+	const FVector PickupAnchor(150, 0, 125);
+	Owner->SetActorLocation(PickupAnchor);
 	auto* Component = NewObject<URPGLootPresentationComponent>(Owner);
 	Owner->AddInstanceComponent(Component);
 	Component->RegisterComponent();
-	Component->BeginDropFlight(FGuid::NewGuid(), FVector(0, 0, 100), 4);
+	FHitResult Ground;
+	Ground.ImpactPoint = FVector(150, 0, 5);
+	Ground.ImpactNormal = FVector::UpVector;
+	Component->BeginDropFlight(FGuid::NewGuid(), FVector(0, 0, 100), 4, &Ground);
 	Owner->DispatchBeginPlay();
 	TestEqual(TEXT("Presentation waits for its scheduled launch"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 0);
 	TestEqual(TEXT("No flash before launch"), TInlineComponentArray<UPointLightComponent*>(Owner).Num(), 0);
@@ -156,7 +160,7 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 			TestTrue(TEXT("Flash illuminates the launch"), FlashLights[0]->Intensity > 0.f);
 		World->TimeSeconds = 0.35;
 		Component->TickComponent(0.35f, LEVELTICK_All, nullptr);
-		TestEqual(TEXT("Logical anchor stays fixed during flight"), Owner->GetActorLocation(), FVector(150, 0, 5));
+		TestEqual(TEXT("Logical anchor stays fixed during flight"), Owner->GetActorLocation(), PickupAnchor);
 		TestTrue(TEXT("Visual mesh clears the landing point"), Proxy->GetComponentLocation().Z > 100);
 		TestEqual(TEXT("Launch flash expires before landing"), TInlineComponentArray<UPointLightComponent*>(Owner).Num(), 0);
 		TestEqual(TEXT("Emissive flare expires before landing"), TInlineComponentArray<UMaterialBillboardComponent*>(Owner).Num(), 0);
@@ -168,12 +172,18 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 		TestEqual(TEXT("Repeated ticks do not duplicate the flight glow"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 1);
 		World->TimeSeconds = 1;
 		Component->TickComponent(0.65f, LEVELTICK_All, nullptr);
+		const FBox Bounds = Proxy->CalcBounds(Proxy->GetComponentTransform()).GetBox();
+		TestTrue(TEXT("A tall item settles on its side"), Bounds.GetSize().X > Bounds.GetSize().Z * 3.0);
+		TestTrue(TEXT("Visible mesh bottom touches the traced ground"),
+			FMath::IsNearlyEqual(Bounds.Min.Z, Ground.ImpactPoint.Z + 0.5, 0.05));
+		TestEqual(TEXT("Landing leaves the pickup anchor at its collision-adjusted location"), Owner->GetActorLocation(), PickupAnchor);
 		const TInlineComponentArray<UNiagaraComponent*> Beams(Owner);
 		TestEqual(TEXT("Exactly one grounded effect after landing"), Beams.Num(), 1);
 		if (Beams.Num() == 1)
 		{
 			auto* Beam = CastChecked<UNiagaraComponent>(Beams[0]);
 			TestEqual(TEXT("Landing replaces the flight glow"), Beam->GetAttachParent(), static_cast<USceneComponent*>(Root));
+			TestTrue(TEXT("Beam starts at the traced ground"), Beam->GetComponentLocation().Equals(Ground.ImpactPoint));
 			TestTrue(TEXT("Beam scale ignores authored item scale"), Beam->GetComponentScale().Equals(FVector(0.6f)));
 			Component->SetPickupAvailable(false);
 			TestFalse(TEXT("Pending claim hides its beam"), Beam->IsVisible());
@@ -185,6 +195,7 @@ bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 		TestFalse(TEXT("Confirmed collection hides proxy"), Proxy->IsVisible());
 		Component->InitializeRestingDrop(FGuid::NewGuid());
 		TestTrue(TEXT("Reused pickup has a visible proxy"), Proxy->IsVisible());
+		TestTrue(TEXT("Reused pickup clears the previous ground pose"), Proxy->GetComponentLocation().Equals(PickupAnchor));
 		TestEqual(TEXT("Pool reuse has one fresh beam"), TInlineComponentArray<UNiagaraComponent*>(Owner).Num(), 1);
 	}
 	Owner->Destroy();
