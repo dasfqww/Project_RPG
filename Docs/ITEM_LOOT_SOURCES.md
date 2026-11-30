@@ -23,6 +23,18 @@ Manifest·정의·중첩 수량 계약을 유지한다. 재화의 실제 금액�
 상자는 ChestMesh에 작성한 메시의 충돌을 사용한다. 럭키 타격 드롭 외에 사망 보상도 필요하면
 기존 사망 Ability를 별도로 작성한다. 타격과 사망은 각각의 명시적인 보상이다.
 
+### 폐광 보급 상자 개봉 연출
+
+폐광 입문 1의 보급 상자는 Manny용 `AM_SupplyChestOpen`을 사용한다. 서버가
+개봉과 월드 드롭을 확정하면 개봉자 몽타주를 재생하고, 서버 시각에 맞춰
+뚜껑과 걸쇠가 연결된 `LidHinge`를 연다. 늦게 상자를 받은 클라이언트도
+경과 시간에 맞는 뚜껑 위치를 표시한다. 재생 중인 몽타주가 있거나 스켈레톤이
+다르면 캐릭터 연출을 생략한다.
+
+`Scripts/Editor/ConfigureSupplyChestOpening.py`를 인자 없이 실행하면 씬 연결과
+에셋을 검증한다. `-rpgbuildsupplychestopening`은 로컬 원본 팩에서 시퀀스와
+몽타주를 만들고, `-rpgbindsupplychestopening`은 기존 보급 상자와 뚜껑을 연결한다.
+
 ## 발생 권한과 단일 실행
 
 개봉 RPC는 소유 플레이어 컨트롤러의 `URPGLootInteractionComponent`에 있다.

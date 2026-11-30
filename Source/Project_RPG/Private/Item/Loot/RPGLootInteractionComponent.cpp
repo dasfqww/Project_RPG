@@ -17,6 +17,6 @@ void URPGLootInteractionComponent::ServerInteract_Implementation(AActor* Target,
     if (!IsRegistered() || !IsValid(PC) || !PC->HasAuthority() || !GetWorld() ||
         !IsValid(Target) || Target->GetWorld() != GetWorld() || !Identity.IsValid() || GetWorld()->GetTimeSeconds() < NextRequest) return;
     NextRequest = GetWorld()->GetTimeSeconds() + .1;
-    if (auto* Chest = Cast<ARPGTreasureChest>(Target)) Chest->LootSource->TryOpen(PC, Identity);
+    if (auto* Chest = Cast<ARPGTreasureChest>(Target)) Chest->TryOpen(PC, Identity);
     else if (auto* Currency = Cast<ARPGCurrencyPickup>(Target); Currency && Currency->GetPickupDropId() == Identity) Currency->TryCollect(PC);
 }

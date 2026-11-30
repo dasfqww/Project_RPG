@@ -19,6 +19,7 @@
 #include "GameplayEffectExtension.h"
 #include "AIController.h"
 #include "Components/SceneComponent.h"
+#include "Animation/AnimMontage.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -87,6 +88,9 @@ bool FRPGLootChestTest::RunTest(const FString&)
     using namespace RPGLootSourceTests; FFixture F;
     auto* Chest=F.World->SpawnActor<ARPGTreasureChest>(); auto* Source=Chest->LootSource.Get();
     Source->DropTable=F.Table(); Source->DropRow=TEXT("Loot");
+    Chest->OpeningMontage = NewObject<UAnimMontage>(Chest);
+    Chest->TryOpen(F.PC, FGuid::NewGuid());
+    TestFalse(TEXT("Rejected opening does not start the lid"), Chest->IsActorTickEnabled());
     TestFalse(TEXT("Wrong identity cannot open"),Source->TryOpen(F.PC,FGuid::NewGuid()));
     APawn* Pawn=F.PC->GetPawn(); Pawn->SetActorLocation(FVector(10000,0,0));
     TestFalse(TEXT("Remote opener rejected"),Source->TryOpen(F.PC,Source->GetSourceId())); Pawn->SetActorLocation(FVector::ZeroVector);
@@ -95,7 +99,8 @@ bool FRPGLootChestTest::RunTest(const FString&)
     bool ReentryAccepted=false;
     const auto Handle=F.World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([&](AActor* A)
     { if(A->IsA<ARPGCurrencyPickup>()) ReentryAccepted |= Source->TryOpen(F.PC,Source->GetSourceId()); }));
-    TestTrue(TEXT("Authenticated opener emits"),Source->TryOpen(F.PC,Source->GetSourceId()));
+    Chest->TryOpen(F.PC, Source->GetSourceId());
+    TestTrue(TEXT("Accepted opening starts the lid"), Chest->IsActorTickEnabled());
     TestFalse(TEXT("Opened chest is unavailable for interaction"),Chest->CanOfferInteraction());
     F.World->RemoveOnActorSpawnedHandler(Handle);
     TestFalse(TEXT("Spawn callback cannot reopen"),ReentryAccepted);
@@ -116,6 +121,7 @@ bool FRPGTimedLootExclusiveTest::RunTest(const FString&)
     Other->AddInstanceComponent(Commands);
     Commands->RegisterComponent();
     auto* Pickup = F.World->SpawnActor<ARPGPickUpBase>();
+    Pickup->InitItemManifest(FItemManifest{}, NAME_None);
     Pickup->InteractableData.InteractionDuration = 2.f;
     const FGuid DropId = Pickup->GetPickupDropId();
     TestTrue(TEXT("First player can reserve nearby loot"), Pickup->TryBeginServerTimedInteraction(*F.PC));
