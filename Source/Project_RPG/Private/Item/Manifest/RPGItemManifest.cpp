@@ -38,32 +38,28 @@ void FItemManifest::AssimilateInventoryFragments(URPGCompositeBase* Composite) c
 bool FItemManifest::SpawnPickupActor(const UObject* WorldContextObject,
 	const FVector& SpawnLocation, const FRotator& SpawnRotation)
 {
-	if (!IsValid(PickupActorClass) || !IsValid(WorldContextObject))
+	if (!IsValid(PickupActorClass) || !PickupActorClass->IsChildOf(ARPGPickUpBase::StaticClass())
+		|| !IsValid(WorldContextObject))
 	{
 		return false;
 	}
 
 	const FName PoolName = TagName.IsNone() ? ItemTag.GetTagName() : TagName;
-	
-	/*UObjectManager* ObjectManager = UObjectManager::Get<UObjectManager>(const_cast<UObject*>(WorldContextObject));
-	if (!IsValid(ObjectManager)) return;*/
-
-	AActor* SpawnedActor = UObjectManager::Get<UObjectManager>(const_cast<UObject*>(WorldContextObject))
-		->SpawnObject(PoolName, PickupActorClass, SpawnLocation, SpawnRotation, true);
-
-	if (!IsValid(SpawnedActor))
+	UObjectManager* Objects = UObjectManager::Get(WorldContextObject);
+	ARPGPickUpBase* ItemPickup = Cast<ARPGPickUpBase>(Objects->SpawnPooledObjectInactive(
+		PoolName, PickupActorClass, FTransform(SpawnRotation, SpawnLocation)));
+	if (!ItemPickup)
 	{
 		return false;
 	}
 
-	ARPGPickUpBase* ItemPickup = Cast<ARPGPickUpBase>(SpawnedActor);
-	if (!IsValid(ItemPickup))
+	if (ItemPickup->InitItemManifest(*this, PoolName))
 	{
-		return false;
+		return true;
 	}
 
-	ItemPickup->InitItemManifest(*this, PoolName);
-	return true;
+	Objects->Despawn(PoolName, ItemPickup, false);
+	return false;
 }
 
 void FItemManifest::ClearFragments()

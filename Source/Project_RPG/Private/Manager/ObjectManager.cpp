@@ -63,34 +63,65 @@ AActor* UObjectManager::SpawnObject(FName PoolName, TSubclassOf<AActor> ActorCla
     const FVector& Location, const FRotator& Rotation, bool bUsePooling)
 {
     if (!CanProcessRequests() || !ActorClass) { return nullptr; }
-    UWorld* World = GetWorld();
-
-    AActor* Actor = nullptr;
     if (bUsePooling)
     {
-        UPoolManager* Pools = UPoolManager::Get(this);
-        Pools->RegisterPool(PoolName, ActorClass, 15);
-        Actor = Pools->AcquireFromPool(PoolName);
-        if (IsValid(Actor) && Actor->GetClass() != ActorClass.Get())
+        AActor* Actor = SpawnPooledObjectInactive(PoolName, ActorClass, FTransform(Rotation, Location));
+        if (IsValid(Actor))
+        {
+            Actor->SetActorHiddenInGame(false);
+            Actor->SetActorEnableCollision(true);
+        }
+        return IsValid(Actor) ? Actor : nullptr;
+    }
+
+    AActor* Actor = GetWorld()->SpawnActor<AActor>(ActorClass, Location, Rotation);
+    if (!IsValid(Actor)) { return nullptr; }
+    TrackManagedActor(Actor);
+    return Actor;
+}
+
+AActor* UObjectManager::SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
+    const FTransform& Transform)
+{
+    if (!CanProcessRequests() || PoolName.IsNone() || !ActorClass) { return nullptr; }
+    UPoolManager* Pools = UPoolManager::Get(this);
+    Pools->RegisterPool(PoolName, ActorClass, 0);
+    AActor* Actor = Pools->AcquireInactiveFromPool(PoolName);
+    if (IsValid(Actor))
+    {
+        if (Actor->GetClass() != ActorClass.Get())
         {
             Pools->TryReleaseToPool(PoolName, Actor);
             return nullptr;
         }
-        if (IsValid(Actor))
-        {
-            Actor->SetActorLocation(Location);
-            Actor->SetActorRotation(Rotation);
-        }
+        Actor->SetActorTransform(Transform, false, nullptr, ETeleportType::TeleportPhysics);
     }
     else
     {
-        Actor = World->SpawnActor<AActor>(ActorClass, Location, Rotation);
+        FActorSpawnParameters Parameters;
+        Parameters.CustomPreSpawnInitialization = [](AActor* NewActor)
+        {
+            NewActor->SetActorHiddenInGame(true);
+            NewActor->SetActorEnableCollision(false);
+        };
+        Actor = GetWorld()->SpawnActor<AActor>(ActorClass, Transform, Parameters);
+        if (!IsValid(Actor)) { return nullptr; }
+        if (!Pools->TrackActorForPool(PoolName, Actor))
+        {
+            Actor->Destroy();
+            return nullptr;
+        }
     }
 
     if (!IsValid(Actor)) { return nullptr; }
+    TrackManagedActor(Actor);
+    return Actor;
+}
+
+void UObjectManager::TrackManagedActor(AActor* Actor)
+{
     ManagedObjects.Add(Actor);
     Actor->OnEndPlay.AddUniqueDynamic(this, &ThisClass::OnManagedActorEndPlay);
-    return Actor;
 }
 
 void UObjectManager::Despawn(FName PoolName, AActor* Actor, bool bUsePooling)

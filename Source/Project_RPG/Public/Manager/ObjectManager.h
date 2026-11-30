@@ -35,6 +35,9 @@ public:
 
     AActor* SpawnObject(FName PoolName, TSubclassOf<AActor> ActorClass,
         const FVector& Location, const FRotator& Rotation, bool bUsePooling = true);
+    /** Places a pooled actor with presentation and collision disabled so the caller can initialize it. */
+    AActor* SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
+        const FTransform& Transform);
     void Despawn(FName PoolName, AActor* Actor, bool bUsePooling = true);
 
     int32 GetPlayerCount() const;
@@ -53,5 +56,6 @@ private:
     TSet<TWeakObjectPtr<AActor>> Monsters;
     bool bDeinitializing = true;
 
+    void TrackManagedActor(AActor* Actor);
     bool CanProcessRequests() const;
 };

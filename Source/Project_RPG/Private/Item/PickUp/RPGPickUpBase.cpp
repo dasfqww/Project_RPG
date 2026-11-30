@@ -75,9 +75,9 @@ void ARPGPickUpBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
     DOREPLIFETIME(ThisClass, bTimedPickupReserved);
 }
 
-void ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPoolName)
+bool ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPoolName)
 {
-    if (!HasAuthority() || (PickupGrantComponent && PickupGrantComponent->IsPending())) return;
+    if (!HasAuthority() || (PickupGrantComponent && PickupGrantComponent->IsPending())) return false;
     // Pool reuse / fresh manifest means a NEW logical drop. Pending grants cannot reinitialize it.
     PickupDropId = FGuid::NewGuid();
     bTimedPickupReserved = false;
@@ -85,11 +85,12 @@ void ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPool
     ItemManifest = CopyOfManifest;
     OwningPoolName = InPoolName;
     bIsAvailableForPickup = true;
-    SetActorHiddenInGame(false);
-    SetActorEnableCollision(true);
-    ForceNetUpdate();
     LootPresentation->InitializeRestingDrop(PickupDropId);
     LootPresentation->SetPickupAvailable(true);
+    SetActorHiddenInGame(false);
+    ForceNetUpdate();
+    SetActorEnableCollision(true);
+    return IsValid(this);
 }
 
 void ARPGPickUpBase::InitializeDropPresentation(const FVector& Origin, const int32 Seed, const FHitResult* Ground)
