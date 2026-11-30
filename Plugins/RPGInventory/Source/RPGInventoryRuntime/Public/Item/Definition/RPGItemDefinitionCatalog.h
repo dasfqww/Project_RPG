@@ -34,6 +34,7 @@ struct RPGINVENTORYRUNTIME_API FRPGItemDefinitionView
 	TSoftObjectPtr<UTexture2D> Icon;
 	FIntPoint GridSize = FIntPoint(1, 1);
 	bool bLegacySource = false;
+	ERPGItemRarity Rarity = ERPGItemRarity::Common;
 
 	bool IsValid() const
 	{

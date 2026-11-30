@@ -15,6 +15,7 @@
 #include "InputCoreTypes.h"
 #include "UI/Inventory/Projection/RPGItemIdDragDropOperation.h"
 #include "UI/Inventory/Projection/RPGInventoryProjectionWidget.h"
+#include "UI/Inventory/Projection/RPGItemRarityTooltip.h"
 #include "UI/MVVM/RPGInventoryProjectionViewModel.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGInventoryProjectionItemSlotWidget)
@@ -38,6 +39,7 @@ void URPGInventoryProjectionItemSlotWidget::SetItem(
 	const auto Presentation = InViewModel
 		? InViewModel->GetItemPresentation(ItemId) : URPGInventoryProjectionViewModel::FItemPresentation();
 	const FText Details = Presentation.GetDetailsText();
+	ItemRarity = Presentation.Rarity;
 	BaseToolTip = !ItemId.IsValid() ? FText::GetEmpty() : (Details.IsEmpty() ? Hint
 		: FText::Format(NSLOCTEXT("RPGItemUI", "ItemDetailsAndHint", "{0}\n\n{1}"), Details, Hint));
 	// Empty equipment still identifies its slot; empty bag cells must clear old names.
@@ -394,8 +396,9 @@ void URPGInventoryProjectionItemSlotWidget::RefreshInteractionState()
 			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	const bool bShowReason = !Reason.IsEmpty() && (ItemId.IsValid() || State == EState::Pending);
-	SetToolTipText(!bShowReason ? BaseToolTip : BaseToolTip.IsEmpty() ? Reason
-		: FText::Format(NSLOCTEXT("RPGItemUI", "ItemDetailsAndStatus", "{0}\n\n{1}"), BaseToolTip, Reason));
+	const FText Details = !bShowReason ? BaseToolTip : BaseToolTip.IsEmpty() ? Reason
+		: FText::Format(NSLOCTEXT("RPGItemUI", "ItemDetailsAndStatus", "{0}\n\n{1}"), BaseToolTip, Reason);
+	RPGItemRarityTooltip::Apply(*this, ItemRarity, Details);
 	UpdateFrameColor();
 }
 

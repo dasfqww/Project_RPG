@@ -12,6 +12,7 @@ bool FRPGItemDefinitionRegistry::RegisterDefinition(
 	View.Snapshot.MaxStackSize = Definition.GetMaxStackSize();
 	View.ItemTag = Definition.ItemTag;
 	View.ItemCategory = Definition.ItemCategory;
+	View.Rarity = Definition.Rarity;
 	View.DisplayName = Definition.DisplayName;
 	View.Description = Definition.Description;
 	View.Icon = Definition.Icon;

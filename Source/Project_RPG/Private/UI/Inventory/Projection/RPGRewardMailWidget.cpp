@@ -10,6 +10,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "UI/Inventory/Projection/RPGItemRarityTooltip.h"
 #include "UI/MVVM/RPGInventoryProjectionViewModel.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGRewardMailWidget)
@@ -53,7 +54,7 @@ void URPGRewardMailEntryWidget::RefreshAttachmentPresentation()
 	MailItemName->SetText(FText::Format(NSLOCTEXT("RPGRewardMail", "AttachmentLabel", "{0}  x{1}"),
 		Name, FText::AsNumber(Attachment.GetQuantity())));
 	const FText Details = Presentation.GetDetailsText();
-	SetToolTipText(Details.IsEmpty() ? Name : Details);
+	RPGItemRarityTooltip::Apply(*this, Presentation.Rarity, Details.IsEmpty() ? Name : Details);
 	RefreshClaimPresentation();
 }
 

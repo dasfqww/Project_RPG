@@ -5,6 +5,7 @@
 #include "Containers/Ticker.h"
 #include "Economy/RPGDungeonRewardTypes.h"
 #include "Item/Projection/RPGInventoryProjectionTypes.h"
+#include "Item/RPGInventoryTypes.h"
 #include "Type/RPGEnumTypes.h"
 #include "UI/MVVM/RPGViewModelBase.h"
 #include "RPGInventoryProjectionViewModel.generated.h"
@@ -106,6 +107,7 @@ public:
 		FText InstanceDetails;
 		TSoftObjectPtr<UTexture2D> Icon;
 		int32 Quantity = 0;
+		ERPGItemRarity Rarity = ERPGItemRarity::Unknown;
 
 		FText GetDetailsText() const;
 	};

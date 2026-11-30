@@ -95,6 +95,9 @@ public:
 	EItemCategory ItemCategory = EItemCategory::None;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
+	ERPGItemRarity Rarity = ERPGItemRarity::Common;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation")
 	FText DisplayName;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Presentation", meta = (MultiLine))

@@ -536,6 +536,7 @@ URPGInventoryProjectionViewModel::FItemPresentation URPGInventoryProjectionViewM
 		Presentation.DisplayName = View.DisplayName;
 		Presentation.Description = View.Description;
 		Presentation.Icon = View.Icon;
+		Presentation.Rarity = View.Rarity;
 		MaximumStackSize = View.Snapshot.MaxStackSize;
 	}
 	Presentation.InstanceDetails = FRPGItemTooltipFormatter::BuildInstanceDetails(*Entry, MaximumStackSize);

@@ -4,6 +4,18 @@
 #include "RPGInventoryTypes.generated.h"
 
 UENUM(BlueprintType)
+enum class ERPGItemRarity : uint8
+{
+	Common,
+	Uncommon,
+	Rare,
+	Epic,
+	Unique,
+	Legendary,
+	Unknown UMETA(Hidden)
+};
+
+UENUM(BlueprintType)
 enum class EItemCategory :uint8
 {
 	Equip  UMETA(DisplayName = "Equip"),
