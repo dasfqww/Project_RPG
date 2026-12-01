@@ -1,5 +1,6 @@
-"""Author or verify the opening presentation on the existing Intro 1 supply chest."""
+"""Author or verify the Intro 1 supply chest and potion animations."""
 
+import json
 import unreal
 
 
@@ -11,6 +12,11 @@ PLAYER_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_PlayerSkill"
 FOLDER = "/Game/Blueprints/Character/Player/Anim/Interaction"
 SEQUENCE = FOLDER + "/A_SupplyChestOpen"
 MONTAGE = FOLDER + "/AM_SupplyChestOpen"
+PICKUP_SOURCE = "/Game/RPG_Animations_Pack/Anims/Actions/Carry/AS_Carry_A_PickUp"
+PICKUP_SEQUENCE = FOLDER + "/A_SupplyPotionPickup"
+PICKUP_MONTAGE = FOLDER + "/AM_SupplyPotionPickup"
+PICKUP_BLUEPRINT = "/Game/Maps/Progression/BP_SupplyChestPotion"
+PICKUP_TABLE = "/Game/Maps/Progression/DT_ChapterOneSupplyChest"
 ASSETS = unreal.EditorAssetLibrary
 
 
@@ -33,8 +39,8 @@ def build_rig(mesh):
     return rig
 
 
-def create_montage(target_mesh, slot):
-    require(not ASSETS.does_asset_exist(SEQUENCE) and not ASSETS.does_asset_exist(MONTAGE),
+def create_montage(target_mesh, slot, source_path, sequence_path, montage_path):
+    require(not ASSETS.does_asset_exist(sequence_path) and not ASSETS.does_asset_exist(montage_path),
             "The output assets already exist. Preserve the authored versions.")
     source_mesh = load(SOURCE_MESH)
     source_rig = build_rig(source_mesh)
@@ -47,17 +53,17 @@ def create_montage(target_mesh, slot):
     controller.auto_map_chains(unreal.AutoMapChainType.EXACT, True)
 
     inputs = unreal.IKRetargetBatchOperationInputs()
-    inputs.set_editor_property("assets_to_retarget", [ASSETS.find_asset_data(SOURCE)])
+    inputs.set_editor_property("assets_to_retarget", [ASSETS.find_asset_data(source_path)])
     inputs.set_editor_property("source_mesh", source_mesh)
     inputs.set_editor_property("target_mesh", target_mesh)
     inputs.set_editor_property("ik_retarget_asset", retargeter)
-    inputs.set_editor_property("search", "AS_Chest_Open_1_InPlace")
-    inputs.set_editor_property("replace", "A_SupplyChestOpen")
+    inputs.set_editor_property("search", source_path.rsplit("/", 1)[1])
+    inputs.set_editor_property("replace", sequence_path.rsplit("/", 1)[1])
     inputs.set_editor_property("target_path", FOLDER)
     inputs.set_editor_property("include_referenced_assets", False)
     results = unreal.IKRetargetBatchOperation.run_batch_retarget(inputs)
     require(len(results) == 1, "Expected one retargeted animation")
-    sequence = load(SEQUENCE)
+    sequence = load(sequence_path)
     sequence.set_editor_property("enable_root_motion", False)
     sequence.set_editor_property("force_root_lock", True)
     unreal.AnimationLibrary.remove_all_animation_notify_tracks(sequence)
@@ -66,13 +72,65 @@ def create_montage(target_mesh, slot):
     factory.set_editor_property("source_animation", sequence)
     factory.set_editor_property("target_skeleton", target_mesh.get_editor_property("skeleton"))
     montage = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-        "AM_SupplyChestOpen", FOLDER, unreal.AnimMontage, factory)
+        montage_path.rsplit("/", 1)[1], FOLDER, unreal.AnimMontage, factory)
     require(montage is not None, "Could not create the opening montage")
     tracks = list(montage.get_editor_property("slot_anim_tracks"))
     tracks[0].set_editor_property("slot_name", slot)
     montage.set_editor_property("slot_anim_tracks", tracks)
     for asset in (sequence, montage):
         require(ASSETS.save_loaded_asset(asset, only_if_is_dirty=False), "Could not save " + asset.get_name())
+
+
+def configure_pickup(target_mesh, slot, apply):
+    if apply and not ASSETS.does_asset_exist(PICKUP_MONTAGE):
+        create_montage(target_mesh, slot, PICKUP_SOURCE, PICKUP_SEQUENCE, PICKUP_MONTAGE)
+    sequence, montage = load(PICKUP_SEQUENCE), load(PICKUP_MONTAGE)
+    predecessor = load(MONTAGE)
+    skeleton = target_mesh.get_editor_property("skeleton")
+    require(sequence.get_editor_property("skeleton") == skeleton
+            and montage.get_editor_property("skeleton") == skeleton
+            and not sequence.get_editor_property("enable_root_motion"), "Pickup must use the in-place player skeleton")
+    require(montage.get_editor_property("slot_anim_tracks")[0].get_editor_property("slot_name") == slot,
+            "Pickup slot must use the player AnimBP slot")
+
+    tables = unreal.DataTableFunctionLibrary
+    table = load(PICKUP_TABLE)
+    rows = json.loads(tables.export_data_table_to_json_string(table))
+    require(len(rows) == 1 and rows[0]["Name"] == "SupplyChest" and not rows[0]["RewardItemList"],
+            "Unexpected supply chest loot table")
+    drops = rows[0]["DropItemList"]
+    require(len(drops) == 1 and drops[0]["DropQuantity"] == 1 and drops[0]["DropChance"] == 1.0,
+            "The supply chest must award one guaranteed item")
+    drop = drops[0]
+    if apply and not ASSETS.does_asset_exist(PICKUP_BLUEPRINT):
+        package = drop["ItemClass"].split("'")[-2] if "'" in drop["ItemClass"] else drop["ItemClass"]
+        parent = unreal.load_class(None, package)
+        require(parent is not None and parent.get_name() == "BP_PickUp_Red_C", "Unexpected base potion")
+        factory = unreal.BlueprintFactory()
+        factory.set_editor_property("parent_class", parent)
+        folder, name = PICKUP_BLUEPRINT.rsplit("/", 1)
+        blueprint = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.Blueprint, factory)
+        require(blueprint is not None, "Could not create the supply potion")
+        unreal.BlueprintEditorLibrary.compile_blueprint(blueprint)
+    blueprint = load(PICKUP_BLUEPRINT)
+    potion_class = ASSETS.load_blueprint_class(PICKUP_BLUEPRINT)
+    require(potion_class is not None, "Could not load the supply potion class")
+    defaults = unreal.get_default_object(potion_class)
+    if apply:
+        defaults.set_editor_property("collect_montage", montage)
+        defaults.set_editor_property("collect_montage_predecessor", predecessor)
+        require(ASSETS.save_loaded_asset(blueprint, only_if_is_dirty=False), "Supply potion save failed")
+        if potion_class.get_path_name() not in drop["ItemClass"]:
+            drop["ItemClass"] = potion_class.get_path_name()
+            require(tables.fill_data_table_from_json_string(table, json.dumps(rows)), "Supply table import failed")
+            require(ASSETS.save_loaded_asset(table, only_if_is_dirty=False), "Supply table save failed")
+    manifest = defaults.get_editor_property("item_manifest")
+    tag = manifest.get_editor_property("item_tag").get_editor_property("tag_name")
+    require(defaults.get_editor_property("collect_montage") == montage
+            and defaults.get_editor_property("collect_montage_predecessor") == predecessor
+            and str(tag) == "GameItem.Consume.Potion.Red.Large", "Pickup presentation or inherited potion changed")
+    require(potion_class.get_path_name() in tables.export_data_table_to_json_string(table), "Pickup not bound to the table")
+    unreal.log("SupplyPotionPickup verified: " + montage.get_path_name())
 
 
 def configure_map(montage, apply):
@@ -109,10 +167,13 @@ def main():
     args = unreal.SystemLibrary.get_command_line().lower().split()
     target_mesh = load(PLAYER_MESH)
     slot = load(PLAYER_MONTAGE).get_editor_property("slot_anim_tracks")[0].get_editor_property("slot_name")
+    if "-rpgbuildsupplypickup" in args or "-rpgverifysupplypickup" in args:
+        configure_pickup(target_mesh, slot, "-rpgbuildsupplypickup" in args)
+        return
     build = "-rpgbuildsupplychestopening" in args
     bind = "-rpgbindsupplychestopening" in args
     if build:
-        create_montage(target_mesh, slot)
+        create_montage(target_mesh, slot, SOURCE, SEQUENCE, MONTAGE)
     sequence, montage = load(SEQUENCE), load(MONTAGE)
     for asset in (sequence, montage):
         require(asset.get_editor_property("skeleton") == target_mesh.get_editor_property("skeleton"),

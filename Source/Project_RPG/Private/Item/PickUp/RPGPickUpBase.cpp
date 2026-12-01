@@ -2,9 +2,14 @@
 
 
 #include "Item/PickUp/RPGPickUpBase.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Item/PickUp/RPGLootPresentationComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/SkeletalMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "LatentActions.h"
 #include "Components/SphereComponent.h"
 #include "Character/RPGPlayer.h"
@@ -330,6 +335,31 @@ bool ARPGPickUpBase::CanApproveRidingTimedInteraction(APlayerController* Control
 //void ARPGPickUpBase::OnPickedUp()
 //{
 //}
+
+void ARPGPickUpBase::PresentConfirmedPickup(APawn* Collector)
+{
+    if (HasAuthority() && CollectMontage && IsValid(Collector))
+    {
+        MulticastPresentPickup(Collector);
+    }
+}
+
+void ARPGPickUpBase::MulticastPresentPickup_Implementation(APawn* Collector)
+{
+    if (GetNetMode() == NM_DedicatedServer || !CollectMontage || CollectMontage->HasRootMotion()) return;
+
+    const ACharacter* Character = Cast<ACharacter>(Collector);
+    USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+    UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+    if (!Anim || !Mesh->GetSkeletalMeshAsset() || Mesh->GetSkeletalMeshAsset()->GetSkeleton() != CollectMontage->GetSkeleton()
+        || !Character->GetCharacterMovement()->IsMovingOnGround() || Character->IsPlayingRootMotion()) return;
+
+    const UAnimMontage* ActiveMontage = Anim->GetCurrentActiveMontage();
+    if (ActiveMontage && ActiveMontage != CollectMontagePredecessor) return;
+    if (ActiveMontage) Anim->Montage_Stop(0.15f, ActiveMontage);
+
+    Anim->Montage_Play(CollectMontage, 1.f, EMontagePlayReturnType::MontageLength, 0.f, false);
+}
 
 void ARPGPickUpBase::PickedUp()
 {

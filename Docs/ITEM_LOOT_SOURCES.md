@@ -35,6 +35,15 @@ Manifest·정의·중첩 수량 계약을 유지한다. 재화의 실제 금액�
 에셋을 검증한다. `-rpgbuildsupplychestopening`은 로컬 원본 팩에서 시퀀스와
 몽타주를 만들고, `-rpgbindsupplychestopening`은 기존 보급 상자와 뚜껑을 연결한다.
 
+### 보급 물약 줍기 연출
+
+보급 상자가 떨어뜨리는 물약은 `BP_SupplyChestPotion` 자식을 사용한다. 서버에서
+획득을 확정한 뒤 요청한 플레이어가 같은 캐릭터를 조종 중이면 전신 줍기 몽타주
+`AM_SupplyPotionPickup`을 재생한다. 개봉 직후에는 개봉 몽타주에서 줍기 몽타주로 넘어간다.
+캐릭터가 공중에 있거나 다른 몽타주를 재생 중이면 줍기 모션을 생략한다.
+작성 스크립트의 `-rpgbuildsupplypickup`으로 에셋과 드롭 행을
+설정하고, `-rpgverifysupplypickup`으로 저장된 연결을 검증한다.
+
 ## 발생 권한과 단일 실행
 
 개봉 RPC는 소유 플레이어 컨트롤러의 `URPGLootInteractionComponent`에 있다.

@@ -13,7 +13,8 @@ TABLE_TEMPLATE = "/Game/Blueprints/GameData/Item/DT_ItemDrop"
 ROW = "SupplyChest"
 TAG = "ChapterOne.SupplyAlcove"
 POTION_TAG = "GameItem.Consume.Potion.Red.Large"
-PICKUPS = ["/Game/Blueprints/Item/Consume/BP_PickUp_Red", "/Game/Blueprints/Item/BP_PickUp_Red"]
+PICKUPS = ["/Game/Maps/Progression/BP_SupplyChestPotion", "/Game/Blueprints/Item/Consume/BP_PickUp_Red",
+           "/Game/Blueprints/Item/BP_PickUp_Red"]
 CHEST_LOCATION = (1730, -1700, 35)
 CHEST_SCALE = (0.90, 0.52, 0.70)
 WALLS = {
