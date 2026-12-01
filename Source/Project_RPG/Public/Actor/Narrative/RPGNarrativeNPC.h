@@ -7,6 +7,8 @@
 
 class USphereComponent;
 class UStaticMeshComponent;
+class USkeletalMeshComponent;
+class UAnimSequence;
 class UTextRenderComponent;
 class URPGNarrativeDialogueWidget;
 class ULocalPlayer;
@@ -34,6 +36,9 @@ protected:
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="NPC") TObjectPtr<USphereComponent> InteractionBounds;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="NPC") TObjectPtr<UStaticMeshComponent> Appearance;
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="NPC") TObjectPtr<USkeletalMeshComponent> DialogueAppearance;
+    UPROPERTY(EditInstanceOnly, Category="RPG|Narrative|Presentation") TObjectPtr<UAnimSequence> IdleAnimation;
+    UPROPERTY(EditInstanceOnly, Category="RPG|Narrative|Presentation") TObjectPtr<UAnimSequence> DialogueAnimation;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="NPC") TObjectPtr<UTextRenderComponent> Nameplate;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative") FText DisplayName;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative") TArray<FString> DialogueEntryIds;
@@ -45,6 +50,7 @@ private:
     bool HasValidEntries() const;
     bool CanOpenDialogue(APlayerController* Controller) const;
     void RefreshPersonalMarkers();
+    void RefreshDialogueMotion();
     TMap<TWeakObjectPtr<ULocalPlayer>, TWeakObjectPtr<UWidgetComponent>> PersonalMarkers;
     TMap<TWeakObjectPtr<ULocalPlayer>, TWeakObjectPtr<URPGNarrativeDialogueWidget>> OpenPanels;
 };

@@ -1,10 +1,14 @@
 #include "Actor/Narrative/RPGNarrativeNPC.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -28,6 +32,9 @@ ARPGNarrativeNPC::ARPGNarrativeNPC()
     InteractionBounds->SetCollisionResponseToAllChannels(ECR_Overlap);
     Appearance = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Appearance"));
     Appearance->SetupAttachment(RootComponent); Appearance->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    DialogueAppearance = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("DialogueAppearance"));
+    DialogueAppearance->SetupAttachment(RootComponent);
+    DialogueAppearance->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Nameplate = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Nameplate"));
     Nameplate->SetupAttachment(RootComponent); Nameplate->SetRelativeLocation(FVector(0, 0, 120));
     Nameplate->SetHorizontalAlignment(EHTA_Center); Nameplate->SetWorldSize(20.f);
@@ -40,9 +47,46 @@ void ARPGNarrativeNPC::BeginPlay()
     Super::BeginPlay(); InteractableData.Name = DisplayName;
     if (Nameplate) Nameplate->SetText(DisplayName);
     if (GetNetMode() == NM_DedicatedServer) SetActorTickEnabled(false);
-    else RefreshPersonalMarkers();
+    else
+    {
+        RefreshPersonalMarkers();
+        RefreshDialogueMotion();
+    }
 }
-void ARPGNarrativeNPC::Tick(float DeltaSeconds) { Super::Tick(DeltaSeconds); RefreshPersonalMarkers(); }
+void ARPGNarrativeNPC::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    RefreshPersonalMarkers();
+    RefreshDialogueMotion();
+}
+
+void ARPGNarrativeNPC::RefreshDialogueMotion()
+{
+    const USkeletalMesh* Mesh = DialogueAppearance->GetSkeletalMeshAsset();
+    if (!Mesh || !IdleAnimation || !DialogueAnimation || IdleAnimation->GetSkeleton() != Mesh->GetSkeleton()
+        || DialogueAnimation->GetSkeleton() != Mesh->GetSkeleton() || GetNetMode() == NM_DedicatedServer) return;
+
+    bool bHasOpenPanel = false;
+    for (auto It = OpenPanels.CreateIterator(); It; ++It)
+    {
+        const ULocalPlayer* Player = It.Key().Get();
+        const URPGNarrativeDialogueWidget* Panel = It.Value().Get();
+        if (Player && Panel && Panel->IsInViewport() && Panel->GetOwningLocalPlayer() == Player)
+        {
+            bHasOpenPanel = true;
+        }
+        else
+        {
+            It.RemoveCurrent();
+        }
+    }
+    UAnimSequence* DesiredAnimation = bHasOpenPanel ? DialogueAnimation.Get() : IdleAnimation.Get();
+    UAnimSingleNodeInstance* Instance = DialogueAppearance->GetSingleNodeInstance();
+    if (!Instance || Instance->GetCurrentAsset() != DesiredAnimation)
+    {
+        DialogueAppearance->PlayAnimation(DesiredAnimation, true);
+    }
+}
 void ARPGNarrativeNPC::RefreshPersonalMarkers()
 {
     if (GetNetMode() == NM_DedicatedServer || !GetWorld() || GetWorld()->bIsTearingDown) return;
@@ -172,7 +216,9 @@ bool ARPGNarrativeNPC::OpenDialogue(APlayerController* Controller)
     OpenPanels.Add(Player, Panel);
     if (!UI->OpenPanel(*Panel, 100, FSimpleDelegate::CreateUObject(Panel, &URPGNarrativeDialogueWidget::CloseScreen), ERPGPanelInput::GameAndUI, true))
     { Panel->CloseScreen(); OpenPanels.Remove(Player); return false; }
-    Panel->FocusNPCInput(); return Panel->IsInViewport();
+    Panel->FocusNPCInput();
+    RefreshDialogueMotion();
+    return Panel->IsInViewport();
 }
 void ARPGNarrativeNPC::EndPlay(const EEndPlayReason::Type Reason)
 {
