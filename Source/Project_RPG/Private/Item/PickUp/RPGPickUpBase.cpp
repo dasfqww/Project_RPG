@@ -26,9 +26,31 @@
 #include "FunctionLibrary/RPGCoreFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Manager/ObjectManager.h"
+#include "Manager/DataManager.h"
 #include "Item/Fragment/RPGItemFragment.h"
 
 #include "RPGDebugHelper.h"
+
+namespace
+{
+TOptional<ERPGLootRarity> FindDropRarity(const ARPGPickUpBase& Pickup, const FGameplayTag& Tag)
+{
+    const UGameInstance* GameInstance = Pickup.GetGameInstance();
+    const UDataManager* DataManager = GameInstance ? GameInstance->GetSubsystem<UDataManager>() : nullptr;
+    FRPGItemDefinitionView Definition;
+    if (!DataManager || !DataManager->TryGetItemDefinitionViewByTag(Tag, Definition)) return {};
+    switch (Definition.Rarity)
+    {
+    case ERPGItemRarity::Common: return ERPGLootRarity::Common;
+    case ERPGItemRarity::Uncommon: return ERPGLootRarity::Uncommon;
+    case ERPGItemRarity::Rare: return ERPGLootRarity::Rare;
+    case ERPGItemRarity::Epic: return ERPGLootRarity::Epic;
+    case ERPGItemRarity::Unique: return ERPGLootRarity::Unique;
+    case ERPGItemRarity::Legendary: return ERPGLootRarity::Legendary;
+    default: return {};
+    }
+}
+}
 
 // Sets default values
 ARPGPickUpBase::ARPGPickUpBase()
@@ -60,7 +82,7 @@ void ARPGPickUpBase::BeginPlay()
 
     //InitializePickUp(URPGItemBase::StaticClass(), ItemQuantity);
     InteractableData = InstanceInteractableData;
-    LootPresentation->InitializeRestingDrop(PickupDropId);
+    if (HasAuthority()) LootPresentation->InitializeRestingDrop(PickupDropId, FindDropRarity(*this, ItemManifest.GetItemTag()));
 }
 
 void ARPGPickUpBase::PostInitializeComponents()
@@ -90,7 +112,7 @@ bool ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPool
     ItemManifest = CopyOfManifest;
     OwningPoolName = InPoolName;
     bIsAvailableForPickup = true;
-    LootPresentation->InitializeRestingDrop(PickupDropId);
+    LootPresentation->InitializeRestingDrop(PickupDropId, FindDropRarity(*this, ItemManifest.GetItemTag()));
     LootPresentation->SetPickupAvailable(true);
     SetActorHiddenInGame(false);
     ForceNetUpdate();
@@ -103,6 +125,7 @@ void ARPGPickUpBase::InitializeDropPresentation(const FVector& Origin, const int
     if (!HasAuthority() || IsActorBeingDestroyed() || !bIsAvailableForPickup ||
         (PickupGrantComponent && PickupGrantComponent->IsPending())) return;
     if (!PickupDropId.IsValid()) PickupDropId = FGuid::NewGuid();
+    LootPresentation->InitializeRestingDrop(PickupDropId, FindDropRarity(*this, ItemManifest.GetItemTag()));
     if (LootPresentation->BeginDropFlight(PickupDropId, Origin, Seed, Ground))
         PickupMesh->SetSimulatePhysics(false);
 }

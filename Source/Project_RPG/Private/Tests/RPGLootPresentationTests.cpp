@@ -58,7 +58,11 @@ bool FRPGLootAuthorityLifecycleTest::RunTest(const FString&)
 	Owner->SetRole(ROLE_SimulatedProxy);
 	TestFalse(TEXT("Client cannot start a drop"), Component->BeginDropFlight(First, FVector::ZeroVector, 0));
 	Owner->SetRole(ROLE_Authority);
+	Component->Rarity = ERPGLootRarity::Epic;
+	Component->InitializeRestingDrop(First, ERPGLootRarity::Unique);
+	TestEqual(TEXT("Item definition overrides the pickup default"), Component->GetDropRarity(), ERPGLootRarity::Unique);
 	TestTrue(TEXT("Authority starts logical drop"), Component->BeginDropFlight(First, FVector(0, 0, 80), 2));
+	TestEqual(TEXT("Flight preserves the rarity for the logical drop"), Component->GetDropRarity(), ERPGLootRarity::Unique);
 	TestTrue(TEXT("Cannot pick up during toss"), Component->IsInFlight());
 	TestFalse(TEXT("Repeated server callback cannot restart the same drop"), Component->BeginDropFlight(First, FVector::ZeroVector, 4));
 	Component->InitializeRestingDrop(First);
@@ -70,6 +74,9 @@ bool FRPGLootAuthorityLifecycleTest::RunTest(const FString&)
 	TestTrue(TEXT("Same drop identity preserves flight"), Component->IsInFlight());
 	Component->InitializeRestingDrop(FGuid::NewGuid());
 	TestFalse(TEXT("Pool reuse retires old trajectory"), Component->IsInFlight());
+	TestEqual(TEXT("Unresolved reused pickup restores its authored fallback"), Component->GetDropRarity(), ERPGLootRarity::Epic);
+	Component->InitializeRestingDrop(FGuid::NewGuid(), ERPGLootRarity::Common);
+	TestEqual(TEXT("Common is an explicit definition override"), Component->GetDropRarity(), ERPGLootRarity::Common);
 	Component->bEnabled = false;
 	TestFalse(TEXT("Disabled presentation leaves immediate legacy interaction"), Component->BeginDropFlight(Next, FVector::ZeroVector, 0));
 	TestFalse(TEXT("No unconditional tick"), Component->IsComponentTickEnabled());

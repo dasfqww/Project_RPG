@@ -116,11 +116,13 @@ FName URPGLootPresentationComponent::DefaultEffectName(const ERPGLootRarity InRa
 	}
 }
 
-void URPGLootPresentationComponent::InitializeRestingDrop(const FGuid& DropId)
+void URPGLootPresentationComponent::InitializeRestingDrop(const FGuid& DropId,
+	const TOptional<ERPGLootRarity> DefinitionRarity)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !DropId.IsValid() || Flight.DropId == DropId) return;
 	Flight = {};
 	Flight.DropId = DropId;
+	Flight.Rarity = DefinitionRarity.Get(Rarity);
 	GetOwner()->ForceNetUpdate();
 	if (HasBegunPlay()) RefreshDrop();
 }
@@ -129,9 +131,11 @@ bool URPGLootPresentationComponent::BeginDropFlight(const FGuid& DropId, const F
 {
 	if (!bEnabled || !GetOwner() || !GetOwner()->HasAuthority() || !DropId.IsValid() || Origin.ContainsNaN()) return false;
 	if (Flight.DropId == DropId && Flight.Duration > 0) return false;
+	const ERPGLootRarity DropRarity = Flight.DropId == DropId ? Flight.Rarity : Rarity;
 	if (HasBegunPlay()) ResetPresentation();
 	Flight = {};
 	Flight.DropId = DropId;
+	Flight.Rarity = DropRarity;
 	Flight.Origin = Origin;
 	if (Ground && !Ground->ImpactPoint.ContainsNaN() && !Ground->ImpactNormal.ContainsNaN() && Ground->ImpactNormal.Z >= .65f)
 	{
@@ -173,19 +177,22 @@ void URPGLootPresentationComponent::BeginPlay()
 	VisualMesh->RegisterComponent();
 	// Keep the real collision/interaction shape and replicated transform stationary.
 	SourceMesh->SetVisibility(false, false);
-	LoadPresentationAssets();
 	RefreshDrop();
 }
 
 void URPGLootPresentationComponent::LoadPresentationAssets()
 {
-	const FString EffectName = DefaultEffectName(Rarity).ToString();
+	const ERPGLootRarity DropRarity = GetDropRarity();
+	if (LoadedRarity.IsSet() && LoadedRarity.GetValue() == DropRarity) return;
+	if (AssetLoad) { AssetLoad->CancelHandle(); AssetLoad.Reset(); }
+	LoadedRarity = DropRarity;
+	const FString EffectName = DefaultEffectName(DropRarity).ToString();
 	ResolvedEffect = GroundEffect.IsNull() ? TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
 		FString::Printf(TEXT("/Game/DrapEffet/VFX/%s.%s"), *EffectName, *EffectName))) : GroundEffect;
-	const FString Cue = RPGLootPresentation::LandingCue(Rarity);
+	const FString Cue = RPGLootPresentation::LandingCue(DropRarity);
 	ResolvedLandingSound = LandingSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
 		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
-	const FString StartCue = RPGLootPresentation::LaunchCue(Rarity);
+	const FString StartCue = RPGLootPresentation::LaunchCue(DropRarity);
 	ResolvedLaunchSound = LaunchSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
 		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
 	TArray<FSoftObjectPath> Paths = {ResolvedEffect.ToSoftObjectPath(), ResolvedLandingSound.ToSoftObjectPath(),
@@ -227,6 +234,7 @@ void URPGLootPresentationComponent::RefreshDrop()
 		ResetPresentation();
 		PresentedDropId = Flight.DropId;
 	}
+	LoadPresentationAssets();
 	if (Flight.Duration > 0 && SourceMesh) SourceMesh->SetSimulatePhysics(false);
 	if (PresentedDropId.IsValid() && PresentedDropId == CollectedDropId) return;
 	UpdatePresentation();
@@ -301,7 +309,7 @@ UNiagaraComponent* URPGLootPresentationComponent::CreateEffect(USceneComponent* 
 	Effect->SetWorldScale3D(FVector(Scale));
 	Effect->SetAsset(ResolvedEffect.Get());
 	Effect->SetAutoActivate(false);
-	const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
+	const FLinearColor Tint = RPGLootPresentation::RarityTint(GetDropRarity());
 	Effect->SetCustomPrimitiveDataVector4(RPGLootPresentation::RarityTintIndex, FVector4(Tint.R, Tint.G, Tint.B, Tint.A));
 	Effect->RegisterComponent();
 	Effect->SetVisibility(bAvailable);
@@ -335,7 +343,7 @@ void URPGLootPresentationComponent::UpdateLaunchFlash(const double Age)
 		LaunchFlash->SetupAttachment(VisualMesh);
 		LaunchFlash->SetCastShadows(false);
 		LaunchFlash->SetAttenuationRadius(250.f);
-		const FLinearColor Tint = RPGLootPresentation::RarityTint(Rarity);
+		const FLinearColor Tint = RPGLootPresentation::RarityTint(GetDropRarity());
 		const FLinearColor FlashColor = Tint.A > 0.f ? Tint : FLinearColor(1.f, 0.64f, 0.32f);
 		LaunchFlash->SetLightColor(FlashColor);
 		LaunchFlash->RegisterComponent();

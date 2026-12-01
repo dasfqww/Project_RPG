@@ -41,6 +41,7 @@ struct FRPGLootFlight
 	UPROPERTY() float Duration = 0;
 	UPROPERTY() float Height = 0;
 	UPROPERTY() int32 Seed = 0;
+	UPROPERTY() ERPGLootRarity Rarity = ERPGLootRarity::Common;
 };
 
 /** Local mesh toss + grounded Niagara. The replicated pickup stays at its real landing point. */
@@ -55,7 +56,7 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* TickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	void InitializeRestingDrop(const FGuid& DropId);
+	void InitializeRestingDrop(const FGuid& DropId, TOptional<ERPGLootRarity> DefinitionRarity = {});
 	bool BeginDropFlight(const FGuid& DropId, const FVector& Origin, int32 Seed, const FHitResult* Ground = nullptr);
 	bool IsInFlight() const;
 	void SetPickupAvailable(bool bAvailable);
@@ -65,6 +66,7 @@ public:
 	static FVector EvaluateArc(const FVector& Start, const FVector& End, float Alpha, float Height);
 	static float EvaluateSettle(float SecondsAfterLanding);
 	static FName DefaultEffectName(ERPGLootRarity Rarity);
+	ERPGLootRarity GetDropRarity() const { return Flight.DropId.IsValid() ? Flight.Rarity : Rarity; }
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Loot|Presentation")
 	bool bEnabled = true;
@@ -106,6 +108,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> Beam;
 	UPROPERTY(Transient) TObjectPtr<USoundAttenuation> SpatialAttenuation;
 	TSharedPtr<FStreamableHandle> AssetLoad;
+	TOptional<ERPGLootRarity> LoadedRarity;
 	TSoftObjectPtr<UNiagaraSystem> ResolvedEffect;
 	TSoftObjectPtr<USoundBase> ResolvedLandingSound;
 	TSoftObjectPtr<USoundBase> ResolvedLaunchSound;

@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-02 픽업의 드롭 등급을 아이템 태그의 정의 카탈로그에서 읽고 드롭 ID와 함께 복제한다. 동일 드롭의 비행 전환과 풀 재사용 검사를 포함한 UE 5.8 자동화 4건 및 관련 C++ 5개 통과. [드롭 등급](ITEM_LOOT_PRESENTATION.md#등급과-작성-설정).
+
 - [x] 2026-12-02 아이템 툴팁의 정보 구조를 개편했다. 가방·장비·우편에서 아이콘과 등급색 이름을 상단에 표시하고 능력치·강화·특수 효과·귀속/거래 제한과 조작 안내를 구분한다. UE 5.8 C++ 6개와 격리 위젯·D3D11 시연 검사 2건 통과. [아이템 툴팁](ITEM_INVENTORY_PROJECTION.md#아이템-등급-툴팁).
 
 - [x] 2026-12-01 아이템 정의에 6개 등급을 추가하고 가방·장비·우편 툴팁에 등급 이름과 색상을 표시한다. UE 5.8 관련 C++ 6개 및 격리 툴팁 자동화 1건 통과. [아이템 등급 툴팁](ITEM_INVENTORY_PROJECTION.md#아이템-등급-툴팁).
@@ -1053,6 +1055,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| item-rarity-drop-hover | 아이템 정의 등급으로 드롭 표시 및 툴팁 호버 확인 | RPGPickUpBase.cpp, RPGLootPresentationComponent.h/.cpp, RPGLootPresentationTests.cpp, ITEM_LOOT_PRESENTATION·ITEM_INVENTORY_PROJECTION, 본인 로드맵 두 조각 | 드롭 자동화 4건·관련 C++ 5개 통과. Saved/BuildChecks/ItemRarityDropHover의 HoverTemp 사설 게임 검증은 별도로 진행 | 본인 드롭 7경로만 main index/ref·origin/main 순차 게시 예약. 원격 일치 시 해제 |
 | double-parry-prototype-01 | 단독 대검 이단 패링 시제품 | `RPGGreatSwordCounterAbility.h/.cpp`, `RPGGreatSwordBerserkTests.cpp`, 본인 조율 행 | 비출시 단독 `-RPGDoubleParryPrototype`. UE 5.8 빌드와 자동화 5건 통과. 기존 반격·입력 재누름·두 차단·실패 경로 확인, 실제 가디언 연계 및 멀티플레이 미검증. 자체 임시 476,080,056 bytes 정리, `Saved/BuildChecks/DoubleParryPrototype01/Result.json` | 구현·검증 완료. 빌드 및 실행 예약 해제. 본인 소스 3경로와 이 행만 `main` index/ref 및 `origin/main` 순차 게시 예약, 원격 일치 시 해제 |
 | item-tooltip-layout-02 | 가방·장비·우편의 아이콘과 장비 상세 툴팁 구성 | Public/Private UI의 RPGItemTooltipFormatter·RPGInventoryProjectionViewModel·RPGInventoryProjectionItemSlotWidget·RPGRewardMailWidget, Private UI의 RPGItemRarityTooltip, RPGItemRarityTooltipTests, ITEM_INVENTORY_PROJECTION, 본인 로드맵 두 조각 | UE 5.8 C++ 6개·격리 위젯/렌더 2건 통과, 성공 실행 Temp 284,142,166 bytes 제거. `Saved/BuildChecks/ItemTooltipLayout02`에 예시 캡처 및 결과 | 소스·검증 예약 해제. 본인 13경로만 main index/ref 및 origin/main 순차 게시 예약. 원격 일치 시 해제 |
 | pooled-pickup-activation-01 | 풀 액터 위치·픽업 데이터 초기화 뒤 표시와 충돌 활성화 | ObjectManager.h/.cpp, RPGItemManifest.cpp, RPGPickUpBase.h/.cpp, RPGPooledPickupTests.cpp, 본인 행 | UE 5.8 격리 UHT·관련 소스 컴파일·모듈 링크. 신규 활성화 순서 및 투사체 재사용 통과. 신규 검사 Physics 경고 1건. 기존 15건은 수정 전후 8건 통과·슬롯 관련 7건 실패로 일치. 임시 8731864869 bytes 정리. Saved/BuildChecks/PooledPickupActivation01/Comparison.json | 구현·검증·정리 완료. 본인 7경로만 main index/ref 및 origin/main 순차 게시 예약. 원격 일치 확인 시 예약 해제 |

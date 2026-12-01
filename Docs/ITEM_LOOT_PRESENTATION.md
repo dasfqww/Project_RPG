@@ -37,14 +37,15 @@
 
 ## 등급과 작성 설정
 
-픽업 Blueprint의 `LootPresentation` 컴포넌트에서 `Rarity`, `GroundEffect`,
+픽업 Blueprint의 `LootPresentation` 컴포넌트에서 `GroundEffect`,
 `EffectScale`, `FlightDuration`, `ArcHeight`, `LandingSound`, `CollectedSound`,
 `SoundVolume`을 설정한다. `bEnabled=false`는 기존 즉시 획득/기존 메시 표현을 유지한다.
 별도 `LaunchSound`를 지정할 수 있다. 기본 등장음은 일반~희귀 공통 팝, 에픽 멜로디,
 유니크와 전설은 서로 다른 파워업 Cue를 사용한다.
-등급은 **월드 연출의 작성 값**이며 아이템 능력치·드롭 확률·영속 등급을 만들지 않는다.
-현행 Definition에는 확정된 공통 등급 계약이 없으므로 기존 아이템을 임의로
-희귀/전설로 승격하지 않고 기본 Common을 사용한다.
+서버는 배치 또는 풀 초기화 때 픽업의 아이템 태그로 정의 카탈로그를 찾아 `Rarity`를 읽고,
+드롭 ID와 함께 클라이언트에 복제한다. 가방·장비·우편 툴팁은 같은 카탈로그 등급을 읽는다.
+정의가 확인되지 않는 픽업은 Blueprint에 저장된 `Rarity`를 사용한다. 등급은 아이템
+능력치와 드롭 확률에 영향을 주지 않는다.
 
 | 표현 등급 | 착지 이펙트 색상 | 기본 Niagara | 기본 착지 Cue |
 |---|---|---|---|
