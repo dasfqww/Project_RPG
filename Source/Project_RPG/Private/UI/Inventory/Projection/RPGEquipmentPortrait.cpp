@@ -6,9 +6,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/TextureCube.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/Character.h"
+#include "ImageUtils.h"
 #include "PreviewScene.h"
 
 namespace
@@ -50,7 +50,7 @@ FRPGEquipmentPortrait::FRPGEquipmentPortrait()
 	auto* Fill = NewObject<UDirectionalLightComponent>(GetTransientPackage(), NAME_None, RF_Transient);
 	Fill->SetMobility(EComponentMobility::Movable);
 	Fill->SetIntensity(2.f);
-	Fill->SetLightColor(FLinearColor(.65f, .76f, 1.f));
+	Fill->SetLightColor(FLinearColor::White);
 	Fill->SetCastShadows(false);
 	Scene->AddComponent(Fill, FTransform(FRotator(-15.f, -120.f, 0.f)));
 
@@ -75,13 +75,11 @@ FRPGEquipmentPortrait::FRPGEquipmentPortrait()
 	Post.AutoExposureApplyPhysicalCameraExposure = false;
 	Post.bOverride_AutoExposureBias = true;
 	Post.AutoExposureBias = .35f;
-	// Balance the portrait's warm highlights without replacing the character's materials.
-	Post.bOverride_ColorGain = true;
-	Post.ColorGain = FVector4(.92f, .97f, 1.08f, 1.f);
 	Post.bOverride_FilmGrainIntensity = true;
 	Post.FilmGrainIntensity = 0.f;
-	// Metallic armor needs an environment to reflect in the isolated scene.
-	Post.AmbientCubemap = LoadObject<UTextureCube>(nullptr, TEXT("/Engine/EngineMaterials/DefaultCubemap.DefaultCubemap"));
+	// Give metallic materials neutral reflections. Matching colors make the cubemap uniform.
+	const FColor AmbientGray(160, 160, 160);
+	Post.AmbientCubemap = FImageUtils::CreateCheckerboardCubeTexture(AmbientGray, AmbientGray, 16);
 	Post.bOverride_AmbientCubemapIntensity = true;
 	Post.AmbientCubemapIntensity = 1.f;
 	Scene->AddComponent(Capture, FTransform::Identity);
