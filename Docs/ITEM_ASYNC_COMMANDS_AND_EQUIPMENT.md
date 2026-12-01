@@ -608,6 +608,11 @@ Reconciler는 매번 현재 owner의 전체 authoritative record snapshot을 입
 원점에 부착하고 Manny의 머리 본 포즈를 따른다. 장비 정의의 상대 변환은
 머리 중심을 기준으로 투구 배율과 위치를 보정한다.
 
+다크 나이트 하의(`GameItem.Equipment.Pants.Default`)와 부츠
+(`GameItem.Equipment.Boots.Default`)는 각각 다리와 발 슬롯에 장착한다.
+`BP_WornPants`와 `BP_WornBoots`는 캐릭터 메시 원점에 부착되어
+Manny의 좌우 다리와 발 본 포즈를 따른다. 한 아이템이 해당 부위의 양쪽을 표시한다.
+
 Legacy `URPGItemBase`와 기존 장비 컴포넌트의 타입은 아직 자산/호환 함수 참조를 위해
 유지한다. 새 권위 경로는 그 객체를 영속 상태나 판정 근거로 사용하지 않는다.
 `URPGInventoryComponent`는 별도 목록·복제·UI·저장을 제거한 호환 파사드이며,
