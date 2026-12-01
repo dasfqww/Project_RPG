@@ -5,12 +5,31 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Combat/HitQuery/RPGHitQueryTypes.h"
+#include "Engine/World.h"
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "GameFramework/Pawn.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "RPGGameplayTags.h"
 #include "Skill/RPGClassSkillPolicy.h"
+#include "TimerManager.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGGreatSwordCounterAbility)
+
+namespace
+{
+	constexpr float SecondInputWaitSeconds = 1.35f;
+
+	bool IsDoubleParryPrototypeEnabled(const UWorld* World)
+	{
+#if !UE_BUILD_SHIPPING
+		return World && World->GetNetMode() == NM_Standalone
+			&& FParse::Param(FCommandLine::Get(), TEXT("RPGDoubleParryPrototype"));
+#else
+		return false;
+#endif
+	}
+}
 
 bool URPGGreatSwordCounterAbility::TryInterceptWeaponHit(APawn& Attacker, APawn& Defender)
 {
@@ -19,9 +38,15 @@ bool URPGGreatSwordCounterAbility::TryInterceptWeaponHit(APawn& Attacker, APawn&
 	const auto* Anim = Info ? Info->GetAnimInstance() : nullptr;
 	auto* Montage = ActiveSkillSpec.Montage.Get();
 	if (!Defender.HasAuthority() || GetSkillSourceActor() != &Defender || !IsActive() || bIsAbilityEnding
-		|| !bSkillCommitted || bIntercepted || !ASC || ASC->GetAnimatingAbility() != this
+		|| !bSkillCommitted || !ASC || ASC->GetAnimatingAbility() != this
 		|| !Anim || !Montage || !Anim->Montage_IsPlaying(Montage)
 		|| !CastEquipmentEffectLifetime.IsCurrent(&Defender, &Defender))
+	{
+		return false;
+	}
+
+	const bool bSecondGuard = GuardStage == EGuardStage::SecondGuard;
+	if (GuardStage != EGuardStage::FirstGuard && (!bSecondGuard || CounterTarget.Get() != &Attacker))
 	{
 		return false;
 	}
@@ -36,9 +61,51 @@ bool URPGGreatSwordCounterAbility::TryInterceptWeaponHit(APawn& Attacker, APawn&
 		return false;
 	}
 
-	bIntercepted = true;
+	GuardStage = bSecondGuard ? EGuardStage::SecondParry : EGuardStage::FirstParry;
 	CounterTarget = &Attacker;
 	return true;
+}
+
+void URPGGreatSwordCounterAbility::InputPressed(FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo)
+{
+	Super::InputPressed(Handle, ActorInfo, ActivationInfo);
+	const bool bNewPress = bGuardInputReleased;
+	bGuardInputReleased = false;
+	if (!bNewPress || GuardStage != EGuardStage::WaitingForSecondInput || !IsActive() || bIsAbilityEnding
+		|| !IsDoubleParryPrototypeEnabled(GetWorld()))
+	{
+		return;
+	}
+
+	auto* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	auto* Anim = ActorInfo ? ActorInfo->GetAnimInstance() : nullptr;
+	auto* Montage = ActiveSkillSpec.Montage.Get();
+	if (!ASC || ASC->GetAnimatingAbility() != this || !Anim || !Montage || !Anim->Montage_IsPlaying(Montage))
+	{
+		FinishSkillExecution(true);
+		return;
+	}
+
+	GetWorld()->GetTimerManager().ClearTimer(SecondInputTimeout);
+	GuardStage = EGuardStage::SecondGuard;
+	Anim->Montage_SetPosition(Montage, 0.f);
+	Anim->Montage_SetPlayRate(Montage, GuardPlayRate);
+}
+
+void URPGGreatSwordCounterAbility::InputReleased(FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo)
+{
+	Super::InputReleased(Handle, ActorInfo, ActivationInfo);
+	bGuardInputReleased = IsActive() && !bIsAbilityEnding;
+}
+
+void URPGGreatSwordCounterAbility::OnSecondInputTimedOut()
+{
+	if (GuardStage == EGuardStage::WaitingForSecondInput)
+	{
+		FinishSkillExecution(false);
+	}
 }
 
 void URPGGreatSwordCounterAbility::HandleApplyAOEDamage(const FGameplayEventData& Payload)
@@ -46,7 +113,7 @@ void URPGGreatSwordCounterAbility::HandleApplyAOEDamage(const FGameplayEventData
 	auto* Defender = Cast<APawn>(GetSkillSourceActor());
 	const auto* Info = GetCurrentActorInfo();
 	const auto* ASC = Info ? Info->AbilitySystemComponent.Get() : nullptr;
-	const auto* Anim = Info ? Info->GetAnimInstance() : nullptr;
+	auto* Anim = Info ? Info->GetAnimInstance() : nullptr;
 	auto* Montage = ActiveSkillSpec.Montage.Get();
 	if (!IsValid(Defender) || !IsActive() || bIsAbilityEnding || !bSkillCommitted || Payload.Instigator != Defender
 		|| !ASC || ASC->GetAnimatingAbility() != this || !Anim || !Montage || !Anim->Montage_IsPlaying(Montage))
@@ -56,14 +123,32 @@ void URPGGreatSwordCounterAbility::HandleApplyAOEDamage(const FGameplayEventData
 	// The first authored marker ends the guard before the strike animation.
 	// Only the server determines whether the guard succeeded.
 	if (!Defender->HasAuthority()) return;
+	UWorld* World = GetWorld();
+	const bool bDoubleParry = IsDoubleParryPrototypeEnabled(World);
 	if (Anim->Montage_GetPosition(Montage) < 0.7f)
 	{
-		if (!bIntercepted) FinishSkillExecution(false);
+		if (GuardStage == EGuardStage::FirstGuard || GuardStage == EGuardStage::SecondGuard)
+		{
+			FinishSkillExecution(false);
+		}
+		else if (bDoubleParry && GuardStage == EGuardStage::FirstParry)
+		{
+			GuardStage = EGuardStage::WaitingForSecondInput;
+			GuardPlayRate = Anim->Montage_GetPlayRate(Montage);
+			// Hold only this montage at the end of the guard, never the world.
+			Anim->Montage_SetPlayRate(Montage, 0.f);
+			World->GetTimerManager().SetTimer(SecondInputTimeout, this,
+				&ThisClass::OnSecondInputTimedOut, SecondInputWaitSeconds, false);
+		}
 		return;
 	}
 
+	const EGuardStage RequiredParry = bDoubleParry ? EGuardStage::SecondParry : EGuardStage::FirstParry;
+	if (GuardStage != RequiredParry) return;
+
 	auto* Target = CounterTarget.Get();
 	CounterTarget.Reset();
+	GuardStage = EGuardStage::Spent;
 	if (!IsValid(Target) || !CastEquipmentEffectLifetime.IsCurrent(Defender, Defender)) return;
 	const auto* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
 	if (TargetASC && TargetASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible)) return;
@@ -91,7 +176,13 @@ void URPGGreatSwordCounterAbility::EndAbility(FGameplayAbilitySpecHandle Handle,
 	FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
 	if (!IsEndAbilityValid(Handle, ActorInfo)) return;
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SecondInputTimeout);
+	}
 	CounterTarget.Reset();
-	bIntercepted = false;
+	GuardStage = EGuardStage::FirstGuard;
+	GuardPlayRate = 1.f;
+	bGuardInputReleased = false;
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

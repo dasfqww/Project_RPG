@@ -1,9 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ScopeExit.h"
 #include "AIController.h"
 #include "Ability/Skill/RPGGreatSwordCounterAbility.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Ability/Skill/RPGGreatSwordResolveAbility.h"
 #include "Character/RPGPlayer.h"
@@ -204,6 +206,92 @@ bool FRPGGreatSwordBerserkTest::RunTest(const FString&)
     TestEqual(TEXT("During the counter window the NPC hit event is intercepted"), AttackerHitEvents, 1);
     ASC->CancelAbilityHandle(CounterHandle);
     Slots->EndUseSkillSlot(0);
+
+    {
+        const FString OriginalCommandLine(FCommandLine::Get());
+        ON_SCOPE_EXIT { FCommandLine::Set(*OriginalCommandLine); };
+        FCommandLine::Set(*(OriginalCommandLine + TEXT(" -RPGDoubleParryPrototype")));
+        auto* Anim = Player->GetMesh()->GetAnimInstance();
+        const auto TickFrames = [World](int32 FrameCount)
+        {
+            for (int32 Frame = 0; Frame < FrameCount; ++Frame)
+            {
+                ++GFrameCounter;
+                World->Tick(LEVELTICK_All, 1.f / 60.f);
+            }
+        };
+        const auto AdvanceCounterMontage = [Anim](const UAnimMontage* Montage, int32 FrameCount)
+        {
+            // Advance the authored branching points in this headless fixture.
+            for (int32 Frame = 0; Frame < FrameCount; ++Frame)
+            {
+                auto* Instance = Anim->GetActiveInstanceForMontage(Montage);
+                if (!Instance || Instance->GetPlayRate() == 0.f) break;
+                Instance->Advance(1.f / 60.f, nullptr, false);
+            }
+        };
+        const auto StartFirstParry = [&]()
+        {
+            TickFrames(6); // Clear the real ASC minimum interval between independent casts.
+            for (const auto Cooldown : Cooldowns(CounterBinding->Definition))
+                ASC->RemoveActiveGameplayEffect(Cooldown);
+            NPCCombat->ToggleWeaponCollision(false);
+            Slots->BeginUseSkillSlot(0);
+            const auto* Montage = ASC->GetCurrentMontage();
+            if (!TestNotNull(TEXT("Prototype starts the authored counter montage"), Montage))
+                return false;
+            Anim->Montage_SetPosition(Montage, 0.15f);
+            const int32 HitsBefore = AttackerHitEvents;
+            NPCCombat->OnHitTargetActor(Player);
+            TestEqual(TEXT("First hit is intercepted"), AttackerHitEvents, HitsBefore);
+            AdvanceCounterMontage(Montage, 30);
+            return TestTrue(FString::Printf(TEXT("After the first parry the guard waits without swinging (position %.3f, rate %.3f)"),
+                Anim->Montage_GetPosition(Montage), Anim->Montage_GetPlayRate(Montage)),
+                ASC->GetCurrentMontage() == Montage && Anim->Montage_GetPlayRate(Montage) == 0.f);
+        };
+
+        if (!StartFirstParry()) return false;
+        const auto* Montage = ASC->GetCurrentMontage();
+        ASC->OnAbilitySpecInputPressed(CounterHandle);
+        TestEqual(TEXT("A press without release does not open a second guard"),
+            Anim->Montage_GetPlayRate(Montage), 0.f);
+        Slots->EndUseSkillSlot(0);
+        Slots->BeginUseSkillSlot(0);
+        TestTrue(TEXT("Repress restarts the authored guard"), Anim->Montage_GetPosition(Montage) < 0.07f
+            && Anim->Montage_GetPlayRate(Montage) > 0.f);
+        Anim->Montage_SetPosition(Montage, 0.15f);
+        NPCCombat->ToggleWeaponCollision(false);
+        const int32 HitsBeforeSecond = AttackerHitEvents;
+        NPCCombat->OnHitTargetActor(Player);
+        TestEqual(TEXT("A distinct swing is blocked in the second guard window"), AttackerHitEvents, HitsBeforeSecond);
+        NPCCombat->ToggleWeaponCollision(false);
+        NPCCombat->OnHitTargetActor(Player);
+        TestEqual(TEXT("A second successful guard cannot consume a third swing"), AttackerHitEvents, HitsBeforeSecond + 1);
+        AdvanceCounterMontage(Montage, 32);
+        TestTrue(TEXT("After two parries the montage enters its strike"),
+            ASC->GetCurrentMontage() == Montage && Anim->Montage_GetPosition(Montage) >= 0.60f);
+        ASC->CancelAbilityHandle(CounterHandle);
+        Slots->EndUseSkillSlot(0);
+
+        if (!StartFirstParry()) return false;
+        TickFrames(90);
+        TestFalse(TEXT("A held input times out without swinging"), Counter->IsActive());
+        Slots->EndUseSkillSlot(0);
+
+        if (!StartFirstParry()) return false;
+        Slots->EndUseSkillSlot(0);
+        Slots->BeginUseSkillSlot(0);
+        Montage = ASC->GetCurrentMontage();
+        if (!TestNotNull(TEXT("The missed second guard still starts its montage"), Montage)) return false;
+        NPCCombat->ToggleWeaponCollision(false);
+        const int32 HitsBeforeMiss = AttackerHitEvents;
+        NPCCombat->OnHitTargetActor(Player);
+        TestEqual(TEXT("A follow-up outside its new guard window dispatches the regular hit"),
+            AttackerHitEvents, HitsBeforeMiss + 1);
+        AdvanceCounterMontage(Montage, 40);
+        TestFalse(TEXT("A missed second guard ends before the strike"), Counter->IsActive());
+        Slots->EndUseSkillSlot(0);
+    }
 
     Slots->SetSkillSlot(0, RPGGameplayTags::Player_Ability_Skill_WhirlWind);
     ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentIdentityGaugeAttribute(),100.f);
