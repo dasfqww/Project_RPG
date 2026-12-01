@@ -7,6 +7,7 @@
 #include "Item/Projection/RPGInventoryProjectionTypes.h"
 #include "Item/RPGInventoryTypes.h"
 #include "Type/RPGEnumTypes.h"
+#include "UI/Inventory/Projection/RPGItemTooltipFormatter.h"
 #include "UI/MVVM/RPGViewModelBase.h"
 #include "RPGInventoryProjectionViewModel.generated.h"
 
@@ -108,8 +109,14 @@ public:
 		TSoftObjectPtr<UTexture2D> Icon;
 		int32 Quantity = 0;
 		ERPGItemRarity Rarity = ERPGItemRarity::Unknown;
+		EItemCategory ItemCategory = EItemCategory::None;
+		FPrimaryAssetId DefinitionId;
+		int32 DefinitionVersion = 0;
+		FText Type;
+		FRPGItemTooltipSections Sections;
 
 		FText GetDetailsText() const;
+		FRPGItemTooltipContent GetTooltipContent() const;
 	};
 
 	virtual void BeginDestroy() override;

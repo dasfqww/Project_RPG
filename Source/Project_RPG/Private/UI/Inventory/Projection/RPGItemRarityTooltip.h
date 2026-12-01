@@ -1,10 +1,11 @@
 #pragma once
 
-#include "Item/RPGInventoryTypes.h"
+#include "UI/Inventory/Projection/RPGItemTooltipFormatter.h"
 
 class UWidget;
 
 namespace RPGItemRarityTooltip
 {
-	void Apply(UWidget& Host, ERPGItemRarity Rarity, const FText& Details);
+	void Apply(UWidget& Host, const FRPGItemTooltipContent& Content, const FText& Actions = FText::GetEmpty(),
+		const FText& Status = FText::GetEmpty());
 }

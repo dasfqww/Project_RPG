@@ -41,6 +41,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<URPGInventoryProjectionViewModel> EntryViewModel;
 	FRPGInventoryProjectionEntry Attachment;
+	TSoftObjectPtr<UTexture2D> TooltipIcon;
 };
 
 /** WBP-editable mailbox with a native layout fallback for missing presentation assets. */

@@ -3,10 +3,11 @@
 #include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Item/Projection/RPGInventoryProjectionTypes.h"
 
-FText FRPGItemTooltipFormatter::BuildInstanceDetails(
+FRPGItemTooltipSections FRPGItemTooltipFormatter::BuildSections(
 	const FRPGInventoryProjectionEntry& Entry, const int32 MaximumStackSize)
 {
-	if (!Entry.GetItemId().IsValid()) return FText::GetEmpty();
+	FRPGItemTooltipSections Sections;
+	if (!Entry.GetItemId().IsValid()) return Sections;
 
 	TArray<FText> Lines;
 	Lines.Add(MaximumStackSize > 1
@@ -35,25 +36,41 @@ FText FRPGItemTooltipFormatter::BuildInstanceDetails(
 		break;
 	}
 	Lines.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipBinding", "Binding: {0}"), Binding));
+	if (Entry.GetBindState() == ERPGItemBindState::CharacterBound || Entry.GetBindState() == ERPGItemBindState::AccountBound)
+	{
+		Lines.Add(NSLOCTEXT("RPGItemUI", "TooltipBoundTradeRestriction", "Cannot trade while bound"));
+	}
+	TArray<FText> Attributes;
+	TArray<FText> Effects;
 	const FRPGEquipmentProgressionState& Growth = Entry.GetEquipmentProgression();
 	if (Growth.IsSet() && Growth.IsValid())
 	{
-		Lines.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipEquipmentProgression", "Enhancement: +{0}"),
-			FText::AsNumber(Growth.Level)));
+		Sections.Enhancement = FText::Format(NSLOCTEXT("RPGItemUI", "TooltipEquipmentProgression", "Enhancement: +{0}"),
+			FText::AsNumber(Growth.Level));
 		FRPGEquipmentProgressionContribution Contribution;
 		const int32 Slot = Entry.GetSlotIndex();
 		const bool bHasPreview = Entry.GetContainerType() == ERPGItemContainerType::Equipment
 			? Slot >= 0 && Slot <= MAX_uint8 && RPGEquipmentProgression::TryCalculate(Entry.GetDefinitionId(),
 				Entry.GetDefinitionVersion(), static_cast<EEquipmentSlotType>(Slot), Growth, Contribution)
 			: RPGEquipmentProgression::TryPreview(Entry.GetDefinitionId(), Entry.GetDefinitionVersion(), Growth, Contribution);
+		if (bHasPreview && Contribution.Attack != 0.f)
+		{
+			Attributes.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipItemAttack", "Attack: {0}"),
+				FText::AsNumber(Contribution.Attack)));
+		}
+		if (bHasPreview && Contribution.MaximumHealth != 0.f)
+		{
+			Attributes.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipItemHealth", "Max health: {0}"),
+				FText::AsNumber(Contribution.MaximumHealth)));
+		}
 		if (bHasPreview && Contribution.CooldownReductionPercent > 0.f)
 		{
-			Lines.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipCooldownReduction", "Cooldown reduction +{0}%"),
+			Effects.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipCooldownReduction", "Cooldown reduction +{0}%"),
 				FText::AsNumber(Contribution.CooldownReductionPercent)));
 		}
 		if (bHasPreview && Contribution.DamageReductionPercent > 0.f)
 		{
-			Lines.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipDamageReduction", "Damage reduction +{0}%"),
+			Effects.Add(FText::Format(NSLOCTEXT("RPGItemUI", "TooltipDamageReduction", "Damage reduction +{0}%"),
 				FText::AsNumber(Contribution.DamageReductionPercent)));
 		}
 	}
@@ -90,10 +107,14 @@ FText FRPGItemTooltipFormatter::BuildInstanceDetails(
 	}
 	if (!StatLines.IsEmpty())
 	{
-		Lines.Add(NSLOCTEXT("RPGItemUI", "TooltipRolledStats", "Item options:"));
-		Lines.Append(StatLines);
+		Attributes.Add(NSLOCTEXT("RPGItemUI", "TooltipRolledStats", "Item options:"));
+		Attributes.Append(StatLines);
 	}
-	return FText::Join(FText::FromString(TEXT("\n")), Lines);
+	const FText Newline = FText::FromString(TEXT("\n"));
+	Sections.Attributes = FText::Join(Newline, Attributes);
+	Sections.Effects = FText::Join(Newline, Effects);
+	Sections.Conditions = FText::Join(Newline, Lines);
+	return Sections;
 }
 
 FText FRPGItemTooltipFormatter::JoinDetails(const FText& DisplayName,

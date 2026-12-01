@@ -7,6 +7,9 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Item/Definition/RPGItemDefinition.h"
+#include "Item/Definition/RPGItemDefinitionFragments.h"
+#include "Item/Equipment/RPGEquipmentSnapshot.h"
 #include "Item/Policy/RPGItemInventoryPolicy.h"
 #include "Item/Policy/RPGItemStackPolicy.h"
 #include "Item/Transaction/RPGItemActionCommandPlanner.h"
@@ -19,9 +22,46 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGInventoryProjectionViewModel)
 
+namespace
+{
+FText GetItemCategoryLabel(const EItemCategory Category)
+{
+	switch (Category)
+	{
+	case EItemCategory::Equip: return NSLOCTEXT("RPGItemUI", "TypeEquipment", "Equipment");
+	case EItemCategory::Consume: return NSLOCTEXT("RPGItemUI", "TypeConsumable", "Consumable");
+	case EItemCategory::Craft: return NSLOCTEXT("RPGItemUI", "TypeMaterial", "Crafting material");
+	default: return FText::GetEmpty();
+	}
+}
+
+FText GetEquipmentTypeLabel(const EEquipmentSlotType Slot)
+{
+	switch (Slot)
+	{
+	case EEquipmentSlotType::Head: return NSLOCTEXT("RPGItemUI", "TypeHead", "Head armor");
+	case EEquipmentSlotType::Chest: return NSLOCTEXT("RPGItemUI", "TypeChest", "Chest armor");
+	case EEquipmentSlotType::Legs: return NSLOCTEXT("RPGItemUI", "TypeLegs", "Leg armor");
+	case EEquipmentSlotType::Feet: return NSLOCTEXT("RPGItemUI", "TypeFeet", "Boots");
+	case EEquipmentSlotType::Hands: return NSLOCTEXT("RPGItemUI", "TypeHands", "Gloves");
+	case EEquipmentSlotType::Necklace: return NSLOCTEXT("RPGItemUI", "TypeNecklace", "Necklace");
+	case EEquipmentSlotType::Ring_L:
+	case EEquipmentSlotType::Ring_R: return NSLOCTEXT("RPGItemUI", "TypeRing", "Ring");
+	default:
+		return FRPGEquipmentSnapshot::IsWeaponSlot(Slot) ? NSLOCTEXT("RPGItemUI", "TypeWeapon", "Weapon")
+			: GetItemCategoryLabel(EItemCategory::Equip);
+	}
+}
+}
+
 FText URPGInventoryProjectionViewModel::FItemPresentation::GetDetailsText() const
 {
 	return FRPGItemTooltipFormatter::JoinDetails(DisplayName, Description, InstanceDetails);
+}
+
+FRPGItemTooltipContent URPGInventoryProjectionViewModel::FItemPresentation::GetTooltipContent() const
+{
+	return {DisplayName, Type, Description, Icon, Rarity, Sections};
 }
 
 FText URPGInventoryProjectionViewModel::GetCommandFeedbackText() const
@@ -507,8 +547,21 @@ URPGInventoryProjectionViewModel::FItemPresentation URPGInventoryProjectionViewM
 		? Projection->GetWorld()->GetGameInstance() : nullptr;
 	const UDataManager* DataManager = GameInstance
 		? GameInstance->GetSubsystem<UDataManager>() : nullptr;
-	return GetItemPresentationUsingCatalog(ItemId,
+	FItemPresentation Presentation = GetItemPresentationUsingCatalog(ItemId,
 		DataManager ? &DataManager->GetItemDefinitionViewCatalog() : nullptr);
+	if (DataManager && Presentation.ItemCategory == EItemCategory::Equip)
+	{
+		const URPGItemDefinition* Definition = DataManager->FindNativeItemDefinition(Presentation.DefinitionId);
+		if (Definition && Definition->GetDefinitionVersion() == Presentation.DefinitionVersion)
+		{
+			const auto* Equipment = Definition->FindFragmentByClass<URPGItemEquipmentDefinitionFragment>();
+			if (Equipment && Equipment->CompatibleSlots.Num() == 1)
+			{
+				Presentation.Type = GetEquipmentTypeLabel(*Equipment->CompatibleSlots.CreateConstIterator());
+			}
+		}
+	}
+	return Presentation;
 }
 
 URPGInventoryProjectionViewModel::FItemPresentation URPGInventoryProjectionViewModel::GetItemPresentationUsingCatalog(
@@ -537,9 +590,19 @@ URPGInventoryProjectionViewModel::FItemPresentation URPGInventoryProjectionViewM
 		Presentation.Description = View.Description;
 		Presentation.Icon = View.Icon;
 		Presentation.Rarity = View.Rarity;
+		Presentation.DefinitionId = Entry->GetDefinitionId();
+		Presentation.DefinitionVersion = Entry->GetDefinitionVersion();
+		Presentation.ItemCategory = View.ItemCategory;
+		Presentation.Type = GetItemCategoryLabel(View.ItemCategory);
+		if (Entry->GetContainerType() == ERPGItemContainerType::Equipment && Entry->GetSlotIndex() >= 0
+			&& Entry->GetSlotIndex() < static_cast<int32>(EEquipmentSlotType::Count))
+		{
+			Presentation.Type = GetEquipmentTypeLabel(static_cast<EEquipmentSlotType>(Entry->GetSlotIndex()));
+		}
 		MaximumStackSize = View.Snapshot.MaxStackSize;
 	}
-	Presentation.InstanceDetails = FRPGItemTooltipFormatter::BuildInstanceDetails(*Entry, MaximumStackSize);
+	Presentation.Sections = FRPGItemTooltipFormatter::BuildSections(*Entry, MaximumStackSize);
+	Presentation.InstanceDetails = Presentation.Sections.ToText();
 	return Presentation;
 }
 

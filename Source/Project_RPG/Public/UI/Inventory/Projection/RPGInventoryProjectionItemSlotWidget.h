@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "Item/RPGInventoryTypes.h"
+#include "UI/Inventory/Projection/RPGItemTooltipFormatter.h"
 #include "RPGInventoryProjectionItemSlotWidget.generated.h"
 
 class UBorder;
@@ -83,8 +83,8 @@ private:
 
 	TWeakObjectPtr<URPGInventoryProjectionViewModel> ViewModel;
 	FText FallbackLabel;
-	FText BaseToolTip;
-	ERPGItemRarity ItemRarity = ERPGItemRarity::Unknown;
+	FRPGItemTooltipContent TooltipContent;
+	FText TooltipActions;
 	TSoftObjectPtr<UTexture2D> IconTexture;
 	TSharedPtr<FStreamableHandle> IconLoadHandle;
 	uint64 IconLoadGeneration = 0;

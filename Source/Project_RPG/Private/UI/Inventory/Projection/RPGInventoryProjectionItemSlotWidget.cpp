@@ -38,10 +38,10 @@ void URPGInventoryProjectionItemSlotWidget::SetItem(
 		: NSLOCTEXT("RPGItemUI", "UseEquipSelectSplitMoveHint", "Right-click: use or equip\nDrag: move, merge, swap, equip in a compatible slot, or assign to quick slot\nShift + drag to an empty bag slot: split half\nCtrl + drag to an empty bag slot: choose split quantity");
 	const auto Presentation = InViewModel
 		? InViewModel->GetItemPresentation(ItemId) : URPGInventoryProjectionViewModel::FItemPresentation();
-	const FText Details = Presentation.GetDetailsText();
-	ItemRarity = Presentation.Rarity;
-	BaseToolTip = !ItemId.IsValid() ? FText::GetEmpty() : (Details.IsEmpty() ? Hint
-		: FText::Format(NSLOCTEXT("RPGItemUI", "ItemDetailsAndHint", "{0}\n\n{1}"), Details, Hint));
+	if (TooltipContent.Icon != Presentation.Icon && GetToolTip()) SetToolTip(nullptr);
+	TooltipContent = Presentation.GetTooltipContent();
+	if (ItemId.IsValid() && TooltipContent.Name.IsEmpty()) TooltipContent.Name = InLabel;
+	TooltipActions = ItemId.IsValid() ? Hint : FText::GetEmpty();
 	// Empty equipment still identifies its slot; empty bag cells must clear old names.
 	FallbackLabel = ItemId.IsValid()
 		? (Presentation.DisplayName.IsEmpty() ? InLabel : Presentation.DisplayName)
@@ -396,9 +396,7 @@ void URPGInventoryProjectionItemSlotWidget::RefreshInteractionState()
 			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	const bool bShowReason = !Reason.IsEmpty() && (ItemId.IsValid() || State == EState::Pending);
-	const FText Details = !bShowReason ? BaseToolTip : BaseToolTip.IsEmpty() ? Reason
-		: FText::Format(NSLOCTEXT("RPGItemUI", "ItemDetailsAndStatus", "{0}\n\n{1}"), BaseToolTip, Reason);
-	RPGItemRarityTooltip::Apply(*this, ItemRarity, Details);
+	RPGItemRarityTooltip::Apply(*this, TooltipContent, TooltipActions, bShowReason ? Reason : FText::GetEmpty());
 	UpdateFrameColor();
 }
 

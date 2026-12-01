@@ -53,8 +53,11 @@ void URPGRewardMailEntryWidget::RefreshAttachmentPresentation()
 		? FText::FromName(Attachment.GetDefinitionId().PrimaryAssetName) : Presentation.DisplayName;
 	MailItemName->SetText(FText::Format(NSLOCTEXT("RPGRewardMail", "AttachmentLabel", "{0}  x{1}"),
 		Name, FText::AsNumber(Attachment.GetQuantity())));
-	const FText Details = Presentation.GetDetailsText();
-	RPGItemRarityTooltip::Apply(*this, Presentation.Rarity, Details.IsEmpty() ? Name : Details);
+	FRPGItemTooltipContent Tooltip = Presentation.GetTooltipContent();
+	Tooltip.Name = Name;
+	if (TooltipIcon != Tooltip.Icon && GetToolTip()) SetToolTip(nullptr);
+	TooltipIcon = Tooltip.Icon;
+	RPGItemRarityTooltip::Apply(*this, Tooltip);
 	RefreshClaimPresentation();
 }
 

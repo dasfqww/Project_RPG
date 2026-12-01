@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-02 아이템 툴팁의 정보 구조를 개편했다. 가방·장비·우편에서 아이콘과 등급색 이름을 상단에 표시하고 능력치·강화·특수 효과·귀속/거래 제한과 조작 안내를 구분한다. UE 5.8 C++ 6개와 격리 위젯·D3D11 시연 검사 2건 통과. [아이템 툴팁](ITEM_INVENTORY_PROJECTION.md#아이템-등급-툴팁).
+
 - [x] 2026-12-01 아이템 정의에 6개 등급을 추가하고 가방·장비·우편 툴팁에 등급 이름과 색상을 표시한다. UE 5.8 관련 C++ 6개 및 격리 툴팁 자동화 1건 통과. [아이템 등급 툴팁](ITEM_INVENTORY_PROJECTION.md#아이템-등급-툴팁).
 
 - [x] 월드 드롭 출발 섬광과 주변 조명을 추가하고 등장음의 볼륨을 높였다. 격리 자동화 4건, 프로젝트 관련 C++ 컴파일, D3D12 비행 발광 캡처를 확인했다. 시연에서는 원본 등장음 WAV를 함께 재생한다. [드롭 연출](ITEM_LOOT_PRESENTATION.md#드롭에서-획득까지).
@@ -1047,6 +1049,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| item-tooltip-layout-02 | 가방·장비·우편의 아이콘과 장비 상세 툴팁 구성 | Public/Private UI의 RPGItemTooltipFormatter·RPGInventoryProjectionViewModel·RPGInventoryProjectionItemSlotWidget·RPGRewardMailWidget, Private UI의 RPGItemRarityTooltip, RPGItemRarityTooltipTests, ITEM_INVENTORY_PROJECTION, 본인 로드맵 두 조각 | UE 5.8 C++ 6개·격리 위젯/렌더 2건 통과, 성공 실행 Temp 284,142,166 bytes 제거. `Saved/BuildChecks/ItemTooltipLayout02`에 예시 캡처 및 결과 | 소스·검증 예약 해제. 본인 13경로만 main index/ref 및 origin/main 순차 게시 예약. 원격 일치 시 해제 |
 | pooled-pickup-activation-01 | 풀 액터 위치·픽업 데이터 초기화 뒤 표시와 충돌 활성화 | ObjectManager.h/.cpp, RPGItemManifest.cpp, RPGPickUpBase.h/.cpp, RPGPooledPickupTests.cpp, 본인 행 | UE 5.8 격리 UHT·관련 소스 컴파일·모듈 링크. 신규 활성화 순서 및 투사체 재사용 통과. 신규 검사 Physics 경고 1건. 기존 15건은 수정 전후 8건 통과·슬롯 관련 7건 실패로 일치. 임시 8731864869 bytes 정리. Saved/BuildChecks/PooledPickupActivation01/Comparison.json | 구현·검증·정리 완료. 본인 7경로만 main index/ref 및 origin/main 순차 게시 예약. 원격 일치 확인 시 예약 해제 |
 | enemy-block-cleanup-01 | 기본 막기 BP의 공용 시간 배율 쓰기 제거 | `GA_Player_Block.uasset`와 본인 조율 행 | UE 5.8 격리 저장·새 프로세스 재로드·BP 컴파일 통과. 기존 노드 43개 비교, 0.25초 판정·무기 지급·후속 공격 유지. 자체 임시 2,185,391,280 bytes 정리, `Saved/BuildChecks/EnemyBlockCleanup01/Completion.json` | 구현·검증 완료. 본인 에셋과 이 행만 `main` index/ref 및 `origin/main` 순차 게시 예약, 원격 일치 시 해제 |
 | supply-pickup-animation-01 | 폐광 보급 물약 줍기 모션 | 픽업·획득 확정 C++ 4경로, 작성 스크립트 2개, 전용 물약 BP·드롭 표·Manny 시퀀스와 몽타주, ITEM_LOOT_SOURCES.md, 본인 로드맵 두 조각 | UE 5.8 Editor 빌드·에셋 재로드·자동화 9건 통과. Iris 전용 서버·소유 클라이언트에서 일반 줍기 및 개봉 모션에서 줍기로 전환, 물약 각 1개 확인. 자체 임시 289,999,092 bytes 정리. Saved/BuildChecks/SupplyPickupAnimation01/Result.json | 구현·검증·정리 완료. 빌드/포트 예약 해제. 본인 12경로만 main index/ref·origin/main에 순차 게시 예약. 원격 반영 확인 시 예약 해제 |
