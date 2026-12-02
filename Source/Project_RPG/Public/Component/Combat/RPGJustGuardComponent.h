@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Engine/NetSerialization.h"
+#include "Engine/TimerHandle.h"
 #include "RPGJustGuardComponent.generated.h"
 
 class UAnimMontage;
@@ -29,6 +30,17 @@ private:
     double PressedAt = -1000.;
     double NextPressAt = -1000.;
     bool bArmed = false;
+};
+
+/** Monotonic press identity, not an authority token or a client timestamp. */
+struct PROJECT_RPG_API FRPGJustGuardRequestSequence
+{
+    // Register every new edge before gameplay eligibility checks. A rejected
+    // edge's delayed copy must not become a newly accepted attempt.
+    bool Accept(uint32 Sequence);
+    void Reset() { Latest = 0; }
+private:
+    uint32 Latest = 0;
 };
 
 /** Presentation only. Never contributes time or eligibility to server adjudication. */
@@ -61,13 +73,23 @@ public:
     FRPGJustGuardConfirmed OnGuardConfirmed;
 
 private:
-    UFUNCTION(Server, Reliable)
-    void ServerRequestJustGuard();
+    UFUNCTION(Server, Unreliable)
+    void ServerRequestJustGuard(uint32 Sequence, uint32 RecoveryRevision);
     UFUNCTION(NetMulticast, Reliable)
     void MulticastGuardSuccess(FVector_NetQuantize ImpactLocation);
 
     bool CanGuard() const;
+    void RepeatGuardRequest(uint32 Sequence, uint32 RecoveryRevision, uint8 CopiesRemaining);
+    void CancelPendingRetries();
+
     FRPGJustGuardAttempt Attempt;
+    FRPGJustGuardRequestSequence ReceivedRequests;
+    TWeakObjectPtr<AController> RequestController;
+    TWeakObjectPtr<AController> LocalRequestController;
+    uint32 LocalSequence = 0;
+    FTimerHandle RetryTimer;
+    uint64 LastLocalSendFrame = 0;
+    double LocalPressTime = 0.;
     TWeakObjectPtr<AController> PressController;
     uint32 PressRecoveryRevision = 0;
 

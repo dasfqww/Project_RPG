@@ -32,14 +32,21 @@
 #include "RPGInputTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGJustGuardComponent)
+
+DEFINE_LOG_CATEGORY_STATIC(LogRPGJustGuard, Log, All);
 
 namespace
 {
     constexpr double WarningLead = .65;
     constexpr double MinimumWarningAge = .10;
     constexpr float TimingTolerance = .025f;
+    // Two bounded copies on later ticks avoid a single lost datagram or
+    // reliable-RPC head-of-line delay. No automatic repeat of a held key.
+    constexpr float RetrySpacing = .025f;
+    constexpr double RetryBudget = .125;
 
     double ServerClock(const UWorld& World)
     {
@@ -105,6 +112,20 @@ bool FRPGJustGuardAttempt::Consume(double Now)
     return true;
 }
 
+bool FRPGJustGuardRequestSequence::Accept(uint32 Sequence)
+{
+    if (Sequence == 0) return false;
+    // Serial-number arithmetic accepts forward movement across wrap, but
+    // never accepts an older/out-of-order copy as a new press.
+    if (Latest != 0)
+    {
+        const uint32 Distance = Sequence - Latest;
+        if (Distance == 0 || Distance >= 0x80000000u) return false;
+    }
+    Latest = Sequence;
+    return true;
+}
+
 double FRPGJustGuardPresentationTiming::InputArrivalLead(double RoundTripPingMs)
 {
     // A replicated GameState clock can lag by a receive leg as well as the
@@ -141,7 +162,11 @@ void URPGJustGuardComponent::BeginPlay()
 
 void URPGJustGuardComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+    CancelPendingRetries();
     Attempt.Invalidate();
+    ReceivedRequests.Reset();
+    RequestController.Reset();
+    LocalRequestController.Reset();
     PressController.Reset();
     Super::EndPlay(Reason);
 }
@@ -158,19 +183,95 @@ bool URPGJustGuardComponent::CanGuard() const
     return !Riding || Riding->GetRidingState().Mode == ERPGRidingMode::OnFoot;
 }
 
+void URPGJustGuardComponent::CancelPendingRetries()
+{
+    if (GetWorld())
+    {
+        GetWorld()->GetTimerManager().ClearTimer(RetryTimer);
+    }
+}
+
 void URPGJustGuardComponent::RequestJustGuard()
 {
     const auto* Player = Cast<ARPGPlayer>(GetOwner());
-    if (Player && Player->IsLocallyControlled()) ServerRequestJustGuard();
+    if (!Player || !Player->IsLocallyControlled() || !Player->GetController() || !GetWorld()) return;
+    CancelPendingRetries();
+    if (LocalRequestController.Get() != Player->GetController())
+    {
+        LocalRequestController = Player->GetController();
+        LocalSequence = 0;
+    }
+    if (++LocalSequence == 0) ++LocalSequence;
+    const uint32 Revision = Player->GetCombatPresentationRevision();
+    LocalPressTime = GetWorld()->GetTimeSeconds();
+    LastLocalSendFrame = GFrameCounter;
+    ServerRequestJustGuard(LocalSequence, Revision);
+
+    if (GetNetMode() == NM_Client)
+    {
+        // The payload is identical for all three packets. No target, claimed
+        // hit time or prediction is supplied to the server.
+        auto& Timers = GetWorld()->GetTimerManager();
+        Timers.SetTimer(RetryTimer,
+            FTimerDelegate::CreateUObject(this, &ThisClass::RepeatGuardRequest, LocalSequence, Revision, uint8(2)),
+            RetrySpacing, false);
+    }
 }
 
-void URPGJustGuardComponent::ServerRequestJustGuard_Implementation()
+void URPGJustGuardComponent::RepeatGuardRequest(uint32 Sequence, uint32 RecoveryRevision, uint8 CopiesRemaining)
+{
+    const auto* Player = Cast<ARPGPlayer>(GetOwner());
+    if (!Player || !GetWorld() || !CopiesRemaining || !Player->IsLocallyControlled() || GetNetMode() != NM_Client ||
+        !LocalRequestController.IsValid() || LocalRequestController.Get() != Player->GetController() ||
+        Sequence != LocalSequence || RecoveryRevision != Player->GetCombatPresentationRevision() ||
+        GetWorld()->GetTimeSeconds() - LocalPressTime > RetryBudget) return;
+
+    auto& Timers = GetWorld()->GetTimerManager();
+    // A timer can become due inside the same engine frame in which it was
+    // created (especially during a long frame). Defer rather than enqueue
+    // multiple copies together. The bounded local budget expires stale retries.
+    if (GFrameCounter == LastLocalSendFrame)
+    {
+        RetryTimer = Timers.SetTimerForNextTick(
+            FTimerDelegate::CreateUObject(this, &ThisClass::RepeatGuardRequest, Sequence, RecoveryRevision, CopiesRemaining));
+        return;
+    }
+    LastLocalSendFrame = GFrameCounter;
+    ServerRequestJustGuard(Sequence, RecoveryRevision);
+    if (CopiesRemaining > 1)
+    {
+        Timers.SetTimer(RetryTimer,
+            FTimerDelegate::CreateUObject(this, &ThisClass::RepeatGuardRequest, Sequence, RecoveryRevision, uint8(CopiesRemaining - 1)),
+            RetrySpacing, false);
+    }
+}
+
+void URPGJustGuardComponent::ServerRequestJustGuard_Implementation(uint32 Sequence, uint32 RecoveryRevision)
 {
     auto* Player = Cast<ARPGPlayer>(GetOwner());
-    if (!Player || !Player->HasAuthority() || !GetWorld() || !CanGuard()) return;
-    if (!Attempt.Press(GetWorld()->GetTimeSeconds())) return;
+    if (!Player || !Player->HasAuthority() || !GetWorld() || !Player->GetController()) return;
+    if (RequestController.Get() != Player->GetController())
+    {
+        RequestController = Player->GetController();
+        ReceivedRequests.Reset();
+    }
+
+    const double Now = GetWorld()->GetTimeSeconds();
+    if (!ReceivedRequests.Accept(Sequence))
+    {
+        UE_LOG(LogRPGJustGuard, Verbose, TEXT("JustGuardDuplicate Pawn=%s Sequence=%u Time=%.4f"), *GetNameSafe(Player), Sequence, Now);
+        return;
+    }
+
+    if (RecoveryRevision != Player->GetCombatPresentationRevision() || !CanGuard() || !Attempt.Press(Now))
+    {
+        UE_LOG(LogRPGJustGuard, Verbose, TEXT("JustGuardRejected Pawn=%s Sequence=%u Time=%.4f"), *GetNameSafe(Player), Sequence, Now);
+        return;
+    }
+
     PressController = Player->GetController();
     PressRecoveryRevision = Player->GetCombatPresentationRevision();
+    UE_LOG(LogRPGJustGuard, Verbose, TEXT("JustGuardAccepted Pawn=%s Sequence=%u Time=%.4f"), *GetNameSafe(Player), Sequence, Now);
 }
 
 bool URPGJustGuardComponent::TryConsumeGuard(APawn& Attacker, const AActor& Threat)
@@ -184,6 +285,8 @@ bool URPGJustGuardComponent::TryConsumeGuard(APawn& Attacker, const AActor& Thre
 
     const auto* Telegraph = Threat.FindComponentByClass<URPGJustGuardTelegraphComponent>();
     if (!Telegraph || !Telegraph->IsGuardableImpact()) return false;
+    UE_LOG(LogRPGJustGuard, Verbose, TEXT("JustGuardImpact Pawn=%s Time=%.4f Armed=%d"),
+        *GetNameSafe(Player), GetWorld()->GetTimeSeconds(), Attempt.IsArmed(GetWorld()->GetTimeSeconds()));
     if (!CanGuard() || PressController.Get() != Player->GetController() ||
         PressRecoveryRevision != Player->GetCombatPresentationRevision())
     {

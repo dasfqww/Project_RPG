@@ -46,6 +46,34 @@ bool FRPGJustGuardCueTimingTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGJustGuardDeliveryTest,
+    "ProjectRPG.Combat.JustGuard.DuplicateDelivery", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGJustGuardDeliveryTest::RunTest(const FString&)
+{
+    FRPGJustGuardRequestSequence Sequence;
+    FRPGJustGuardAttempt Guard;
+    TestFalse(TEXT("Zero is never a valid request"), Sequence.Accept(0));
+    TestTrue(TEXT("First copy may arrive on any of the redundant sends"), Sequence.Accept(41));
+    TestTrue(TEXT("First valid edge arms the unchanged server window"), Guard.Press(1.));
+    TestFalse(TEXT("A second copy cannot refresh an armed request"), Sequence.Accept(41));
+    TestTrue(TEXT("Exactly one hit consumes the edge"), Guard.Consume(1.2));
+    TestFalse(TEXT("A copy arriving after success cannot re-arm"), Sequence.Accept(41));
+    TestFalse(TEXT("No second impact using the old edge"), Guard.Consume(1.21));
+    TestTrue(TEXT("Fresh edge accepted immediately after success"), Sequence.Accept(42));
+    TestTrue(TEXT("Fresh attempt is allowed"), Guard.Press(1.25));
+    TestFalse(TEXT("A delayed old packet is not a new press"), Sequence.Accept(41));
+    TestTrue(TEXT("A new edge's identity is consumed even if gameplay rejects it"), Sequence.Accept(43));
+    TestFalse(TEXT("Cooldown rejects the new edge"), Guard.Press(1.26));
+    TestFalse(TEXT("Its delayed copy cannot retry after the cooldown"), Sequence.Accept(43));
+    TestFalse(TEXT("Attempt still expires at the original time"), Guard.Consume(1.58));
+    Sequence.Reset();
+    TestTrue(TEXT("New request context starts at any nonzero sequence"), Sequence.Accept(MAX_uint32));
+    TestTrue(TEXT("Forward wrap skips zero"), Sequence.Accept(1));
+    TestFalse(TEXT("Pre-wrap packet remains stale"), Sequence.Accept(MAX_uint32));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGJustGuardPartyTest,
     "ProjectRPG.Combat.JustGuard.ParticipantIsolation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

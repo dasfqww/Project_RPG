@@ -37,7 +37,7 @@ function Start-Role([string]$role) {
     $cmd = 't.MaxFPS 30'
     $args = @('-unattended','-nop4','-nosplash','-nosteam','-DisablePython','-NoLiveCoding','-NoLoadingScreen',
         '-RPGNetTestMode','-RPGRequireIris','-UseIrisReplication=1','-NoAssetRegistryCacheWrite','-DDC-ForceMemoryCache',
-        '-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=Null')
+        '-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=Null','-LogCmds="LogRPGJustGuard Verbose"')
     $args += @("-PktLagMin=$LagMs","-PktLagMax=$LagMs","-PktLoss=$Loss")
     if ($AssetCache) { $args += ('-AssetRegistryCacheRootFolder="'+$AssetCache+'"') }
     if ($role -eq 'server') {
@@ -100,6 +100,18 @@ try {
         $proof.roles += @{role=$role;result=$value;loadedModule=$loaded[0].FileName}
     }
     $proof.phases = @([IO.File]::ReadAllText((Join-Path $run 'server.phase1')),[IO.File]::ReadAllText((Join-Path $run 'server.phase2')),[IO.File]::ReadAllText((Join-Path $run 'server.phase3')))
+    # The actual network route must see redundant packets and accept each
+    # unique defender/edge at most once, even under loss or reordering.
+    $serverLog = Join-Path $run 'server.log'
+    $accepted = @(Select-String -LiteralPath $serverLog -Pattern 'JustGuardAccepted Pawn=(\S+) Sequence=(\d+)')
+    $duplicates = @(Select-String -LiteralPath $serverLog -SimpleMatch 'JustGuardDuplicate')
+    $rejected = @(Select-String -LiteralPath $serverLog -SimpleMatch 'JustGuardRejected')
+    $edges = @($accepted | ForEach-Object { $_.Matches[0].Groups[1].Value + ':' + $_.Matches[0].Groups[2].Value })
+    if ($accepted.Count -lt 3 -or $accepted.Count -gt 4 -or !$duplicates.Count -or
+        @($edges | Group-Object | Where-Object Count -gt 1).Count) {
+        throw 'Redundant guard packets were not deduplicated as expected'
+    }
+    $proof.delivery = @{accepted=$accepted.Count;duplicateCopies=$duplicates.Count;rejectedEdges=$rejected.Count;acceptedIdentities=$edges}
     if ((Get-FileHash -LiteralPath $module).Hash -ne $hash) { throw 'Runtime module changed during test' }
     $proof.passed = $true
 } catch {
