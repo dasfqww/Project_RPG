@@ -47,7 +47,8 @@ bool FItemManifest::SpawnPickupActor(const UObject* WorldContextObject,
 	const FName PoolName = TagName.IsNone() ? ItemTag.GetTagName() : TagName;
 	UObjectManager* Objects = UObjectManager::Get(WorldContextObject);
 	ARPGPickUpBase* ItemPickup = Cast<ARPGPickUpBase>(Objects->SpawnPooledObjectInactive(
-		PoolName, PickupActorClass, FTransform(SpawnRotation, SpawnLocation)));
+		PoolName, PickupActorClass, FTransform(SpawnRotation, SpawnLocation),
+		[](AActor* NewActor) { CastChecked<ARPGPickUpBase>(NewActor)->SuspendPoolPhysics(); }));
 	if (!ItemPickup)
 	{
 		return false;

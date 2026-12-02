@@ -38,6 +38,9 @@ public:
     /** Places a pooled actor with presentation and collision disabled so the caller can initialize it. */
     AActor* SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
         const FTransform& Transform);
+    /** Allows a lifecycle-aware caller to suspend simulation before a new actor's components register. */
+    AActor* SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
+        const FTransform& Transform, TFunction<void(AActor*)> PrepareNewActor);
     void Despawn(FName PoolName, AActor* Actor, bool bUsePooling = true);
 
     int32 GetPlayerCount() const;

@@ -102,6 +102,11 @@ void ARPGPickUpBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
     DOREPLIFETIME(ThisClass, bTimedPickupReserved);
 }
 
+void ARPGPickUpBase::SuspendPoolPhysics()
+{
+    PickupMesh->SetSimulatePhysics(false);
+}
+
 bool ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPoolName)
 {
     if (!HasAuthority() || (PickupGrantComponent && PickupGrantComponent->IsPending())) return false;
@@ -116,7 +121,13 @@ bool ARPGPickUpBase::InitItemManifest(FItemManifest CopyOfManifest, FName InPool
     LootPresentation->SetPickupAvailable(true);
     SetActorHiddenInGame(false);
     ForceNetUpdate();
+    const FGuid ActivatedDropId = PickupDropId;
     SetActorEnableCollision(true);
+    if (IsValid(this) && bIsAvailableForPickup && PickupDropId == ActivatedDropId && !InPoolName.IsNone())
+    {
+        const ARPGPickUpBase* Defaults = GetClass()->GetDefaultObject<ARPGPickUpBase>();
+        PickupMesh->SetSimulatePhysics(Defaults->PickupMesh->BodyInstance.bSimulatePhysics);
+    }
     return IsValid(this);
 }
 
@@ -394,6 +405,7 @@ void ARPGPickUpBase::PickedUp()
 
     if (!OwningPoolName.IsNone())
     {
+        SuspendPoolPhysics();
         UObjectManager::Get<UObjectManager>(this)->Despawn(
             OwningPoolName, this, true);
     }

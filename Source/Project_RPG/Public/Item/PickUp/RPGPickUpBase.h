@@ -39,6 +39,8 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	bool InitItemManifest(FItemManifest CopyOfManifest, FName InPoolName = NAME_None);
+	/** Suspend pickup mesh simulation before collision is disabled for pooling. */
+	void SuspendPoolPhysics();
 
 	//void InitializePickUp(const TSubclassOf<URPGItemBase> BaseClass, const int32 InQuantity);
 

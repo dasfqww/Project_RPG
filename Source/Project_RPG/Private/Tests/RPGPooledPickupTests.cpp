@@ -2,6 +2,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Item/Fragment/RPGItemFragment.h"
 #include "Item/Manifest/RPGItemManifest.h"
@@ -58,6 +59,10 @@ bool FRPGPooledPickupActivationTest::RunTest(const FString&)
                 Pickup = Spawned;
                 TestTrue(TEXT("Fresh pickup is hidden before manifest initialization"), Pickup->IsHidden());
                 TestFalse(TEXT("Fresh pickup collision is disabled before initialization"), Pickup->GetActorEnableCollision());
+                if (const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Pickup->GetRootComponent()))
+                {
+                    TestFalse(TEXT("Fresh pooled mesh simulation is disabled before initialization"), Mesh->BodyInstance.bSimulatePhysics);
+                }
                 TestEqual(TEXT("Fresh pickup spawns at the requested location"), Pickup->GetActorLocation(), FirstLocation);
             }
         }));
@@ -69,9 +74,13 @@ bool FRPGPooledPickupActivationTest::RunTest(const FString&)
         return false;
     }
     const FGuid FirstDropId = Pickup->GetPickupDropId();
+    const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Pickup->GetRootComponent());
+    if (!TestNotNull(TEXT("Pickup mesh"), Mesh)) { return false; }
     TestTrue(TEXT("Fresh pickup is active after initialization"),
         FirstDropId.IsValid() && !Pickup->IsHidden() && Pickup->GetActorEnableCollision());
+    TestTrue(TEXT("Fresh pickup restores authored simulation"), Mesh->BodyInstance.bSimulatePhysics);
     Pickup->PickedUp();
+    TestFalse(TEXT("Returned pickup suspends simulation"), Mesh->BodyInstance.bSimulatePhysics);
 
     UObjectManager* Objects = UObjectManager::Get(World);
     AActor* Relocated = Objects->SpawnPooledObjectInactive(
@@ -83,6 +92,7 @@ bool FRPGPooledPickupActivationTest::RunTest(const FString&)
     TestEqual(TEXT("Pooled pickup is relocated before activation"), Pickup->GetActorLocation(), NextLocation);
     TestTrue(TEXT("Relocated pickup stays hidden"), Pickup->IsHidden());
     TestFalse(TEXT("Relocated pickup collision stays disabled"), Pickup->GetActorEnableCollision());
+    TestFalse(TEXT("Relocated pickup simulation stays disabled"), Mesh->BodyInstance.bSimulatePhysics);
     Objects->Despawn(PoolName, Pickup);
 
     TestTrue(TEXT("Manifest reuses the pickup"), Manifest.SpawnPickupActor(World, NextLocation, FRotator::ZeroRotator));
@@ -92,6 +102,7 @@ bool FRPGPooledPickupActivationTest::RunTest(const FString&)
         && Pickup->GetPickupDropId() != FirstDropId);
     TestTrue(TEXT("Reused pickup becomes available and collidable"),
         Pickup->IsAvailableForPickup() && Pickup->GetActorEnableCollision());
+    TestTrue(TEXT("Reused pickup restores authored simulation"), Mesh->BodyInstance.bSimulatePhysics);
     return true;
 }
 

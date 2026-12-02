@@ -83,6 +83,12 @@ AActor* UObjectManager::SpawnObject(FName PoolName, TSubclassOf<AActor> ActorCla
 AActor* UObjectManager::SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
     const FTransform& Transform)
 {
+    return SpawnPooledObjectInactive(PoolName, ActorClass, Transform, {});
+}
+
+AActor* UObjectManager::SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AActor> ActorClass,
+    const FTransform& Transform, TFunction<void(AActor*)> PrepareNewActor)
+{
     if (!CanProcessRequests() || PoolName.IsNone() || !ActorClass) { return nullptr; }
     UPoolManager* Pools = UPoolManager::Get(this);
     Pools->RegisterPool(PoolName, ActorClass, 0);
@@ -99,8 +105,9 @@ AActor* UObjectManager::SpawnPooledObjectInactive(FName PoolName, TSubclassOf<AA
     else
     {
         FActorSpawnParameters Parameters;
-        Parameters.CustomPreSpawnInitialization = [](AActor* NewActor)
+        Parameters.CustomPreSpawnInitialization = [PrepareNewActor = MoveTemp(PrepareNewActor)](AActor* NewActor)
         {
+            if (PrepareNewActor) { PrepareNewActor(NewActor); }
             NewActor->SetActorHiddenInGame(true);
             NewActor->SetActorEnableCollision(false);
         };
