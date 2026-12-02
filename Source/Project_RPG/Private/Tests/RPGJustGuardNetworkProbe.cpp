@@ -50,6 +50,8 @@ namespace RPGJustGuardNetwork
         double Deadline = 0., Next = 0.;
         int32 Stage = 0, Phase = 0;
         uint32 PressedSerial = 0;
+        double LateImpactTime = 0.;
+        bool bLateInjected = false, bReportedNetConditions = false;
         TWeakObjectPtr<ARPGNonPlayerCharacter> Guardian;
         TMap<TWeakObjectPtr<ARPGPlayer>, int32> Confirmations;
         TArray<float> HPBefore;
@@ -137,6 +139,13 @@ namespace RPGJustGuardNetwork
             }
             auto* Driver = World->GetNetDriver();
             if (!Driver || !Driver->IsUsingIrisReplication()) return true;
+            if (!bReportedNetConditions)
+            {
+                bReportedNetConditions = true;
+                UE_LOG(LogTemp, Display, TEXT("GUARD_LATENCY_NET Role=%s LagMin=%d LagMax=%d Loss=%d"),
+                    *Role, Driver->PacketSimulationSettings.PktLagMin, Driver->PacketSimulationSettings.PktLagMax,
+                    Driver->PacketSimulationSettings.PktLoss);
+            }
             if (bServer && Stage == 0) return Setup(World);
             auto Found = Players(World);
             if (bServer && Found.Num() == 1) Write(TEXT("first.ready"), TEXT("ready"));
@@ -166,7 +175,9 @@ namespace RPGJustGuardNetwork
                 if (Stage == 1)
                 {
                     if (Now < Next || RPGCombatControl::IsActionBlocked(First) || RPGCombatControl::IsActionBlocked(Second)
-                        || Guardian->GetMesh()->GetAnimInstance()->IsAnyMontagePlaying()) return true;
+                        || Guardian->GetMesh()->GetAnimInstance()->IsAnyMontagePlaying()
+                        || First->GetRPGAbilitySystemComponent()->GetAnimatingAbility() || Second->GetRPGAbilitySystemComponent()->GetAnimatingAbility()
+                        || First->GetRPGAbilitySystemComponent()->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible) || Second->GetRPGAbilitySystemComponent()->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible)) return true;
                     // Both recipients stand in the same attack volume; no direct hit dispatch.
                     const FVector Center(0, 0, 100);
                     for (int32 i=0; i<Found.Num(); ++i)
@@ -174,7 +185,10 @@ namespace RPGJustGuardNetwork
                         auto* P = Found[i];
                         auto* Security = P->FindComponentByClass<URPGSecurityValidationComponent>();
                         if (!Security || !Security->BeginMovementAuthorization(2.f, 3000.f, TEXT("JustGuard.ProofSetup")).IsValid()) return Fail(TEXT("PositionAuthorization"));
-                        P->SetActorLocationAndRotation(Center + FVector(0, i == 0 ? -10.f : 10.f, 0), FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
+                        // Keep both test recipients in the same real collision volume.
+                        // CMC penetration resolution must not push one out between attacks.
+                        P->GetCharacterMovement()->DisableMovement();
+                        P->SetActorLocationAndRotation(Center, FRotator::ZeroRotator, false, nullptr, ETeleportType::TeleportPhysics);
                         P->GetCharacterMovement()->StopMovementImmediately();
                     }
                     Guardian->SetActorLocation(Center + FVector(-160,0,6), false, nullptr, ETeleportType::TeleportPhysics);
@@ -200,10 +214,15 @@ namespace RPGJustGuardNetwork
                         Phase, bAttackSeen, HPBefore[0], HP(First), HPBefore[1], HP(Second), G1, G2, bOwnerControlSeen);
                     UE_LOG(LogTemp, Display, TEXT("JUST_GUARD_OBSERVATION %s"), *Observation);
                     Write(FString::Printf(TEXT("server.phase%d"), Phase), Observation);
-                    if (!bAttackSeen || HP(First) != HPBefore[0] || G1 != Phase || bOwnerControlSeen) return Fail(TEXT("OwnerGuardMismatch"));
+                    if (!bAttackSeen) return Fail(TEXT("MissingWarning"));
+                    if (Phase <= 2 && (HP(First) != HPBefore[0] || G1 != Phase || bOwnerControlSeen))
+                        return Fail(TEXT("OwnerGuardMismatch"));
+                    if (Phase == 3 && (HP(First) >= HPBefore[0] || HP(Second) >= HPBefore[1] || G1 != 2 || G2 != 1 ||
+                        !FPaths::FileExists(Directory / TEXT("owner.late"))))
+                        return Fail(TEXT("LatePressGrantedProtectionOrNotAttempted"));
                     if ((Phase == 1 && (HP(Second) >= HPBefore[1] || G2 != 0)) ||
                         (Phase == 2 && (HP(Second) != HPBefore[1] || G2 != 1))) return Fail(TEXT("PartyIndependenceMismatch"));
-                    if (Phase == 2) { Write(TEXT("server.result"), TEXT("PASS two natural attack windows, party isolation")); Stage = 99; }
+                    if (Phase == 3) { Write(TEXT("server.result"), TEXT("PASS two natural guard windows, party isolation, late input rejected")); Stage = 99; }
                     else { Stage = 1; Next = Now + 2.; }
                 }
             }
@@ -223,21 +242,32 @@ namespace RPGJustGuardNetwork
                 {
                     const auto& State = Warning->GetWarning();
                     const double Remaining = State.ImpactServerTime - World->GetGameState()->GetServerWorldTimeSeconds();
+                    const double ArrivalRemaining = Warning->GetLocalInputArrivalRemaining(PC);
+                    if (State.Serial == 3 && Role == TEXT("owner") && !bLateInjected)
+                        LateImpactTime = State.ImpactServerTime;
                     if (Role == TEXT("owner") && FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardCapture")) &&
                         State.Serial != CueCaptured && Remaining > .28 && Remaining <= .55)
                     {
                         CueCaptured = State.Serial;
                         FScreenshotRequest::RequestScreenshot(Directory / FString::Printf(TEXT("Cue%u.png"), State.Serial), false, false);
                     }
-                    if (State.Serial != PressedSerial && Remaining > .02 && Remaining <= .20)
+                    if (State.Serial <= 2 && State.Serial != PressedSerial && ArrivalRemaining > .02 && ArrivalRemaining <= .16)
                     {
                         PressedSerial = State.Serial;
                         if (Role == TEXT("owner") || State.Serial >= 2)
                         {
                             Subsys->GetPlayerInput()->InjectInputForAction(Action, FInputActionValue(true));
-                            UE_LOG(LogTemp, Display, TEXT("JUST_GUARD_INPUT Role=%s Serial=%u Remaining=%.3f"), *Role, State.Serial, Remaining);
+                            UE_LOG(LogTemp, Display, TEXT("JUST_GUARD_INPUT Role=%s Serial=%u Remaining=%.3f ArrivalRemaining=%.3f PingMs=%.1f"), *Role, State.Serial, Remaining, ArrivalRemaining, Local->GetPlayerState()->GetPingInMilliseconds());
                         }
                     }
+                }
+                if (Role == TEXT("owner") && !bLateInjected && LateImpactTime > 0. &&
+                    World->GetGameState() && World->GetGameState()->GetServerWorldTimeSeconds() >= LateImpactTime + .25)
+                {
+                    bLateInjected = true;
+                    Subsys->GetPlayerInput()->InjectInputForAction(Action, FInputActionValue(true));
+                    Write(TEXT("owner.late"), TEXT("fresh input intentionally after the actual attack"));
+                    UE_LOG(LogTemp, Display, TEXT("JUST_GUARD_LATE_INPUT Role=owner"));
                 }
                 const auto* Anim = First->GetMesh()->GetAnimInstance();
                 const auto* Montage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
@@ -251,7 +281,8 @@ namespace RPGJustGuardNetwork
                         FScreenshotRequest::RequestScreenshot(Directory / FString::Printf(TEXT("Success%d.png"), SuccessCaptured), false, false);
                     }
                 }
-                if (FPaths::FileExists(Directory / TEXT("server.result")) && Confirmations.FindRef(First) >= 2 && Confirmations.FindRef(Second) >= 1)
+                if (FPaths::FileExists(Directory / TEXT("server.result")) && Confirmations.FindRef(First) >= 2 && Confirmations.FindRef(Second) >= 1 &&
+                    (Role != TEXT("owner") || bLateInjected))
                 {
                     Write(Role + TEXT(".result"), FString::Printf(TEXT("PASS replicated success feedback: owner=2 observer=1 poseSeen=%d"), bOwnerPoseSeen));
                     Stage = 99;

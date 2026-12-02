@@ -1,10 +1,13 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$RuntimeProject,
     [string]$EngineRoot = 'D:/UE_5.8',
     [ValidateRange(1024,65535)][int]$Port = 17891,
     [string]$OutputRoot,
     [switch]$Visible,
+    [ValidateRange(0,300)][int]$LagMs = 0,
+    [ValidateRange(0,20)][int]$Loss = 0,
+    [string]$AssetCache,
     [ValidateRange(30,300)][int]$TimeoutSeconds = 240
 )
 $ErrorActionPreference = 'Stop'
@@ -23,7 +26,7 @@ $null = New-Item -ItemType Directory -Path $run
 $temp = Join-Path $run 'Temp'
 $null = New-Item -ItemType Directory -Path $temp
 $processes = @{}
-$proof = [ordered]@{passed=$false;moduleSHA256=$hash;runtimeProject=$runtime;port=$Port;roles=@();failure=$null;cleanup=$null}
+$proof = [ordered]@{passed=$false;moduleSHA256=$hash;runtimeProject=$runtime;port=$Port;outgoingLagMs=$LagMs;loss=$Loss;roles=@();failure=$null;cleanup=$null}
 $old = $env:UE_SKIP_UBT_SDK_SETUP
 $env:UE_SKIP_UBT_SDK_SETUP = '1'
 function Save-Proof {
@@ -35,6 +38,8 @@ function Start-Role([string]$role) {
     $args = @('-unattended','-nop4','-nosplash','-nosteam','-DisablePython','-NoLiveCoding','-NoLoadingScreen',
         '-RPGNetTestMode','-RPGRequireIris','-UseIrisReplication=1','-NoAssetRegistryCacheWrite','-DDC-ForceMemoryCache',
         '-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=Null')
+    $args += @("-PktLagMin=$LagMs","-PktLagMax=$LagMs","-PktLoss=$Loss")
+    if ($AssetCache) { $args += ('-AssetRegistryCacheRootFolder="'+$AssetCache+'"') }
     if ($role -eq 'server') {
         $destination = '/Engine/Maps/Entry?game=/Script/Engine.GameModeBase'
         $args += @('-server',"-port=$Port",'-nullrhi','-nosound')
@@ -90,9 +95,11 @@ try {
         if ($loaded.Count -ne 1 -or [IO.Path]::GetFullPath($loaded[0].FileName) -ine [IO.Path]::GetFullPath($module)) {
             throw "$role loaded a different module"
         }
+        $condition = "GUARD_LATENCY_NET Role=$role LagMin=$LagMs LagMax=$LagMs Loss=$Loss"
+        if (!(Select-String -LiteralPath (Join-Path $run ($role+'.log')) -SimpleMatch $condition -Quiet)) { throw "$role did not report requested network emulation" }
         $proof.roles += @{role=$role;result=$value;loadedModule=$loaded[0].FileName}
     }
-    $proof.phases = @([IO.File]::ReadAllText((Join-Path $run 'server.phase1')),[IO.File]::ReadAllText((Join-Path $run 'server.phase2')))
+    $proof.phases = @([IO.File]::ReadAllText((Join-Path $run 'server.phase1')),[IO.File]::ReadAllText((Join-Path $run 'server.phase2')),[IO.File]::ReadAllText((Join-Path $run 'server.phase3')))
     if ((Get-FileHash -LiteralPath $module).Hash -ne $hash) { throw 'Runtime module changed during test' }
     $proof.passed = $true
 } catch {

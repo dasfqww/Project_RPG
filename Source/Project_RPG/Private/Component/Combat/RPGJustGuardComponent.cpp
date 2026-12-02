@@ -22,6 +22,7 @@
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -102,6 +103,21 @@ bool FRPGJustGuardAttempt::Consume(double Now)
     bArmed = false;
     NextPressAt = FMath::Max(Now, PressedAt + MinimumPressInterval);
     return true;
+}
+
+double FRPGJustGuardPresentationTiming::InputArrivalLead(double RoundTripPingMs)
+{
+    // A replicated GameState clock can lag by a receive leg as well as the
+    // outgoing input leg. Use the local measured RTT, bounded to avoid making
+    // stale/high startup ping turn a near-timed press into an early miss.
+    return FMath::IsFinite(RoundTripPingMs)
+        ? FMath::Clamp(RoundTripPingMs * .001, 0., MaxAdvanceSeconds) : 0.;
+}
+
+double FRPGJustGuardPresentationTiming::InputArrivalRemaining(
+    double ImpactServerTime, double EstimatedServerNow, double RoundTripPingMs)
+{
+    return ImpactServerTime - EstimatedServerNow - InputArrivalLead(RoundTripPingMs);
 }
 
 URPGJustGuardComponent::URPGJustGuardComponent()
@@ -349,6 +365,19 @@ void URPGJustGuardTelegraphComponent::TickComponent(float DeltaTime, ELevelTick 
     if (GetNetMode() != NM_DedicatedServer) UpdateMarker();
 }
 
+double URPGJustGuardTelegraphComponent::GetLocalInputArrivalRemaining(const APlayerController* Controller) const
+{
+    if (!GetWorld()) return TNumericLimits<double>::Max();
+    double PingMs = 0.;
+    if (GetNetMode() == NM_Client && Controller && Controller->IsLocalController())
+    {
+        if (const auto* PlayerState = Controller->GetPlayerState<APlayerState>())
+            PingMs = PlayerState->GetPingInMilliseconds();
+    }
+    return FRPGJustGuardPresentationTiming::InputArrivalRemaining(
+        State.ImpactServerTime, ServerClock(*GetWorld()), PingMs);
+}
+
 void URPGJustGuardTelegraphComponent::UpdateMarker()
 {
     auto* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -376,7 +405,7 @@ void URPGJustGuardTelegraphComponent::UpdateMarker()
     FVector Eye; FRotator View;
     PC->GetPlayerViewPoint(Eye, View);
     Marker->SetWorldRotation((Eye - Marker->GetComponentLocation()).Rotation());
-    const bool bNow = !State.bProjectile && State.ImpactServerTime - Now <= FRPGJustGuardAttempt::Window;
+    const bool bNow = !State.bProjectile && GetLocalInputArrivalRemaining(PC) <= FRPGJustGuardAttempt::Window;
     Marker->SetTextRenderColor(bNow ? FColor(240, 255, 255) : FColor(25, 200, 255));
     const FString Key = GuardKeyText(PC).ToString();
     Marker->SetText(FText::FromString(State.bProjectile ? FString::Printf(TEXT("GUARD [%s]"), *Key) :

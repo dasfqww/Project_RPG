@@ -11,6 +11,7 @@ class USoundBase;
 class UTextRenderComponent;
 class APawn;
 class AController;
+class APlayerController;
 
 /** One fresh press admits at most one impact; time is always the server's clock. */
 struct PROJECT_RPG_API FRPGJustGuardAttempt
@@ -28,6 +29,14 @@ private:
     double PressedAt = -1000.;
     double NextPressAt = -1000.;
     bool bArmed = false;
+};
+
+/** Presentation only. Never contributes time or eligibility to server adjudication. */
+struct PROJECT_RPG_API FRPGJustGuardPresentationTiming
+{
+    static constexpr double MaxAdvanceSeconds = .18;
+    static double InputArrivalLead(double RoundTripPingMs);
+    static double InputArrivalRemaining(double ImpactServerTime, double EstimatedServerNow, double RoundTripPingMs);
 };
 
 DECLARE_MULTICAST_DELEGATE(FRPGJustGuardConfirmed);
@@ -108,6 +117,8 @@ public:
     UFUNCTION(BlueprintPure, Category="Combat|Just Guard")
     bool HasGuardWarning() const { return State.bActive; }
     const FRPGJustGuardTelegraphState& GetWarning() const { return State; }
+    /** Local estimate of remaining time when a fresh press is expected to arrive. */
+    double GetLocalInputArrivalRemaining(const APlayerController* Controller) const;
 
 private:
     void UpdateMeleeWarning();

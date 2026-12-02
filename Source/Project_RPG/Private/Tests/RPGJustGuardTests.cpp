@@ -1,6 +1,7 @@
 ﻿#if WITH_DEV_AUTOMATION_TESTS
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Misc/AutomationTest.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGJustGuardTimingTest,
     "ProjectRPG.Combat.JustGuard.Timing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -22,6 +23,26 @@ bool FRPGJustGuardTimingTest::RunTest(const FString&)
     TestTrue(TEXT("Recovery ends"), Guard.Press(2.5));
     Guard.Invalidate();
     TestFalse(TEXT("Avatar/control invalidation revokes accepted input"), Guard.Consume(2.6));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGJustGuardCueTimingTest,
+    "ProjectRPG.Combat.JustGuard.PresentationLatency", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGJustGuardCueTimingTest::RunTest(const FString&)
+{
+    using Timing = FRPGJustGuardPresentationTiming;
+    TestTrue(TEXT("Local/standalone timing unchanged"), FMath::IsNearlyEqual(Timing::InputArrivalRemaining(10., 9.6, 0.), .4));
+    TestTrue(TEXT("50ms RTT advances a local cue by 50ms"), FMath::IsNearlyEqual(Timing::InputArrivalLead(50.), .05));
+    TestTrue(TEXT("100ms RTT advances a local cue by 100ms"), FMath::IsNearlyEqual(Timing::InputArrivalLead(100.), .1));
+    TestTrue(TEXT("200ms RTT is bounded"), FMath::IsNearlyEqual(Timing::InputArrivalLead(200.), .18));
+    TestTrue(TEXT("Stale high ping cannot over-advance cue"), FMath::IsNearlyEqual(Timing::InputArrivalLead(1000.), .18));
+    TestEqual(TEXT("Negative estimates do not delay a cue"), Timing::InputArrivalLead(-10.), 0.);
+    TestEqual(TEXT("Nonfinite estimates are ignored"), Timing::InputArrivalLead(std::numeric_limits<double>::quiet_NaN()), 0.);
+    FRPGJustGuardAttempt Guard;
+    TestTrue(TEXT("Server still uses receipt time"), Guard.Press(10.01));
+    TestFalse(TEXT("No retroactive protection for a late receipt"), Guard.Consume(10.));
+    TestTrue(TEXT("Future impact within the unchanged window is valid"), Guard.Consume(10.2));
     return true;
 }
 
