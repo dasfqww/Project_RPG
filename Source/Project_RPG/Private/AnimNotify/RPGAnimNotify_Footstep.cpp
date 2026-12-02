@@ -1,0 +1,133 @@
+#include "AnimNotify/RPGAnimNotify_Footstep.h"
+
+#include "Character/RPGPlayer.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "PhysicsEngine/BodyInstance.h"
+#include "Riding/RPGRidingAnimFrame.h"
+#include "Sound/SoundAttenuation.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundConcurrency.h"
+
+FString URPGAnimNotify_Footstep::GetNotifyName_Implementation() const
+{
+	return FString::Printf(TEXT("Footstep (%s)"), *FootBone.ToString());
+}
+
+float URPGAnimNotify_Footstep::GetDefaultTriggerWeightThreshold_Implementation() const
+{
+	return 0.5f;
+}
+
+USoundBase* URPGFootstepAudioData::ResolveSound(EPhysicalSurface Surface) const
+{
+	const FRPGFootstepSurfaceSounds* Set = SurfaceSounds.Find(Surface);
+	if (Set && !Set->Variants.IsEmpty())
+	{
+		const int32 Count = Set->Variants.Num();
+		const int32 Start = FMath::RandRange(0, Count - 1);
+		for (int32 Offset = 0; Offset < Count; ++Offset)
+		{
+			USoundBase* Sound = Set->Variants[(Start + Offset) % Count];
+			if (IsValid(Sound))
+			{
+				return Sound;
+			}
+		}
+	}
+	return DefaultSound;
+}
+
+bool URPGAnimNotify_Footstep::FindContact(const ACharacter& Character, const FVector& Foot, FHitResult& Hit)
+{
+	UWorld* World = Character.GetWorld();
+	const UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
+	if (!World || !Movement)
+	{
+		return false;
+	}
+
+	// Query at the contacting foot, so crossing the boundary between two surfaces works per step.
+	const FVector Start = Foot + FVector(0.f, 0.f, 20.f);
+	const FVector End = Foot - FVector(0.f, 0.f, 55.f);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGFootstep), true, &Character);
+	Params.bReturnPhysicalMaterial = true;
+	Params.bReturnFaceIndex = true;
+	const ECollisionChannel FloorChannel = Character.GetCapsuleComponent()->GetCollisionObjectType();
+	if (!World->LineTraceSingleByChannel(Hit, Start, End, FloorChannel, Params))
+	{
+		Params.bTraceComplex = false;
+		if (!World->LineTraceSingleByChannel(Hit, Start, End, FloorChannel, Params))
+		{
+			return false;
+		}
+	}
+	return Movement->IsWalkable(Hit);
+}
+
+EPhysicalSurface URPGAnimNotify_Footstep::ResolveContactSurface(const FHitResult& Hit)
+{
+	if (Hit.PhysMaterial.IsValid())
+	{
+		return UGameplayStatics::GetSurfaceType(Hit);
+	}
+	const UPrimitiveComponent* Component = Hit.GetComponent();
+	if (!Component)
+	{
+		return SurfaceType_Default;
+	}
+	const FBodyInstance* Body = Component->GetBodyInstance(Hit.BoneName);
+	if (Body && Body->GetPhysMaterialOverride())
+	{
+		return UPhysicalMaterial::DetermineSurfaceType(Body->GetPhysMaterialOverride());
+	}
+	// Some complex Chaos traces supply a face index but no physical-material user data.
+	// Use the material of the actual collision face, rather than the mesh's first slot.
+	int32 SectionIndex = INDEX_NONE;
+	if (Hit.FaceIndex != INDEX_NONE)
+	{
+		if (const UMaterialInterface* Material = Component->GetMaterialFromCollisionFaceIndex(Hit.FaceIndex, SectionIndex))
+		{
+			return UPhysicalMaterial::DetermineSurfaceType(Material->GetPhysicalMaterial());
+		}
+	}
+	return Body ? UPhysicalMaterial::DetermineSurfaceType(Body->GetSimplePhysicalMaterial()) : SurfaceType_Default;
+}
+
+void URPGAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
+	const FAnimNotifyEventReference& EventReference)
+{
+	if (!IsValid(MeshComp) || !IsValid(AudioData))
+	{
+		return;
+	}
+	UWorld* World = MeshComp->GetWorld();
+	const ARPGPlayer* Player = Cast<ARPGPlayer>(MeshComp->GetOwner());
+	if (!World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer
+		|| !IsValid(Player) || Player->GetMesh() != MeshComp || !MeshComp->DoesSocketExist(FootBone))
+	{
+		return;
+	}
+	const UCharacterMovementComponent* Movement = Player->GetCharacterMovement();
+	if (!Movement || !Movement->IsMovingOnGround() || Movement->Velocity.SizeSquared2D() < FMath::Square(10.f)
+		|| RPGRidingAnim::Capture(MeshComp).bHasAnchor)
+	{
+		return;
+	}
+	FHitResult Hit;
+	if (!FindContact(*Player, MeshComp->GetSocketLocation(FootBone), Hit))
+	{
+		return;
+	}
+	USoundBase* Sound = AudioData->ResolveSound(ResolveContactSurface(Hit));
+	if (IsValid(Sound))
+	{
+		UGameplayStatics::PlaySoundAtLocation(MeshComp, Sound, Hit.ImpactPoint, FRotator::ZeroRotator,
+			1.f, FMath::FRandRange(0.94f, 1.06f), 0.f, AudioData->Attenuation, AudioData->Concurrency, Player);
+	}
+}

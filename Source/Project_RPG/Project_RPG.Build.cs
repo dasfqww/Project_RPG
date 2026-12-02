@@ -14,7 +14,7 @@ public class Project_RPG : ModuleRules
 		bUseUnity = false;
 	
         PublicDependencyModuleNames.AddRange(new string[] { "Core", "RPGInventoryRuntime", "CoreOnline", "NetCore", "StructUtils",
-            "CoreUObject", "Engine", "InputCore",
+            "CoreUObject", "Engine", "InputCore", "PhysicsCore",
             "Slate", "SlateCore","GameplayTags", "EnhancedInput", "GameplayAbilities",
             "UMG", "GameplayTasks", "AnimGraphRuntime",
             "MotionWarping", "Niagara", "NavigationSystem", "AIModule",

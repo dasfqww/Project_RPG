@@ -1,0 +1,153 @@
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "AnimNotify/RPGAnimNotify_Footstep.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/AutomationTest.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "Physics/Experimental/PhysScene_Chaos.h"
+#include "Sound/SoundWave.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGFootstepSurfaceSelectionTest,
+	"ProjectRPG.Audio.Footsteps.SurfaceSelection",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGFootstepSurfaceSelectionTest::RunTest(const FString& Parameters)
+{
+	URPGFootstepAudioData* Data = NewObject<URPGFootstepAudioData>();
+	USoundWave* Default = NewObject<USoundWave>(Data);
+	USoundWave* Dirt = NewObject<USoundWave>(Data);
+	USoundWave* Wood = NewObject<USoundWave>(Data);
+	Data->DefaultSound = Default;
+	Data->SurfaceSounds.FindOrAdd(SurfaceType2).Variants = { nullptr, Dirt };
+	Data->SurfaceSounds.FindOrAdd(SurfaceType3).Variants = { Wood };
+	Data->SurfaceSounds.FindOrAdd(SurfaceType4).Variants = { nullptr };
+	TestEqual(TEXT("Default surface"), Data->ResolveSound(SurfaceType_Default), static_cast<USoundBase*>(Default));
+	TestEqual(TEXT("Unmapped surface"), Data->ResolveSound(SurfaceType5), static_cast<USoundBase*>(Default));
+	TestEqual(TEXT("Null variants fall back"), Data->ResolveSound(SurfaceType4), static_cast<USoundBase*>(Default));
+	for (int32 Sample = 0; Sample < 8; ++Sample)
+	{
+		TestEqual(TEXT("Dirt ignores null variant"), Data->ResolveSound(SurfaceType2), static_cast<USoundBase*>(Dirt));
+		TestEqual(TEXT("Wood is independent of dirt"), Data->ResolveSound(SurfaceType3), static_cast<USoundBase*>(Wood));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGFootstepTerrainContactTest,
+	"ProjectRPG.Audio.Footsteps.TerrainContact",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGFootstepTerrainContactTest::RunTest(const FString& Parameters)
+{
+	const auto* Data = LoadObject<URPGFootstepAudioData>(nullptr,
+		TEXT("/Game/Assets/Sounds/Character/Footsteps/DA_PlayerFootstepAudio.DA_PlayerFootstepAudio"));
+	UStaticMesh* Terrain = LoadObject<UStaticMesh>(nullptr,
+		TEXT("/Game/Maps/RegionTravel/SM_OutskirtsTerrain.SM_OutskirtsTerrain"));
+	if (!TestNotNull(TEXT("Authored audio data"), Data) || !TestNotNull(TEXT("Field terrain"), Terrain))
+	{
+		return false;
+	}
+#if WITH_EDITOR
+	const TArray<UStaticMesh*> Meshes = { Terrain };
+	FStaticMeshCompilingManager::Get().FinishCompilation(Meshes);
+#endif
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false,
+		MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()), GetTransientPackage());
+	if (!TestNotNull(TEXT("World"), World)) return false;
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	AActor* Ground = World->SpawnActor<AActor>();
+	ACharacter* Character = World->SpawnActor<ACharacter>(FVector(0, 0, 100000), FRotator::ZeroRotator);
+	if (TestNotNull(TEXT("Terrain actor"), Ground) && TestNotNull(TEXT("Character"), Character))
+	{
+		UStaticMeshComponent* Mesh = NewObject<UStaticMeshComponent>(Ground);
+		Ground->SetRootComponent(Mesh);
+		Ground->AddInstanceComponent(Mesh);
+		Mesh->SetStaticMesh(Terrain);
+		Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+		Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Mesh->SetCollisionResponseToAllChannels(ECR_Block);
+		Mesh->RegisterComponent();
+		Mesh->UpdateBounds();
+		// Finish deferred component registration just as it would complete during world ticks.
+		if (FPhysScene* Scene = World->GetPhysicsScene())
+		{
+			Scene->ProcessDeferredCreatePhysicsState();
+			Scene->ProcessAsyncPhysicsStateJobs(true);
+		}
+		const FBoxSphereBounds Bounds = Mesh->Bounds;
+		TMap<TEnumAsByte<EPhysicalSurface>, FVector> Contacts;
+		TMap<TEnumAsByte<EPhysicalSurface>, int32> ObservedSurfaces;
+		int32 TraceHits = 0;
+		AddInfo(FString::Printf(TEXT("Terrain bounds: %s extent %s, collision flag %d, physics state %d"),
+			*Bounds.Origin.ToString(), *Bounds.BoxExtent.ToString(),
+			Terrain->GetBodySetup() ? int32(Terrain->GetBodySetup()->CollisionTraceFlag) : -1,
+			Mesh->IsPhysicsStateCreated()));
+		for (const FStaticMaterial& Slot : Terrain->GetStaticMaterials())
+		{
+			const UPhysicalMaterial* Physical = Slot.MaterialInterface ? Slot.MaterialInterface->GetPhysicalMaterial() : nullptr;
+			AddInfo(FString::Printf(TEXT("Terrain material %s: surface %d"), *GetNameSafe(Slot.MaterialInterface),
+				int32(UPhysicalMaterial::DetermineSurfaceType(Physical))));
+		}
+		FCollisionQueryParams Query(SCENE_QUERY_STAT(RPGFootstepTerrainTest), true, Character);
+		Query.bReturnPhysicalMaterial = true;
+		Query.bReturnFaceIndex = true;
+		// Sample the actual authored field mesh, including its stone road and grassy surroundings.
+		for (int32 X = 0; X < 49 && Contacts.Num() < 2; ++X)
+		{
+			for (int32 Y = 0; Y < 49 && Contacts.Num() < 2; ++Y)
+			{
+				const FVector Center = Bounds.Origin + FVector((X / 48.0 * 2 - 1) * Bounds.BoxExtent.X,
+					(Y / 48.0 * 2 - 1) * Bounds.BoxExtent.Y, 0);
+				const FVector Vertical(0, 0, Bounds.BoxExtent.Z + 100);
+				FHitResult Hit;
+				if (World->LineTraceSingleByChannel(Hit, Center + Vertical, Center - Vertical, ECC_Pawn, Query))
+				{
+					if (TraceHits == 0)
+					{
+						AddInfo(FString::Printf(TEXT("First hit: %s, face %d, physical material %s"),
+							*GetNameSafe(Hit.GetComponent()), Hit.FaceIndex, *GetNameSafe(Hit.PhysMaterial.Get())));
+					}
+					++TraceHits;
+					const EPhysicalSurface Surface = URPGAnimNotify_Footstep::ResolveContactSurface(Hit);
+					++ObservedSurfaces.FindOrAdd(Surface);
+					if (Surface == SurfaceType1 || Surface == SurfaceType5)
+					{
+						const FVector Foot = Hit.ImpactPoint + FVector(0, 0, 10);
+						FHitResult Contact;
+						if (URPGAnimNotify_Footstep::FindContact(*Character, Foot, Contact)
+							&& URPGAnimNotify_Footstep::ResolveContactSurface(Contact) == Surface)
+						{
+							Contacts.FindOrAdd(Surface, Foot);
+						}
+					}
+				}
+			}
+		}
+		AddInfo(FString::Printf(TEXT("Terrain long traces hit %d positions"), TraceHits));
+		for (const auto& Entry : ObservedSurfaces)
+		{
+			AddInfo(FString::Printf(TEXT("Surface %d long trace hits: %d"), int32(Entry.Key.GetValue()), Entry.Value));
+		}
+		TestTrue(TEXT("Stone road is detected at the foot"), Contacts.Contains(SurfaceType1));
+		TestTrue(TEXT("Grassy ground is detected at the foot"), Contacts.Contains(SurfaceType5));
+		TestNotNull(TEXT("Stone has audio"), Data->ResolveSound(SurfaceType1));
+		TestNotNull(TEXT("Grass has audio"), Data->ResolveSound(SurfaceType5));
+		TestNotEqual(TEXT("Road and grass use distinct sound assets"), Data->ResolveSound(SurfaceType1), Data->ResolveSound(SurfaceType5));
+		FHitResult NoGround;
+		TestFalse(TEXT("Airborne foot cannot hit distant ground"), URPGAnimNotify_Footstep::FindContact(*Character,
+			Bounds.Origin + FVector(0, 0, Bounds.BoxExtent.Z + 1000), NoGround));
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+#endif
