@@ -233,7 +233,8 @@ void URPGAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbac
 		const auto* ShieldAvatar = Data.Target.GetAvatarActor();
 		FRPGRidingDamageScope RidingDamage(Data.EffectSpec.GetContext().GetOriginalInstigatorAbilitySystemComponent(), &Data.Target);
 		auto* Shield = ShieldAvatar ? ShieldAvatar->FindComponentByClass<URPGShieldComponent>() : nullptr;
-		const float HealthDamage = Shield ? Shield->AbsorbDamage(takeDamage) : static_cast<float>(takeDamage);
+		const FGameplayEffectContextHandle& DamageContext = Data.EffectSpec.GetContext();
+		const float HealthDamage = Shield ? Shield->AbsorbDamage(takeDamage, DamageContext.GetHitResult(), DamageContext.GetEffectCauser()) : static_cast<float>(takeDamage);
 		const float NewCurrentHealth = FMath::Clamp(prevHealth - HealthDamage, 0.f, GetMaxHealth());
 
 		SetCurrentHealth(NewCurrentHealth);

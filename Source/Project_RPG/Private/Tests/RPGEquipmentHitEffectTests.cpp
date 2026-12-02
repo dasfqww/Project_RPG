@@ -16,6 +16,8 @@
 #include "Skill/RPGSkillDefinition.h"
 #include "GameplayEffect/GE_CoolDown.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/UnrealType.h"
@@ -107,6 +109,61 @@ bool FRPGEquipmentShieldLifecycleTest::RunTest(const FString&)
 	TestEqual(TEXT("Revival does not regrant"), Shield->GetShieldState().Remaining, 0.f);
 	TestFalse(TEXT("Invalid duration rejected"), Shield->GrantOrRefresh(Source, .05f, -1.f));
 	TestFalse(TEXT("Nonfinite amount rejected"), Shield->GrantOrRefresh(Source, std::numeric_limits<float>::quiet_NaN(), 3.f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGEquipmentShieldStyleTest, "ProjectRPG.Item.EquipmentHitEffects.ShieldVisualStyles",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGEquipmentShieldStyleTest::RunTest(const FString&)
+{
+	RPGEquipmentHitTests::FWorld F;
+	auto* Actor = F.World->SpawnActor<ARPGSkillDamageSecurityTestPawn>();
+	auto* Shield = URPGShieldComponent::FindOrCreate(Actor);
+	if (!TestNotNull(TEXT("Shield component"), Shield)) return false;
+
+	auto FindSurface = [&](const FName ParentName) -> UMaterialInstanceDynamic*
+	{
+		TInlineComponentArray<UStaticMeshComponent*> Surfaces(Actor);
+		for (const auto* Surface : Surfaces)
+		{
+			if (auto* Material = Cast<UMaterialInstanceDynamic>(Surface->GetMaterial(0)))
+				if (Material->Parent && Material->Parent->GetFName() == ParentName)
+				{
+					TestEqual(TEXT("Cosmetic geometry never intercepts a hit"), Surface->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+					return Material;
+				}
+		}
+		return nullptr;
+	};
+
+	const FGuid Arcane = FGuid::NewGuid(), Holy = FGuid::NewGuid();
+	Shield->GrantOrRefresh(Arcane, .1f, 8.f);
+	auto* Magic = FindSurface(TEXT("M_ArcaneShield"));
+	if (!TestNotNull(TEXT("Default grant creates arcane shell"), Magic)) return false;
+	Actor->SetActorRotation(FRotator(0.f, 90.f, 0.f));
+	F.Tick();
+	const FVector WorldPoint = Actor->GetActorLocation() + Actor->GetActorRightVector() * 50.f;
+	const FHitResult Hit(Actor, Cast<UPrimitiveComponent>(Actor->GetRootComponent()), WorldPoint, Actor->GetActorRightVector());
+	Shield->AbsorbDamage(10.f, &Hit);
+	const auto Direction = Magic->K2_GetVectorParameterValue(TEXT("HitDirection0"));
+	TestTrue(TEXT("World impact is projected onto the rotated local shell"), FMath::IsNearlyEqual(Direction.G, 1.f, .001f));
+	TestTrue(TEXT("Ripple starts at impact time"), FMath::IsNearlyEqual(Magic->K2_GetScalarParameterValue(TEXT("HitTime0")), F.World->GetTimeSeconds(), .001));
+	Shield->GrantOrRefresh(Arcane, .1f, 8.f);
+	TestTrue(TEXT("Refresh preserves the shell and active ripples"), Magic == FindSurface(TEXT("M_ArcaneShield")));
+
+	Shield->GrantOrRefresh(Holy, .05f, 2.f, ERPGShieldStyle::Holy);
+	TestNotNull(TEXT("Next-to-expire layer uses holy shell"), FindSurface(TEXT("M_HolyShield")));
+	TestNotNull(TEXT("Holy grant draws the seal"), FindSurface(TEXT("M_HolySeal")));
+	Shield->RemoveSource(Arcane);
+	F.Tick();
+	Shield->AbsorbDamage(75.f, &Hit);
+	TestEqual(TEXT("Damage depletes the last layer"), Shield->GetShieldState().Remaining, 0.f);
+	auto* Broken = FindSurface(TEXT("M_HolyShield"));
+	if (!TestNotNull(TEXT("Shattered shell survives for the final wave"), Broken)) return false;
+	TestTrue(TEXT("Depletion starts the shatter fade"), FMath::IsNearlyEqual(Broken->K2_GetScalarParameterValue(TEXT("BreakTime")), F.World->GetTimeSeconds(), .001));
+	for (int32 Frame = 0; Frame < 40; ++Frame) F.Tick();
+	TestNull(TEXT("Shattered shell released"), FindSurface(TEXT("M_HolyShield")));
+	TestNull(TEXT("Seal released"), FindSurface(TEXT("M_HolySeal")));
 	return true;
 }
 

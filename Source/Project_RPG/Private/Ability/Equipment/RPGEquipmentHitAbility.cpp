@@ -115,7 +115,7 @@ void URPGEquipmentShieldOnHitAbility::ApplyHitEffect(const URPGApprovedSkillHitE
 	if (Data) if (auto* Shield = URPGShieldComponent::FindOrCreate(GetAvatarActorFromActorInfo()))
 	{
 		OwnedShield = Shield;
-		Shield->GrantOrRefresh(EffectSource, Data->MaximumHealthFraction, Data->DurationSeconds);
+		Shield->GrantOrRefresh(EffectSource, Data->MaximumHealthFraction, Data->DurationSeconds, Data->VisualStyle);
 	}
 }
 

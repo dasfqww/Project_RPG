@@ -11,6 +11,7 @@ URPGShieldComponent::URPGShieldComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	SetIsReplicatedByDefault(true);
+	LoadVisualAssets();
 }
 
 URPGShieldComponent* URPGShieldComponent::FindOrCreate(AActor* Owner)
@@ -40,7 +41,7 @@ bool URPGShieldComponent::BindAttributes()
 	return true;
 }
 
-bool URPGShieldComponent::GrantOrRefresh(const FGuid& Source, const float Fraction, const float Duration)
+bool URPGShieldComponent::GrantOrRefresh(const FGuid& Source, const float Fraction, const float Duration, const ERPGShieldStyle Style)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetWorld() || !Source.IsValid()
 		|| !FMath::IsFinite(Fraction) || Fraction <= 0.f || Fraction > 1.f
@@ -50,6 +51,7 @@ bool URPGShieldComponent::GrantOrRefresh(const FGuid& Source, const float Fracti
 	const float Maximum = BoundASC->GetNumericAttribute(URPGAttributeSet::GetMaxHealthAttribute());
 	if (!Entry.Lifetime.IsCurrent(GetOwner(), GetOwner()) || !FMath::IsFinite(Maximum) || Maximum <= 0.f) return false;
 	Entry.Fraction = Fraction;
+	Entry.Style = Style;
 	Entry.Remaining = Maximum * Fraction;
 	Entry.Expires = GetWorld()->GetTimeSeconds() + Duration;
 	if (!FMath::IsFinite(Entry.Remaining) || !FMath::IsFinite(Entry.Expires)) return false;
@@ -86,14 +88,29 @@ void URPGShieldComponent::Refresh()
 	}
 	FRPGShieldPresentation Next;
 	float Soonest = TNumericLimits<float>::Max();
+	ERPGShieldStyle NextStyle = ERPGShieldStyle::Arcane;
 	for (const auto& Pair : Entries)
 	{
 		Next.Remaining += Pair.Value.Remaining;
 		Next.ExpiresAt = FMath::Max(Next.ExpiresAt, Pair.Value.Expires);
-		Soonest = FMath::Min(Soonest, Pair.Value.Expires);
+		// Show the layer that will absorb next. Holy wins a tie between simultaneous grants.
+		if (Pair.Value.Expires < Soonest || (Pair.Value.Expires == Soonest && Pair.Value.Style == ERPGShieldStyle::Holy))
+		{
+			Soonest = Pair.Value.Expires;
+			NextStyle = Pair.Value.Style;
+		}
 	}
 	GetWorld()->GetTimerManager().ClearTimer(ExpiryTimer);
 	if (!Entries.IsEmpty()) GetWorld()->GetTimerManager().SetTimer(ExpiryTimer, this, &ThisClass::Refresh, FMath::Max(0.001f, Soonest - Now), false);
+	const bool bActive = !Entries.IsEmpty();
+	if (Appearance.bActive != bActive || (bActive && Appearance.Style != NextStyle))
+	{
+		Appearance.bActive = bActive;
+		Appearance.Style = NextStyle;
+		if (bActive) Appearance.StartedAt = Now;
+		GetOwner()->ForceNetUpdate();
+		OnRep_Appearance();
+	}
 	if (State.Remaining != Next.Remaining || State.ExpiresAt != Next.ExpiresAt)
 	{
 		State = Next;
@@ -102,14 +119,20 @@ void URPGShieldComponent::Refresh()
 	}
 }
 
-float URPGShieldComponent::AbsorbDamage(const float Damage)
+float URPGShieldComponent::AbsorbDamage(const float Damage, const FHitResult* Hit, const AActor* DamageSource)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !FMath::IsFinite(Damage) || Damage <= 0.f) return Damage;
 	Refresh();
 	float Left = Damage;
+	const FRPGShieldAppearance Struck = Appearance;
 	TArray<FGuid> Sources;
 	Entries.GetKeys(Sources);
-	Sources.Sort([this](const FGuid& A, const FGuid& B) { return Entries[A].Expires < Entries[B].Expires; });
+	Sources.Sort([this](const FGuid& A, const FGuid& B)
+	{
+		const FEntry& First = Entries[A];
+		const FEntry& Second = Entries[B];
+		return First.Expires != Second.Expires ? First.Expires < Second.Expires : First.Style > Second.Style;
+	});
 	for (const FGuid& Source : Sources)
 	{
 		auto& Entry = Entries[Source];
@@ -119,6 +142,11 @@ float URPGShieldComponent::AbsorbDamage(const float Damage)
 		if (Left <= 0.f) break;
 	}
 	Refresh();
+	if (Left < Damage)
+	{
+		const FRPGShieldAppearance& VisibleLayer = Appearance.bActive ? Appearance : Struck;
+		MulticastShieldHit(VisibleLayer.Style, GetHitDirection(Hit, DamageSource), !Appearance.bActive, VisibleLayer.StartedAt);
+	}
 	return Left;
 }
 
@@ -139,6 +167,7 @@ void URPGShieldComponent::EndPlay(const EEndPlayReason::Type Reason)
 		BoundASC->GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetMaxHealthAttribute()).Remove(MaximumChanged);
 	}
 	Entries.Reset();
+	RemoveVisuals();
 	Super::EndPlay(Reason);
 }
 
@@ -146,4 +175,5 @@ void URPGShieldComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION_NOTIFY(URPGShieldComponent, State, COND_OwnerOnly, REPNOTIFY_Always);
+	DOREPLIFETIME(URPGShieldComponent, Appearance);
 }

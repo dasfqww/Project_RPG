@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Item/Definition/RPGItemDefinition.h"
+#include "Component/Combat/RPGShieldStyle.h"
 #include "Type/RPGEnumTypes.h"
 #include "RPGItemDefinitionFragments.generated.h"
 
@@ -29,6 +30,8 @@ class PROJECT_RPG_API URPGItemShieldOnHitDefinitionFragment : public URPGItemHit
 public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shield", meta = (ClampMin = "0.001", ClampMax = "1.0"))
 	float MaximumHealthFraction = 0.05f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shield")
+	ERPGShieldStyle VisualStyle = ERPGShieldStyle::Arcane;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Shield", meta = (ClampMin = "0.01"))
 	float DurationSeconds = 3.f;
 };
