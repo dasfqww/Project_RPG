@@ -4,6 +4,7 @@
 class APlayerController;
 class UDataTable;
 struct FGameplayEffectModCallbackData;
+struct FDropItem;
 
 UENUM(BlueprintType)
 enum class ERPGLootSourceTrigger : uint8 { Open, Damage };
@@ -18,6 +19,7 @@ public:
     virtual void OnRegister() override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     bool TryOpen(APlayerController* Controller, const FGuid& ExpectedId);
+    bool ReserveOpen(APlayerController* Controller, const FGuid& ExpectedId, TArray<FDropItem>& OutDrops);
     void NotifyDamage(const FGameplayEffectModCallbackData& Data, float PreviousHealth, float CurrentHealth);
     FGuid GetSourceId() const { return SourceId; }
     UFUNCTION(BlueprintPure, Category="Loot") int32 GetUsedEvents() const { return UsedEvents; }
@@ -28,6 +30,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Loot", meta=(ClampMin="0.05", ClampMax="60")) float DamageInterval = .15f;
 private:
     bool Emit();
+    bool ReserveDrops(TArray<FDropItem>& OutDrops);
     UPROPERTY(Replicated) FGuid SourceId;
     UPROPERTY(Replicated) int32 UsedEvents = 0;
     double NextDamageTime = 0;

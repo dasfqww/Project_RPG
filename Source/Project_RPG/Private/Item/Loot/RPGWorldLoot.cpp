@@ -36,9 +36,13 @@ bool RPGWorldLoot::ReadDrops(const UDataTable* Table, FName Row, TArray<FDropIte
 }
 int32 RPGWorldLoot::Spawn(AActor& Source, const TArray<FDropItem>& FrozenDrops)
 {
+    return Spawn(Source, FrozenDrops, Source.GetActorLocation() + FVector::UpVector * 20.f);
+}
+int32 RPGWorldLoot::Spawn(AActor& Source, const TArray<FDropItem>& FrozenDrops, const FVector& PresentationOrigin)
+{
     UWorld* World = Source.GetWorld();
     if (!Source.HasAuthority() || !World || World->bIsTearingDown || Source.IsActorBeingDestroyed() ||
-        Source.GetActorLocation().ContainsNaN() || !Validate(FrozenDrops)) return 0;
+        Source.GetActorLocation().ContainsNaN() || PresentationOrigin.ContainsNaN() || !Validate(FrozenDrops)) return 0;
     // Own a copy across Construction/BeginPlay and actor-spawn callbacks.
     const auto Drops = FrozenDrops;
     const FVector Start = Source.GetActorLocation();
@@ -77,7 +81,7 @@ int32 RPGWorldLoot::Spawn(AActor& Source, const TArray<FDropItem>& FrozenDrops)
         const FVector Landing = LandingHit ? LandingHit->ImpactPoint : Base;
         bool bReady = false;
         FActorSpawnParameters Params;
-        Params.CustomPreSpawnInitialization = [&bReady, LandingHit, Quantity=Drop.DropQuantity, Origin=Start+FVector::UpVector*20.f, Seed](AActor* A)
+        Params.CustomPreSpawnInitialization = [&bReady, LandingHit, Quantity=Drop.DropQuantity, Origin=PresentationOrigin, Seed](AActor* A)
         {
             auto* P = CastChecked<ARPGPickUpBase>(A);
             bReady = P->InitializeServerDropQuantity(Quantity);

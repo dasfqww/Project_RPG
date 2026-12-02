@@ -1,6 +1,8 @@
 #include "Item/Loot/RPGTreasureChest.h"
 #include "Item/Loot/RPGLootSourceComponent.h"
 #include "Item/Loot/RPGLootInteractionComponent.h"
+#include "Item/Loot/RPGWorldLoot.h"
+#include "Item/PickUp/RPGPickUpBase.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Components/SceneComponent.h"
@@ -12,6 +14,21 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
+#include "UObject/StrongObjectPtr.h"
+
+namespace
+{
+    constexpr float LidStart = 0.80f;
+    constexpr float LidDuration = 0.28f;
+
+    struct FDeferredChestDrops
+    {
+        TArray<FDropItem> Drops;
+        // The table may change or be released during the opening animation.
+        TArray<TStrongObjectPtr<UClass>> PickupClasses;
+    };
+}
 ARPGTreasureChest::ARPGTreasureChest()
 {
     bReplicates = true;
@@ -46,14 +63,37 @@ void ARPGTreasureChest::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 void ARPGTreasureChest::TryOpen(APlayerController* Controller, const FGuid& Identity)
 {
     if (!HasAuthority() || !IsValid(Controller)) return;
+    if (!OpeningMontage)
+    {
+        LootSource->TryOpen(Controller, Identity);
+        return;
+    }
 
     const TWeakObjectPtr<APawn> Opener(Controller->GetPawn());
     const TWeakObjectPtr<APlayerController> OpeningController(Controller);
-    if (!LootSource->TryOpen(Controller, Identity) || !IsValid(this) || !OpeningMontage) return;
+    const auto Pending = MakeShared<FDeferredChestDrops>();
+    if (!LootSource->ReserveOpen(Controller, Identity, Pending->Drops) || !IsValid(this)) return;
+    for (const FDropItem& Drop : Pending->Drops)
+    {
+        if (Drop.ItemClass) Pending->PickupClasses.Emplace(Drop.ItemClass.Get());
+    }
 
     OpeningServerTime = ReadServerTime();
     OnRep_OpeningTime();
     ForceNetUpdate();
+    FTimerHandle OpenTimer;
+    GetWorldTimerManager().SetTimer(OpenTimer, FTimerDelegate::CreateWeakLambda(this, [this, Pending]
+    {
+        if (!IsValid(LootSource) || !LootSource->IsRegistered()) return;
+        // Start the visual flight just inside the top of the scaled body mesh.
+        FVector Origin = GetActorLocation() + FVector::UpVector * 20.f;
+        if (IsValid(ChestMesh) && ChestMesh->GetStaticMesh())
+        {
+            const FBoxSphereBounds& Bounds = ChestMesh->Bounds;
+            Origin = Bounds.Origin + FVector::UpVector * FMath::Max(0.0, Bounds.BoxExtent.Z - 5.0);
+        }
+        RPGWorldLoot::Spawn(*this, Pending->Drops, Origin);
+    }), LidStart + LidDuration, false);
     const APlayerController* CurrentController = OpeningController.Get();
     MulticastPlayOpening(CurrentController && CurrentController->GetPawn() == Opener.Get() ? Opener.Get() : nullptr);
 }
@@ -77,8 +117,6 @@ void ARPGTreasureChest::Tick(float DeltaSeconds)
 
 void ARPGTreasureChest::UpdateLid()
 {
-    constexpr double LidStart = 0.80;
-    constexpr double LidDuration = 0.28;
     const float Alpha = static_cast<float>(
         FMath::Clamp((ReadServerTime() - OpeningServerTime - LidStart) / LidDuration, 0.0, 1.0));
     const float Angle = FMath::InterpEaseInOut(0.f, -95.f, Alpha, 2.f);

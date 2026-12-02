@@ -19,7 +19,10 @@
 #include "GameplayEffectExtension.h"
 #include "AIController.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Animation/AnimMontage.h"
+#include "TimerManager.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -89,6 +92,9 @@ bool FRPGLootChestTest::RunTest(const FString&)
     auto* Chest=F.World->SpawnActor<ARPGTreasureChest>(); auto* Source=Chest->LootSource.Get();
     Source->DropTable=F.Table(); Source->DropRow=TEXT("Loot");
     Chest->OpeningMontage = NewObject<UAnimMontage>(Chest);
+    Chest->ChestMesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Chest->SetActorLocation(FVector(0, 0, 35));
+    Chest->SetActorScale3D(FVector(.9, .52, .7));
     Chest->TryOpen(F.PC, FGuid::NewGuid());
     TestFalse(TEXT("Rejected opening does not start the lid"), Chest->IsActorTickEnabled());
     TestFalse(TEXT("Wrong identity cannot open"),Source->TryOpen(F.PC,FGuid::NewGuid()));
@@ -99,15 +105,53 @@ bool FRPGLootChestTest::RunTest(const FString&)
     bool ReentryAccepted=false;
     const auto Handle=F.World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([&](AActor* A)
     { if(A->IsA<ARPGCurrencyPickup>()) ReentryAccepted |= Source->TryOpen(F.PC,Source->GetSourceId()); }));
+    TGuardValue<uint64> FrameGuard(GFrameCounter, GFrameCounter + 1);
+    FTimerManager& Timers = F.World->GetTimerManager();
+    Timers.Tick(0.f);
     Chest->TryOpen(F.PC, Source->GetSourceId());
     TestTrue(TEXT("Accepted opening starts the lid"), Chest->IsActorTickEnabled());
     TestFalse(TEXT("Opened chest is unavailable for interaction"),Chest->CanOfferInteraction());
+    TestEqual(TEXT("Opening consumes the event immediately"), Source->GetUsedEvents(), 1);
+    TestEqual(TEXT("No pickup before the opening animation"), F.Count(), 0);
+    TestFalse(TEXT("Another open during the animation is rejected"), Source->TryOpen(F.PC, Source->GetSourceId()));
+    // The accepted event owns its original row even if the source changes before release.
+    Source->DropTable = F.Table(1);
+    for (int32 Step = 0; Step < 50; ++Step) { ++GFrameCounter; Timers.Tick(.02f); }
+    TestEqual(TEXT("No pickup while the lid is still opening"), F.Count(), 0);
+    for (int32 Step = 0; Step < 10; ++Step) { ++GFrameCounter; Timers.Tick(.02f); }
     F.World->RemoveOnActorSpawnedHandler(Handle);
     TestFalse(TEXT("Spawn callback cannot reopen"),ReentryAccepted);
     TestFalse(TEXT("Second party member/callback cannot reopen"),Source->TryOpen(F.PC,Source->GetSourceId()));
     TestEqual(TEXT("One event and one currency pickup"),Source->GetUsedEvents(),1); TestEqual(TEXT("One pickup"),F.Count(),1);
     for(TActorIterator<ARPGCurrencyPickup> I(F.World);I;++I)
-    { TestEqual(TEXT("Amount set before callbacks"),I->Amount,21LL); TestFalse(TEXT("Flight cannot be claimed"),I->IsAvailableForPickup()); }
+    {
+        TestEqual(TEXT("Frozen amount survives source table changes"),I->Amount,21LL);
+        TestFalse(TEXT("Flight cannot be claimed"),I->IsAvailableForPickup());
+        const auto* Presentation = I->FindComponentByClass<URPGLootPresentationComponent>();
+        const auto* FlightProperty = FindFProperty<FStructProperty>(URPGLootPresentationComponent::StaticClass(), TEXT("Flight"));
+        if (TestNotNull(TEXT("Pickup presentation"), Presentation) && TestNotNull(TEXT("Flight state"), FlightProperty))
+        {
+            const auto* Flight = FlightProperty->ContainerPtrToValuePtr<FRPGLootFlight>(Presentation);
+            TestTrue(TEXT("Flight starts just below the chest rim"), Flight->Origin.Equals(FVector(0, 0, 65), .1));
+        }
+    }
+    for (int32 Step = 0; Step < 60; ++Step) { ++GFrameCounter; Timers.Tick(.02f); }
+    TestEqual(TEXT("Deferred release happens only once"), F.Count(), 1);
+    auto* Unanimated = F.World->SpawnActor<ARPGTreasureChest>(FVector(150, 0, 0), FRotator::ZeroRotator);
+    Unanimated->LootSource->DropTable = F.Table();
+    Unanimated->LootSource->DropRow = TEXT("Loot");
+    F.PC->GetPawn()->SetActorLocation(FVector(150, 0, 0));
+    Unanimated->TryOpen(F.PC, Unanimated->LootSource->GetSourceId());
+    TestEqual(TEXT("A chest without an opening montage still drops immediately"), F.Count(), 2);
+    auto* Removed = F.World->SpawnActor<ARPGTreasureChest>(FVector(150, 0, 0), FRotator::ZeroRotator);
+    Removed->LootSource->DropTable = F.Table();
+    Removed->LootSource->DropRow = TEXT("Loot");
+    Removed->OpeningMontage = NewObject<UAnimMontage>(Removed);
+    Removed->TryOpen(F.PC, Removed->LootSource->GetSourceId());
+    TestEqual(TEXT("The removed chest was reserved"), Removed->LootSource->GetUsedEvents(), 1);
+    Removed->Destroy();
+    for (int32 Step = 0; Step < 60; ++Step) { ++GFrameCounter; Timers.Tick(.02f); }
+    TestEqual(TEXT("Destroying a chest before release cannot spawn loot"), F.Count(), 2);
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGTimedLootExclusiveTest,"ProjectRPG.Item.LootSources.TimedPickupExclusive",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)

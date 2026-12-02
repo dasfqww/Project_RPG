@@ -23,8 +23,16 @@ void URPGLootSourceComponent::GetLifetimeReplicatedProps(TArray<FLifetimePropert
 { Super::GetLifetimeReplicatedProps(OutLifetimeProps); DOREPLIFETIME(URPGLootSourceComponent, SourceId); DOREPLIFETIME(URPGLootSourceComponent, UsedEvents); }
 bool URPGLootSourceComponent::TryOpen(APlayerController* Controller, const FGuid& ExpectedId)
 {
+    TArray<FDropItem> Drops;
+    if (!ReserveOpen(Controller, ExpectedId, Drops)) return false;
+    RPGWorldLoot::Spawn(*GetOwner(), Drops);
+    return true;
+}
+bool URPGLootSourceComponent::ReserveOpen(APlayerController* Controller, const FGuid& ExpectedId, TArray<FDropItem>& OutDrops)
+{
+    OutDrops.Reset();
     return Trigger == ERPGLootSourceTrigger::Open && UsedEvents == 0 && SourceId.IsValid() && SourceId == ExpectedId &&
-        GetOwner() && RPGWorldLoot::Collector(*GetOwner(), Controller) && Emit();
+        GetOwner() && RPGWorldLoot::Collector(*GetOwner(), Controller) && ReserveDrops(OutDrops);
 }
 void URPGLootSourceComponent::NotifyDamage(const FGameplayEffectModCallbackData& Data, const float PreviousHealth, const float CurrentHealth)
 {
@@ -46,12 +54,18 @@ void URPGLootSourceComponent::NotifyDamage(const FGameplayEffectModCallbackData&
 }
 bool URPGLootSourceComponent::Emit()
 {
+    TArray<FDropItem> Drops;
+    if (!ReserveDrops(Drops)) return false;
+    RPGWorldLoot::Spawn(*GetOwner(), Drops);
+    return true;
+}
+bool URPGLootSourceComponent::ReserveDrops(TArray<FDropItem>& OutDrops)
+{
     AActor* Owner = GetOwner();
     if (!IsRegistered() || !IsValid(Owner) || !Owner->HasAuthority() || Owner->IsActorBeingDestroyed() ||
         !Owner->GetWorld() || Owner->GetWorld()->bIsTearingDown || Owner->GetActorLocation().ContainsNaN() ||
         MaximumEvents < 1 || MaximumEvents > 100 || UsedEvents >= MaximumEvents) return false;
-    TArray<FDropItem> Drops;
-    if (!RPGWorldLoot::ReadDrops(DropTable, DropRow, Drops)) return false;
+    if (!RPGWorldLoot::ReadDrops(DropTable, DropRow, OutDrops)) return false;
     ++UsedEvents; Owner->ForceNetUpdate();
-    RPGWorldLoot::Spawn(*Owner, Drops); return true;
+    return true;
 }
