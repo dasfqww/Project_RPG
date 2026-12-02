@@ -52,6 +52,10 @@ public:
     UPROPERTY(EditAnywhere, Category="Seep")
     TObjectPtr<USoundBase> DripSound;
 
+    /** Spatial splash played once when a falling character lands in this pool. */
+    UPROPERTY(EditAnywhere, Category="Pool")
+    TObjectPtr<USoundBase> LandingSound;
+
     UPROPERTY(EditAnywhere, Category="Seep")
     TObjectPtr<USoundAttenuation> Attenuation;
 

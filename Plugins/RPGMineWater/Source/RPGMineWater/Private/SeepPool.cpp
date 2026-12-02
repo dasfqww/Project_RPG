@@ -149,6 +149,9 @@ void ASeepPool::CheckFeet()
             const float Force = FMath::Clamp((Previous.FallSpeed - 120.f) / 650.f, 0.f, 1.f);
             const FVector Waterline = GetActorTransform().TransformPosition(FVector(LocalFloor.X, LocalFloor.Y, 0.6));
             Impact(Waterline, FMath::Lerp(1.8f, 2.8f, Force), FMath::Lerp(0.62f, 1.f, Force));
+            if (LandingSound)
+                UGameplayStatics::PlaySoundAtLocation(this, LandingSound, Waterline,
+                    FMath::Lerp(0.55f, 1.f, Force), FMath::Lerp(1.10f, 0.86f, Force), 0.f, Attenuation);
         }
         const auto* Mesh = Character->GetMesh();
         uint8 Current = 0;
