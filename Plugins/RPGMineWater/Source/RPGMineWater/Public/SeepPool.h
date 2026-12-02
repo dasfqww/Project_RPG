@@ -65,13 +65,19 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> Water;
 
-    void Impact(const FVector& Location, bool bFoot);
+    void Impact(const FVector& Location, float WaveStrength, float SplashScale);
     void CheckFeet();
     void ResetDrop();
     bool IsNearListener() const;
     bool IsInsideWetFootprint(const FVector& LocalPoint) const;
+    bool CoversFloor(const FVector& LocalPoint) const;
 
-    TMap<TWeakObjectPtr<ACharacter>, uint8> PlantedFeet;
+    struct FContactState
+    {
+        uint8 PlantedFeet = 0;
+        float FallSpeed = 0.f;
+    };
+    TMap<TWeakObjectPtr<ACharacter>, FContactState> Contacts;
     FVector DropOrigin;
     float FallClock = 0;
     float FootClock = 0;

@@ -83,17 +83,15 @@ void ASeepPool::ResetDrop()
     Drop->SetVisibility(false);
 }
 
-void ASeepPool::Impact(const FVector& Location, bool bFoot)
+void ASeepPool::Impact(const FVector& Location, float WaveStrength, float SplashScale)
 {
     static const FName Rings[] = { TEXT("Impact0"), TEXT("Impact1"), TEXT("Impact2"), TEXT("Impact3") };
     if (Water)
         Water->SetVectorParameterValue(Rings[RingIndex++ % UE_ARRAY_COUNT(Rings)],
-            FLinearColor(Location.X, Location.Y, GetWorld()->GetTimeSeconds(), RippleStrength * (bFoot ? 1.45f : 1.f)));
+            FLinearColor(Location.X, Location.Y, GetWorld()->GetTimeSeconds(), RippleStrength * WaveStrength));
     if (SplashEffect)
         UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SplashEffect, Location, FRotator::ZeroRotator,
-            FVector(bFoot ? 0.46f : 0.14f), true, true, ENCPoolMethod::AutoRelease);
-    if (!bFoot && DripSound)
-        UGameplayStatics::PlaySoundAtLocation(this, DripSound, Location, 0.46f, FMath::FRandRange(0.87f, 1.15f), 0.f, Attenuation);
+            FVector(SplashScale), true, true, ENCPoolMethod::AutoRelease);
 }
 
 bool ASeepPool::IsInsideWetFootprint(const FVector& LocalPoint) const
@@ -103,6 +101,11 @@ bool ASeepPool::IsInsideWetFootprint(const FVector& LocalPoint) const
     return UV.SizeSquared() <= 0.78;
 }
 
+bool ASeepPool::CoversFloor(const FVector& LocalPoint) const
+{
+    return LocalPoint.Z >= -12. && LocalPoint.Z <= 0.5 && IsInsideWetFootprint(LocalPoint);
+}
+
 UPhysicalMaterial* ASeepPool::FindGroundCover(UWorld& World, const FVector& GroundPoint)
 {
     for (TActorIterator<ASeepPool> It(&World); It; ++It)
@@ -110,7 +113,7 @@ UPhysicalMaterial* ASeepPool::FindGroundCover(UWorld& World, const FVector& Grou
         const ASeepPool& Pool = **It;
         const FVector Local = Pool.GetActorTransform().InverseTransformPosition(GroundPoint);
         // Use the traced floor, not the elevated ankle. Tracks and boards above the water stay dry.
-        if (Local.Z < -12. || Local.Z > 0.5 || !Pool.IsInsideWetFootprint(Local) || !Pool.SurfaceMaterial) continue;
+        if (!Pool.CoversFloor(Local) || !Pool.SurfaceMaterial) continue;
         UPhysicalMaterial* Cover = Pool.SurfaceMaterial->GetPhysicalMaterial();
         if (Cover && Cover != GEngine->DefaultPhysMaterial) return Cover;
     }
@@ -121,17 +124,33 @@ void ASeepPool::CheckFeet()
 {
     const AGameStateBase* State = GetWorld()->GetGameState();
     if (!State) return;
-    TMap<TWeakObjectPtr<ACharacter>, uint8> Next;
+    TMap<TWeakObjectPtr<ACharacter>, FContactState> Next;
     static const FName Toes[] = { TEXT("ball_l"), TEXT("ball_r") };
     static const FName Ankles[] = { TEXT("foot_l"), TEXT("foot_r") };
     for (const APlayerState* Player : State->PlayerArray)
     {
         ACharacter* Character = Player ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
-        if (!Character || !Character->GetCharacterMovement()->IsMovingOnGround() ||
+        if (!Character ||
             FVector::DistSquared2D(Character->GetActorLocation(), GetActorLocation()) >
             FMath::Square(FMath::Max(SurfaceSize.X, SurfaceSize.Y) * 0.5 + 120.)) continue;
+        const auto* Movement = Character->GetCharacterMovement();
+        if (!Movement) continue;
+        const FContactState Previous = Contacts.FindRef(Character);
+        if (Movement->IsFalling() && Movement->Velocity.Z < 0.)
+        {
+            Next.FindOrAdd(Character).FallSpeed = FMath::Max(Previous.FallSpeed, float(-Movement->Velocity.Z));
+            continue;
+        }
+        if (!Movement->IsMovingOnGround()) continue;
+        const FVector LocalFloor = GetActorTransform().InverseTransformPosition(Movement->CurrentFloor.HitResult.ImpactPoint);
+        const bool bWetLanding = Previous.FallSpeed >= 120.f && Movement->CurrentFloor.IsWalkableFloor() && CoversFloor(LocalFloor);
+        if (bWetLanding)
+        {
+            const float Force = FMath::Clamp((Previous.FallSpeed - 120.f) / 650.f, 0.f, 1.f);
+            const FVector Waterline = GetActorTransform().TransformPosition(FVector(LocalFloor.X, LocalFloor.Y, 0.6));
+            Impact(Waterline, FMath::Lerp(1.8f, 2.8f, Force), FMath::Lerp(0.62f, 1.f, Force));
+        }
         const auto* Mesh = Character->GetMesh();
-        const uint8 Previous = PlantedFeet.FindRef(Character);
         uint8 Current = 0;
         for (int32 Foot = 0; Mesh && Foot < UE_ARRAY_COUNT(Toes); ++Foot)
         {
@@ -140,15 +159,15 @@ void ASeepPool::CheckFeet()
             if (!bHasToe && !Mesh->DoesSocketExist(ContactBone)) continue;
             const FVector Local = GetActorTransform().InverseTransformPosition(Mesh->GetSocketLocation(ContactBone));
             const uint8 Bit = 1 << Foot;
-            const float ContactHeight = (bHasToe ? 12.f : 20.f) + ((Previous & Bit) ? 4.f : 0.f);
+            const float ContactHeight = (bHasToe ? 12.f : 20.f) + ((Previous.PlantedFeet & Bit) ? 4.f : 0.f);
             if (!IsInsideWetFootprint(Local) || Local.Z < -12 || Local.Z > ContactHeight) continue;
             Current |= Bit;
-            if (!(Previous & Bit) && Character->GetVelocity().SizeSquared2D() > 225.)
-                Impact(GetActorTransform().TransformPosition(FVector(Local.X, Local.Y, 0.6)), true);
+            if (!bWetLanding && !(Previous.PlantedFeet & Bit) && Character->GetVelocity().SizeSquared2D() > 225.)
+                Impact(GetActorTransform().TransformPosition(FVector(Local.X, Local.Y, 0.6)), 1.45f, 0.46f);
         }
-        if (Current) Next.Add(Character, Current);
+        if (Current) Next.FindOrAdd(Character).PlantedFeet = Current;
     }
-    PlantedFeet = MoveTemp(Next);
+    Contacts = MoveTemp(Next);
 }
 
 void ASeepPool::Tick(float DeltaSeconds)
@@ -162,7 +181,7 @@ void ASeepPool::Tick(float DeltaSeconds)
         {
             SetActorTickInterval(bNear ? 0.f : 0.24f);
             ResetDrop();
-            PlantedFeet.Reset();
+            Contacts.Reset();
             bNearby = bNear;
         }
         FootClock = bNearby ? 0.055f : 0.24f;
@@ -175,7 +194,10 @@ void ASeepPool::Tick(float DeltaSeconds)
     const float Height = DropOrigin.Z - 490.f * FallClock * FallClock;
     if (Height <= 0)
     {
-        Impact(GetActorTransform().TransformPosition(FVector(DropOrigin.X, DropOrigin.Y, 0.6)), false);
+        const FVector Location = GetActorTransform().TransformPosition(FVector(DropOrigin.X, DropOrigin.Y, 0.6));
+        Impact(Location, 1.f, 0.14f);
+        if (DripSound)
+            UGameplayStatics::PlaySoundAtLocation(this, DripSound, Location, 0.46f, FMath::FRandRange(0.87f, 1.15f), 0.f, Attenuation);
         ResetDrop();
         return;
     }
