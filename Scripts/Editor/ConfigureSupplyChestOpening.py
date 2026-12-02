@@ -1,6 +1,8 @@
 """Author or verify the Intro 1 supply chest and potion animations."""
 
 import json
+import sys
+from pathlib import Path
 import unreal
 
 
@@ -134,6 +136,9 @@ def configure_pickup(target_mesh, slot, apply):
 
 
 def configure_map(montage, apply):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from CreateChapterOneSupplyChest import verify_chest_model
+
     dirty = unreal.EditorLoadingAndSavingUtils.get_dirty_map_packages()
     require(not any(package.get_name() == MAP for package in dirty), "The Intro 1 map has unsaved changes.")
     world = unreal.EditorLoadingAndSavingUtils.load_map(MAP)
@@ -143,22 +148,14 @@ def configure_map(montage, apply):
              if "ChapterOne.SupplyAlcove" in [str(tag) for tag in actor.tags]}
     chest = props["SupplyChest"]
     require(isinstance(chest, unreal.RPGTreasureChest), "Unexpected supply chest actor")
-    hinge = chest.get_editor_property("lid_hinge")
     lid = props["SupplyChest_Lid"]
-    latch = props["SupplyChest_Latch"]
+    verify_chest_model(chest, lid)
+    require("SupplyChest_Latch" not in props, "The production lid already includes its latch")
 
     if apply:
-        hinge.set_relative_location(unreal.Vector(0, -50, 53), False, True)
-        for actor in (lid, latch):
-            actor.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-            actor.attach_to_component(
-                hinge, "", unreal.AttachmentRule.KEEP_WORLD, unreal.AttachmentRule.KEEP_WORLD,
-                unreal.AttachmentRule.KEEP_WORLD, False)
         chest.set_editor_property("opening_montage", montage)
 
     require(chest.get_editor_property("opening_montage") == montage, "Missing chest montage binding")
-    for actor in (lid, latch):
-        require(actor.root_component.get_attach_parent() == hinge, "Hinge attachment missing: " + actor.get_actor_label())
     if apply:
         require(unreal.EditorLoadingAndSavingUtils.save_map(world, MAP), "Could not save " + MAP)
 

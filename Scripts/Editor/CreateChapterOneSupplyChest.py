@@ -15,16 +15,16 @@ TAG = "ChapterOne.SupplyAlcove"
 POTION_TAG = "GameItem.Consume.Potion.Red.Large"
 PICKUPS = ["/Game/Maps/Progression/BP_SupplyChestPotion", "/Game/Blueprints/Item/Consume/BP_PickUp_Red",
            "/Game/Blueprints/Item/BP_PickUp_Red"]
-CHEST_LOCATION = (1730, -1700, 35)
-CHEST_SCALE = (0.90, 0.52, 0.70)
+CHEST_LOCATION = (1730, -1700, 0)
+CHEST_SCALE = 1.20
+CHEST_ASSETS = "/Game/Assets/Props/MineSupplyChest/GameAssets"
+CHEST_BODY = CHEST_ASSETS + "/SM_MineSupplyChest_Body"
+CHEST_LID = CHEST_ASSETS + "/SM_MineSupplyChest_Lid"
+LID_HINGE = (0, -26, 44.9)
 WALLS = {
     "SupplyAlcove_West": ((1390, -1700, 125), (0.42, 4.30, 2.50)),
     "SupplyAlcove_Back": ((1725, -1915, 125), (7.00, 0.42, 2.50)),
     "SupplyAlcove_East": ((2070, -1700, 125), (0.42, 4.30, 2.50)),
-}
-TRIM = {
-    "SupplyChest_Lid": ((1730, -1700, 72), (0.98, 0.60, 0.10)),
-    "SupplyChest_Latch": ((1730, -1670, 59), (0.13, 0.05, 0.19)),
 }
 
 
@@ -44,6 +44,61 @@ def spawn(actors, actor_class, label, location):
     actor.set_actor_label(label)
     actor.tags = [TAG]
     return actor
+
+
+def near_vector(value, expected):
+    return (value - expected).length() < 0.01
+
+
+def configure_chest_model(chest, lid):
+    body_mesh = unreal.load_asset(CHEST_BODY)
+    lid_mesh = unreal.load_asset(CHEST_LID)
+    require(body_mesh and lid_mesh, "Missing production chest meshes.")
+    body = chest.get_editor_property("chest_mesh")
+    hinge = chest.get_editor_property("lid_hinge")
+    chest.set_actor_location(unreal.Vector(*CHEST_LOCATION), False, True)
+    scale = unreal.Vector(CHEST_SCALE, CHEST_SCALE, CHEST_SCALE)
+    chest.set_actor_scale3d(scale)
+    body.set_static_mesh(body_mesh)
+    body.set_editor_property("override_materials", [])
+    body.set_collision_profile_name("BlockAllDynamic")
+    hinge.set_relative_location(unreal.Vector(*LID_HINGE), False, True)
+    hinge.set_relative_rotation(unreal.Rotator(0, 0, 0), False, True)
+
+    component = lid.static_mesh_component
+    component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    component.set_static_mesh(lid_mesh)
+    component.set_editor_property("override_materials", [])
+    component.set_collision_profile_name("NoCollision")
+    require(lid.attach_to_component(hinge, "", unreal.AttachmentRule.SNAP_TO_TARGET,
+            unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.KEEP_WORLD, False),
+            "Could not attach the new lid to the existing hinge.")
+    component.set_relative_location(unreal.Vector(0, 0, 0), False, True)
+    component.set_relative_rotation(unreal.Rotator(0, 0, 0), False, True)
+    lid.set_actor_scale3d(scale)
+
+
+def verify_chest_model(chest, lid):
+    body = chest.get_editor_property("chest_mesh")
+    hinge = chest.get_editor_property("lid_hinge")
+    require(body.static_mesh == unreal.load_asset(CHEST_BODY), "Unexpected chest body mesh.")
+    require(lid.static_mesh_component.static_mesh == unreal.load_asset(CHEST_LID), "Unexpected chest lid mesh.")
+    scale = unreal.Vector(CHEST_SCALE, CHEST_SCALE, CHEST_SCALE)
+    require(near_vector(chest.get_actor_location(), unreal.Vector(*CHEST_LOCATION))
+            and near_vector(chest.get_actor_scale3d(), scale), "Wrong supply chest placement.")
+    require(near_vector(hinge.get_editor_property("relative_location"), unreal.Vector(*LID_HINGE)),
+            "Wrong hinge offset: " + str(hinge.get_editor_property("relative_location")))
+    require(lid.root_component.get_attach_parent() == hinge, "Wrong lid attachment parent.")
+    require(near_vector(lid.get_actor_location(), hinge.get_world_location()),
+            f"Lid pivot {lid.get_actor_location()} differs from hinge {hinge.get_world_location()}.")
+    require(near_vector(lid.get_actor_scale3d(), scale), "Wrong lid scale: " + str(lid.get_actor_scale3d()))
+    require(str(body.get_collision_profile_name()) == "BlockAllDynamic"
+            and str(lid.static_mesh_component.get_collision_profile_name()) == "NoCollision", "Wrong chest collision.")
+    for component in (body, lid.static_mesh_component):
+        for index in range(component.get_num_materials()):
+            material = component.get_material(index)
+            require(material and material.get_path_name().startswith(CHEST_ASSETS + "/Materials/"),
+                    "A placeholder material still overrides the chest.")
 
 
 def existing_potion():
@@ -111,21 +166,17 @@ def main():
         if new:
             cube = unreal.load_asset("/Engine/BasicShapes/Cube")
             wood = unreal.load_asset("/Game/Assets/Arena/Materials/MI_WoodAndMetal")
-            metal = unreal.load_asset("/Game/Assets/Arena/Materials/MI_Treasures")
-            require(cube and wood and metal, "Supply chest materials are missing.")
-            for label, (location, scale) in (WALLS | TRIM).items():
+            require(cube and wood, "Supply alcove materials are missing.")
+            for label, (location, scale) in WALLS.items():
                 block = spawn(actors, unreal.StaticMeshActor, label, location)
                 block.set_actor_scale3d(unreal.Vector(*scale))
                 mesh = block.static_mesh_component
                 mesh.set_static_mesh(cube)
-                mesh.set_material(0, wood if label in WALLS else metal)
-                mesh.set_collision_profile_name("BlockAll" if label in WALLS else "NoCollision")
+                mesh.set_material(0, wood)
+                mesh.set_collision_profile_name("BlockAll")
             chest = spawn(actors, unreal.RPGTreasureChest, "SupplyChest", CHEST_LOCATION)
-            chest.set_actor_scale3d(unreal.Vector(*CHEST_SCALE))
-            mesh = chest.get_editor_property("chest_mesh")
-            mesh.set_static_mesh(cube)
-            mesh.set_material(0, wood)
-            mesh.set_collision_profile_name("BlockAllDynamic")
+            lid = spawn(actors, unreal.StaticMeshActor, "SupplyChest_Lid", CHEST_LOCATION)
+            configure_chest_model(chest, lid)
             source = chest.get_editor_property("loot_source")
             source.set_editor_property("drop_table", table)
             source.set_editor_property("drop_row", ROW)
@@ -138,22 +189,30 @@ def main():
             require(set(existing).issubset(all_actors), "An existing Intro1 actor was removed.")
             owned = [actor for actor in all_actors if TAG in [str(tag) for tag in actor.tags]]
         labels = {a.get_actor_label(): a for a in owned}
-        require(len(owned) == len(labels) and labels.keys() == (set(WALLS) | set(TRIM) | {"SupplyChest", "SupplyAlcove_Light"}),
+        expected = set(WALLS) | {"SupplyChest", "SupplyChest_Lid", "SupplyAlcove_Light"}
+        legacy = labels.keys() == (expected | {"SupplyChest_Latch"})
+        require(len(owned) == len(labels) and (labels.keys() == expected or legacy),
                 "Expected one chest, one light and the alcove props.")
-        for label, (location, _) in (WALLS | TRIM).items():
+        for label, (location, _) in WALLS.items():
             require(labels[label].get_actor_location() == unreal.Vector(*location), "Alcove prop moved: " + label)
         chest = labels["SupplyChest"]
-        require(chest.get_class() == unreal.RPGTreasureChest.static_class()
-                and chest.get_actor_location() == unreal.Vector(*CHEST_LOCATION), "Wrong supply chest placement.")
-        mesh = chest.get_editor_property("chest_mesh")
+        require(chest.get_class() == unreal.RPGTreasureChest.static_class(), "Wrong supply chest actor.")
         source = chest.get_editor_property("loot_source")
-        require(str(mesh.get_collision_profile_name()) == "BlockAllDynamic" and mesh.static_mesh is not None,
-                "Chest must be discoverable by the normal interaction query.")
         require(source.get_editor_property("trigger") == unreal.RPGLootSourceTrigger.OPEN
                 and source.get_editor_property("maximum_events") == 1
                 and source.get_editor_property("drop_table") == table
                 and str(source.get_editor_property("drop_row")) == ROW, "Wrong chest loot binding.")
-        if new:
+        if legacy:
+            require(apply, "Apply the production chest model migration first.")
+            cube = unreal.load_asset("/Engine/BasicShapes/Cube")
+            require(chest.get_editor_property("chest_mesh").static_mesh == cube
+                    and labels["SupplyChest_Lid"].static_mesh_component.static_mesh == cube
+                    and labels["SupplyChest_Latch"].static_mesh_component.static_mesh == cube,
+                    "Preserving a customized chest model.")
+            configure_chest_model(chest, labels["SupplyChest_Lid"])
+            require(actors.destroy_actor(labels["SupplyChest_Latch"]), "Could not remove the redundant cube latch.")
+        verify_chest_model(chest, labels["SupplyChest_Lid"])
+        if new or legacy:
             require(digest(MAP, ".umap") == before, "The source map changed during authoring.")
             require(unreal.EditorLoadingAndSavingUtils.save_map(world, MAP), "Intro1 map save failed.")
             result["saved"] = True
@@ -163,4 +222,5 @@ def main():
         proof.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-main()
+if __name__ == "__main__":
+    main()

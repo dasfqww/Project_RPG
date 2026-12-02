@@ -27,9 +27,14 @@ Manifest·정의·중첩 수량 계약을 유지한다. 재화의 실제 금액�
 
 폐광 입문 1의 보급 상자는 Manny용 `AM_SupplyChestOpen`을 사용한다. 서버가
 개봉과 월드 드롭을 확정하면 개봉자 몽타주를 재생하고, 서버 시각에 맞춰
-뚜껑과 걸쇠가 연결된 `LidHinge`를 연다. 늦게 상자를 받은 클라이언트도
+걸쇠가 포함된 뚜껑 메시를 `LidHinge` 기준으로 연다. 늦게 상자를 받은 클라이언트도
 경과 시간에 맞는 뚜껑 위치를 표시한다. 재생 중인 몽타주가 있거나 스켈레톤이
 다르면 캐릭터 연출을 생략한다.
+
+보급 상자 외형은 `/Game/Assets/Props/MineSupplyChest/GameAssets`의 몸체·뚜껑
+정적 메시와 PBR 재질을 사용한다. `CreateChapterOneSupplyChest.py`의
+`-rpgcreatechapteronesupplychest` 작성 모드는 기존 큐브 상자를 교체하고 뚜껑
+경첩과 상호작용 충돌을 연결한다. 기존 상자의 드롭 표와 개봉 몽타주를 유지한다.
 
 `Scripts/Editor/ConfigureSupplyChestOpening.py`를 인자 없이 실행하면 씬 연결과
 에셋을 검증한다. `-rpgbuildsupplychestopening`은 로컬 원본 팩에서 시퀀스와
