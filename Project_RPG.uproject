@@ -26,6 +26,7 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "RPGDynamicSky", "Enabled": true },
 		{ "Name": "RPGInventory", "Enabled": true },
 		{
 			"Name": "ModelingToolsEditorMode",

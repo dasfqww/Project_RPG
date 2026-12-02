@@ -1,0 +1,23 @@
+# RPG Dynamic Sky
+
+콘텐츠 브라우저의 설정에서 **플러그인 콘텐츠 표시**를 켜고 `/RPGDynamicSky/Maps/L_DynamicSkyPreview`를 연다. **Play**를 누르면 오후 4시부터 2분에 하루가 지난다. 해시계의 그림자로 태양의 방향을 확인할 수 있다.
+
+## 야외 레벨에 배치
+
+퍼시스턴트 레벨에 **RPG Dynamic Sky** 액터 하나를 배치한다. 기존에 사용한 대기용 Directional Light, Sky Light, Sky Atmosphere, Volumetric Cloud, Exponential Height Fog의 중복을 먼저 정리한다. 스트리밍하는 지형이 있다면 하늘은 그 지형을 소유한 퍼시스턴트 레벨에 둔다.
+
+| 액터 설정 | 용도 |
+| --- | --- |
+| Initial Hour | 시작 시각. 에디터에서 0은 자정, 6은 일출, 12는 정오, 18은 일몰을 미리 보여준다. |
+| Day Length Minutes | 한 바퀴에 걸리는 월드 시간(분). 0이면 지정한 시각에 고정한다. |
+| Align Start To Utc | 서버 시작 시 UTC를 기준으로 주기를 맞춘다. 마을과 필드에 같은 주기와 시작 시각을 지정하면 두 서버가 서로 다른 때 기동해도 같은 위상에서 이어진다. 기동 후에는 각 월드의 게임 시간이 흐른 만큼 진행한다. |
+| Orbit Tilt Degrees | 정오의 태양 고도와 그림자 길이를 조절한다. 액터의 Yaw로 일출 방향을 돌릴 수 있다. |
+| Sun Intensity / Moon Intensity | 낮과 밤 주 광원의 최대 조도(lux). |
+
+구름의 레이어 높이·머티리얼은 **Clouds**, 안개의 밀도는 **Height Fog** 컴포넌트에서 조절한다. **Sky Light**는 실시간 캡처로 변하는 환경광을 반영한다. **Night Exposure**는 해가 질 때 노출 보정을 섞어 달빛의 명암을 유지한다. 레벨 고유의 노출 연출은 더 높은 우선순위의 포스트 프로세스 볼륨으로 지정할 수 있다.
+
+## 게임에서 시각 변경
+
+서버의 Blueprint에서 **Set Time Of Day Hours**로 시각을 바꾸고, **Set Day Length Minutes**로 현재 시각을 유지하며 속도를 바꾼다. 예를 들어 보스 등장 연출에서는 길이를 0으로 설정한 다음 시각을 18로 바꾸면 석양에 멈춘다. 양수의 길이를 주면 그 시각부터 다시 진행한다.
+
+클라이언트는 복제된 기준 시각·주기와 GameState의 서버 시간을 사용하며 도중에 입장해도 같은 하늘을 본다. 런타임 값은 **Get Time Of Day Hours**, **Get Current Day Length Minutes**로 읽는다.
