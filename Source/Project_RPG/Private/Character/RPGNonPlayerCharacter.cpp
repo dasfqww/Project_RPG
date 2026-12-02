@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "Component/Combat/NPCCombatComponent.h"
+#include "Component/Combat/RPGJustGuardComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "Component/Combat/RPGCombatContributionComponent.h"
@@ -47,6 +48,7 @@ ARPGNonPlayerCharacter::ARPGNonPlayerCharacter()
 	GetCharacterMovement()->BrakingDecelerationWalking = 1000.f;
 
 	NPCCombatComponent = CreateDefaultSubobject<UNPCCombatComponent>(TEXT("NPCCombatComponent"));
+	CreateDefaultSubobject<URPGJustGuardTelegraphComponent>(TEXT("JustGuardTelegraph"));
 	CombatContributionComponent = CreateDefaultSubobject<URPGCombatContributionComponent>(TEXT("CombatContributionComponent"));
 
 	NPCUIComponent = CreateDefaultSubobject<UNPCUIComponent>(TEXT("NPCUIComponent"));

@@ -2,6 +2,7 @@
 
 
 #include "Controller/RPGPlayerController.h"
+#include "Component/Combat/RPGJustGuardComponent.h"
 #include "RegionTravel/RPGRegionTravelComponent.h"
 #include "Item/Loot/RPGLootInteractionComponent.h"
 #include "Controller/RPGInputMappingClone.h"
@@ -570,6 +571,20 @@ void ARPGPlayerController::SetupInputComponent()
 			RPGInputMappingClone::RestoreMissingRecords(*Authored, *InputConfigDataAsset->DefaultMappingContext);
 			ObservePartyInputSetup(TEXT("after-context-copy"));
 		}
+		// Preserve the serialized tag for existing key preferences; present the new action name.
+		for (auto& Entry : InputConfigDataAsset->AbilityInputActions)
+		{
+			if (Entry.InputTag != RPGGameplayTags::InputTag_MustBeHeld_Block || !Entry.InputAction) continue;
+			Entry.InputActionName = NSLOCTEXT("RPGJustGuard", "InputName", "Just Guard");
+			// All classes share this transient base context. Existing authored mappings
+			// and saved remaps take precedence; the old asset had no Block default.
+			if (auto* Context = InputConfigDataAsset->DefaultMappingContext;
+				Context && !Context->GetMappings().ContainsByPredicate([&Entry](const auto& Mapping)
+				{ return Mapping.Action == Entry.InputAction; }))
+			{
+				Context->MapKey(Entry.InputAction, EKeys::C);
+			}
+		}
 		FRPGQuickSlotInputBindings::ConfigureItemDefaults(*InputConfigDataAsset);
 		if (auto* Settings = URPGGameUserSettings::GetRPGGameUserSettings())
 			FRPGQuickSlotInputBindings::MigrateSavedItemBindings(*SourceInputConfig, *InputConfigDataAsset, Settings->CustomKeyMappings);
@@ -1132,6 +1147,15 @@ void ARPGPlayerController::Input_ShowEquipmentWidget(const FInputActionValue& Va
 void ARPGPlayerController::Input_AbilityInputPressed(FGameplayTag InInputTag)
 {
 	if (WindowInputState->HasOpenWindows()) return;
+	if (InInputTag == RPGGameplayTags::InputTag_MustBeHeld_Block)
+	{
+		// The old action is now an edge-triggered universal defense, not a held GAS block.
+		if (!IsMoveInputIgnored() && !ContentEntryPopup && !GameplayAbandonmentWidget
+			&& !(HUD && (HUD->bIsMenuVisible || HUD->bIsOptionMenuVisible)))
+			if (auto* Guard = GetPawn() ? GetPawn()->FindComponentByClass<URPGJustGuardComponent>() : nullptr)
+				Guard->RequestJustGuard();
+		return;
+	}
 	if (FRPGQuickSlotInputBindings::OwnsAbilityInput(InputConfigDataAsset, InInputTag)) return;
 	if (QuickSlotComponent && QuickSlotComponent->GetActionBarContext()->PressTag(InInputTag)) return;
 	if (PlayerCharacter) PlayerCharacter->GetRPGAbilitySystemComponent()->OnAbilityInputPressed(InInputTag);
@@ -1139,6 +1163,7 @@ void ARPGPlayerController::Input_AbilityInputPressed(FGameplayTag InInputTag)
 
 void ARPGPlayerController::Input_AbilityInputReleased(FGameplayTag InInputTag)
 {
+	if (InInputTag == RPGGameplayTags::InputTag_MustBeHeld_Block) return;
 	if (FRPGQuickSlotInputBindings::OwnsAbilityInput(InputConfigDataAsset, InInputTag)) return;
 	if (QuickSlotComponent) QuickSlotComponent->GetActionBarContext()->ReleaseTag(InInputTag);
 	if (PlayerCharacter) PlayerCharacter->GetRPGAbilitySystemComponent()->OnAbilityInputReleased(InInputTag);

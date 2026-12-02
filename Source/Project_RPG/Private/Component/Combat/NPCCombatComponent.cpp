@@ -2,6 +2,8 @@
 
 
 #include "Component/Combat/NPCCombatComponent.h"
+#include "Component/Combat/RPGJustGuardComponent.h"
+#include "Security/RPGDungeonGameplayAuthority.h"
 #include "Ability/RPGGameplayAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -15,60 +17,36 @@
 
 void UNPCCombatComponent::OnHitTargetActor(AActor* HitActor)
 {
-	if (OverlappedActors.Contains(HitActor))
-	{
-		return;
-	}
-
-	OverlappedActors.AddUnique(HitActor);
-
-	bool bIsValidBlock = false;
-
-	const bool bIsPlayerBlocking =
-		URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(HitActor, RPGGameplayTags::Player_Status_Blocking);
-	const bool bIsMyAttackUnblockable =
-		URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(GetOwningPawn(), RPGGameplayTags::NPC_Status_Unblockable);
-
 	auto* Attacker = GetOwningPawn();
-	if (!bIsMyAttackUnblockable && Attacker && Attacker->HasAuthority())
+	auto* Defender = Cast<APawn>(HitActor);
+	if (!IsValid(Attacker) || !Attacker->HasAuthority() || !IsValid(Defender) ||
+		!Defender->HasAuthority() || IsDungeonGameplayRevoked(Attacker) ||
+		!URPGCombatFunctionLibrary::IsTargetPawnHostile(Attacker, Defender) ||
+		OverlappedActors.Contains(Defender))
+		return;
+
+	// Record each victim independently for this collision window, including a guard.
+	OverlappedActors.AddUnique(Defender);
+	const bool bUnblockable = URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(
+		Attacker, RPGGameplayTags::NPC_Status_Unblockable);
+	if (!bUnblockable)
 	{
-		auto* Defender = Cast<APawn>(HitActor);
-		auto* ASC = Defender && Defender->HasAuthority() ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Defender) : nullptr;
-		auto* Guard = ASC && ASC->GetAvatarActor() == Defender ? Cast<URPGGameplayAbility>(ASC->GetAnimatingAbility()) : nullptr;
-		// This hook receives native NPC weapon and hand overlaps. Area effects
-		// and projectile impacts dispatch through their own server paths.
-		if (Guard && Guard->TryInterceptWeaponHit(*Attacker, *Defender))
-		{
-			return;
-		}
+		auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Defender);
+		auto* Counter = ASC && ASC->GetAvatarActor() == Defender ?
+			Cast<URPGGameplayAbility>(ASC->GetAnimatingAbility()) : nullptr;
+		// A committed class counter retains its original intercept and strike behavior.
+		if (Counter && Counter->TryInterceptWeaponHit(*Attacker, *Defender)) return;
+		if (auto* Guard = Defender->FindComponentByClass<URPGJustGuardComponent>())
+			if (Guard->TryConsumeGuard(*Attacker, *Attacker)) return;
 	}
 
-	if (bIsPlayerBlocking&&!bIsMyAttackUnblockable)
-	{
-		bIsValidBlock = URPGCombatFunctionLibrary::IsValidBlock(GetOwningPawn(), HitActor);
-	}
-
+	// A just guard never dispatches this event, so the existing damage and reaction
+	// paths cannot apply health damage, stagger, knockback or other on-hit effects.
 	FGameplayEventData EventData;
-	EventData.Instigator = GetOwningPawn();
-	EventData.Target = HitActor;
-
-	if (bIsValidBlock)
-	{
-		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
-			HitActor,
-			RPGGameplayTags::Player_Event_SuccessfulBlock,
-			EventData
-		);
-	}
-
-	else
-	{
-		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
-			GetOwningPawn(),
-			RPGGameplayTags::Shared_Event_Hit,
-			EventData
-		);
-	}
+	EventData.Instigator = Attacker;
+	EventData.Target = Defender;
+	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
+		Attacker, RPGGameplayTags::Shared_Event_Hit, EventData);
 }
 
 void UNPCCombatComponent::ToggleBodyCollsionBoxCollision(bool bShouldEnable, EToggleDamageType ToggleDamageType)

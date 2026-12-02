@@ -2,6 +2,7 @@
 
 
 #include "Item/RPGProjectileBase.h"
+#include "Component/Combat/RPGJustGuardComponent.h"
 #include "Combat/RPGCombatImmunityTypes.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -32,6 +33,7 @@ ARPGProjectileBase::ARPGProjectileBase()
 
 	ProjectileCollisionBox = CreateDefaultSubobject<UBoxComponent>(TEXT("ProjectileCollisionBox"));
 	SetRootComponent(ProjectileCollisionBox);
+	CreateDefaultSubobject<URPGJustGuardTelegraphComponent>(TEXT("JustGuardTelegraph"));
 	ProjectileCollisionBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	ProjectileCollisionBox->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	ProjectileCollisionBox->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
@@ -109,6 +111,8 @@ void ARPGProjectileBase::BeginPlay()
 	}
 	Super::BeginPlay();
 	if (!IsValid(this) || bImpactHandled) { return; }
+	if (HasAuthority())
+		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning();
 	if (!HasAuthority() && NetworkFlight.Sequence != 0)
 	{
 		OnRep_NetworkFlight();
@@ -177,6 +181,7 @@ void ARPGProjectileBase::Relaunch(const FVector& Location, const FRotator& Rotat
 
 	if (IsValid(this) && !bImpactHandled)
 	{
+		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning();
 		if (NetworkFlight.Sequence != 0) { ForceNetUpdate(); }
 		if (GetNetMode() != NM_DedicatedServer)
 		{
@@ -237,6 +242,7 @@ void ARPGProjectileBase::EndFlight()
 	{
 		return;
 	}
+	FindComponentByClass<URPGJustGuardTelegraphComponent>()->EndProjectileWarning();
 	if (OwningPoolName.IsNone())
 	{
 		Destroy();
@@ -357,27 +363,19 @@ void ARPGProjectileBase::ProcessProjectileImpact(
 		return;
 	}
 
-	const bool bIsPlayerBlocking =
-		URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(
-			HitPawn,
-			RPGGameplayTags::Player_Status_Blocking);
-	const bool bIsValidBlock = bIsPlayerBlocking &&
-		URPGCombatFunctionLibrary::IsValidBlock(this, HitPawn);
-
+	// Guard is resolved before the authoritative damage and hit reaction call.
+	if (auto* Guard = HitPawn->FindComponentByClass<URPGJustGuardComponent>())
+	{
+		if (GetInstigator() && Guard->TryConsumeGuard(*GetInstigator(), *this))
+		{
+			EndFlight();
+			return;
+		}
+	}
 	FGameplayEventData Data;
 	Data.Instigator = this;
 	Data.Target = HitPawn;
-	if (bIsValidBlock)
-	{
-		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
-			HitPawn,
-			RPGGameplayTags::Player_Event_SuccessfulBlock,
-			Data);
-	}
-	else
-	{
-		HandleApplyProjectileDamage(HitPawn, ServerHit, Data);
-	}
+	HandleApplyProjectileDamage(HitPawn, ServerHit, Data);
 
 	EndFlight();
 }

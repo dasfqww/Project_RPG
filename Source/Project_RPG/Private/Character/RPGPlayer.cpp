@@ -1,6 +1,7 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Character/RPGPlayer.h"
+#include "Component/Combat/RPGJustGuardComponent.h"
 #include "Riding/RPGRidingComponent.h"
 #include "Riding/RPGRidingPresentationComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
@@ -69,6 +70,7 @@ ARPGPlayer::ARPGPlayer(const FObjectInitializer& ObjectInitializer):
 	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
 
 	PlayerCombatComponent = CreateDefaultSubobject<UPlayerCombatComponent>(TEXT("PlayerCombatComp"));
+	CreateDefaultSubobject<URPGJustGuardComponent>(TEXT("JustGuard"));
     CreateDefaultSubobject<URPGRidingComponent>(TEXT("Riding"));
     CreateDefaultSubobject<URPGRidingPresentationComponent>(TEXT("RidingPresentation"));
 	WeaponLoadoutComponent = CreateDefaultSubobject<URPGPlayerWeaponLoadoutComponent>(TEXT("WeaponLoadoutComponent"));
