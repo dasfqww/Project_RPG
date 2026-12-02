@@ -1,4 +1,5 @@
 #include "RPGDynamicSky.h"
+#include "RPGSkyRainComponent.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -60,6 +61,7 @@ ARPGDynamicSky::ARPGDynamicSky()
 	NightExposure->BlendWeight = 0.0f;
 	NightExposure->Settings.bOverride_AutoExposureBias = true;
 	NightExposure->Settings.AutoExposureBias = -3.0f;
+	Rain = CreateDefaultSubobject<URPGSkyRainComponent>(TEXT("Rain"));
 }
 
 void ARPGDynamicSky::OnConstruction(const FTransform& Transform)
@@ -94,6 +96,7 @@ void ARPGDynamicSky::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
 	ApplyWeatherOverrides(0.0f);
+	Rain->SetRainAmount(0.0f);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -178,10 +181,20 @@ float ARPGDynamicSky::GetOvercastAmountAt(double ServerSeconds) const
 	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::AmountFor(InitialWeather) : Weather.AmountAt(ServerSeconds);
 }
 
+float ARPGDynamicSky::GetRainAmount() const
+{
+	return GetRainAmountAt(GetServerSeconds());
+}
+
+float ARPGDynamicSky::GetRainAmountAt(double ServerSeconds) const
+{
+	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::RainFor(InitialWeather) : Weather.RainAt(ServerSeconds);
+}
+
 void ARPGDynamicSky::SetWeather(ERPGSkyWeather Preset, float TransitionSeconds)
 {
 	if (!HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld() || !FMath::IsFinite(TransitionSeconds) || TransitionSeconds < 0.0f ||
-		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast))
+		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast && Preset != ERPGSkyWeather::Rain))
 	{
 		return;
 	}
@@ -194,9 +207,12 @@ void ARPGDynamicSky::SetWeather(ERPGSkyWeather Preset, float TransitionSeconds)
 	}
 
 	Weather.StartAmount = GetOvercastAmountAt(Now);
+	Weather.StartRainAmount = GetRainAmountAt(Now);
 	Weather.Target = Preset;
 	Weather.StartServerSeconds = Now;
-	Weather.DurationSeconds = Weather.StartAmount == FRPGSkyWeatherTransition::AmountFor(Preset) ? 0.0f : TransitionSeconds;
+	const bool bAtTarget = Weather.StartAmount == FRPGSkyWeatherTransition::AmountFor(Preset) &&
+		Weather.StartRainAmount == FRPGSkyWeatherTransition::RainFor(Preset);
+	Weather.DurationSeconds = bAtTarget ? 0.0f : TransitionSeconds;
 	ScheduleWeatherCompletion(Now);
 	ForceNetUpdate();
 	RefreshPresentation();
@@ -254,6 +270,7 @@ void ARPGDynamicSky::RefreshPresentation()
 	const double Hour = Clock.AnchorServerSeconds >= 0.0 ? Clock.HourAt(Now) : FRPGSkyClock::WrapHours(InitialHour);
 	ApplyLighting(Hour, Overcast);
 	ApplyWeatherOverrides(Overcast);
+	Rain->SetRainAmount(bGameWorld ? GetRainAmountAt(Now) : 0.0f);
 	// A client's server-time estimate can move backward. Keep sampling until the server confirms the endpoint.
 	SetActorTickEnabled(bGameWorld && (Clock.CycleSeconds > 0.0 || Weather.DurationSeconds > 0.0f));
 }

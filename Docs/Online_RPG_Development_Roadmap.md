@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-02 `RPGDynamicSky.Rain`으로 흐린 하늘에서 비가 내리고 그치는 전환을 동기화한다. 도중 입장과 전환 되돌리기, 지붕 아래에서 비가 멎는 화면과 가까운 벽에 가려지는 빗줄기, Windows 쿠킹의 강우 머티리얼을 확인했다. [강우 미리보기](../Plugins/RPGDynamicSky/README.md#비).
+
 - [x] 2026-12-02 `RPGDynamicSky.SetWeather`로 맑음과 흐림 사이의 구름·안개·직사광·그림자를 전환한다. Iris 전용 서버와 클라이언트 2개에서 도중 입장, 시각 보정, 진행 중 되돌리기와 즉시 전환을 확인했다. [미리보기와 날씨 명령](../Plugins/RPGDynamicSky/README.md#맑음과-흐림).
 
 - [x] 2026-12-02 `RPGDynamicSky` 플러그인과 해시계 미리보기 맵을 추가했다. 태양·달·구름과 낮·밤 순환, 고정 시각, UTC 시작 위상, Iris 도중 입장을 지원한다. 에디터 모듈 링크·게임 모듈 컴파일, 정오·일몰·자정 렌더 및 전용 서버와 클라이언트 2개에서 시각 전환을 확인했다. [미리보기 및 배치](../Plugins/RPGDynamicSky/README.md).
@@ -1059,6 +1061,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| dynamic-sky-rain-03 | 흐린 하늘에서 비가 내리고 그치는 전환과 가림 처리 | Plugins/RPGDynamicSky의 강우 소스·설정·셰이더·머티리얼·검사·README, 이 표 본인 행·12절 한 항목 | UE 5.8.4 자동화 3건, D3D11 빗줄기 12프레임과 지붕·전경 가림, Iris 전용 서버와 2클라이언트, Windows 쿠킹과 새 에디터의 설치 모듈 확인. 임시 10,829,331,086바이트 정리. Saved/BuildChecks/SkyRain03/Result.json | 구현·검증·정리 완료. 본인 15경로의 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 확인 시 예약 해제 |
 | common-just-guard-latency-02 | 공통 저스트 가드 네트워크 지연 시각 예고 보완 및 늦은 입력 검증 | RPGJustGuardComponent.h/.cpp, RPGJustGuardTests.cpp, RPGJustGuardNetworkProbe.cpp, Scripts/Network/Run-JustGuardNetworkTest.ps1, Docs/COMMON_JUST_GUARD.md, 본인 행 | RTT200ms baseline 파티원 실패 재현, 로컬 RTT 표시 전환만 최대0.18초 조정. UE5.8.4 UHT·격리 CPP/링크, native 공통3·대검1 성공. 실제 Iris 전용 서버/2클라 RTT50·100·200 무손실 및 RTT100+손실5% 4조건 정상2타격·늦은 입력 피해 유지 성공. RTT200+손실5% 실패 관측/진단 적중 51.2085s, 수신 51.3758s(167.3ms 늦음)·소급 방어 없음. 임시 3,903,623,864 bytes·정션12 정리. Saved/BuildChecks/CommonJustGuardLatency02/Completion.json | 구현·검증·정리 완료 · 서버 0.32초 권위 창 보존 · 본인 6경로 및 이 행만 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋의 원격 일치 확인 시 자동 해제 |
 | mine-water-splash-audio-06 | 폐광 점프 착지 물보라에 낙하 속도별 공간음 연결 | SeepPool.h/.cpp, Content/Environment/MineWater/{BP_SeepPool,SW_SeepLanding,Source/SeepLanding.wav}, 본인 행 | UE 5.8 모듈 링크 및 4맵 16곳 재로드. 입문1 일반·높은 착지 각 1회, 마른 바닥·발판 0회. 녹음 음높이 1.006배/0.874배. Iris 2클라 관찰 거리 7.57m 재생·31.11m 무음. Saved/BuildChecks/MineWaterSplashAudio06에 녹음·결과 보존, 임시·자동 임포트 중복 477,243,906바이트 정리 | 구현·검증 완료. main index/ref 및 origin/main 본인 6경로 순차 게시 예약, 원격 일치 시 해제 |
 | common-just-guard-01 | 전 직업 공통 서버 저스트 가드 및 실제 멀티플레이 검증 | 신규 RPGJustGuardComponent.h/.cpp, RPGJustGuardTests.cpp, RPGJustGuardNetworkProbe.cpp, NPCCombatComponent.cpp, RPGPlayer.cpp, RPGNonPlayerCharacter.cpp, RPGPlayerController.cpp, RPGProjectileBase.cpp, BP_PlayerWeapon.uasset, Scripts/Network/Run-JustGuardNetworkTest.ps1, Docs/COMMON_JUST_GUARD.md, 본인 행 | UE 5.8.4 UHT·변경 CPP 및 격리 모듈 링크, native 공통2·대검1 성공(공통 오류/경고0). BP 지급 제거 재로드/컴파일, 실제 C 입력 바인딩. Iris 전용 서버/두 클라이언트 자연 적중 2회 HP 100→100/100→95 및 100→100/95→95, 성공2/1·소유자 행동제어0·양쪽 가드 몽타주 확인, D3D11 예고/성공 불꽃 캡처. 임시 5,688,362,333 bytes 및 정션66 정리, 원본 DLL·이단 패링 보존. Saved/BuildChecks/CommonJustGuard01/Completion.json | 구현·검증·정리 완료 · 본인 12경로와 이 행만 main index/ref 및 origin/main 순차 게시 예약, 이 행 포함 커밋의 원격 일치 확인 시 자동 해제 |

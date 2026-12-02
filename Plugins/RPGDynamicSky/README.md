@@ -36,3 +36,17 @@ ke RPGDynamicSky SetTimeOfDayHours 12
 ke RPGDynamicSky SetWeather Overcast 8
 ke RPGDynamicSky SetWeather Clear 8
 ```
+
+## 비
+
+서버에서 **Set Weather**의 프리셋을 **Rain**으로 지정하면 흐린 하늘에 비가 내린다. **Overcast**로 바꾸면 구름은 그대로 두고 비만 그친다. 전환 중에는 현재 구름량과 강우량에서 이어지며, **Get Rain Amount**로 강우량을 0부터 1까지 읽을 수 있다. 시작부터 비가 오는 레벨은 하늘 액터의 **Initial Weather**를 **Rain**으로 설정한다.
+
+미리보기 맵의 Standalone 콘솔에서 다음 명령으로 비가 시작되고 그치는 모습을 확인할 수 있다.
+
+```text
+ke RPGDynamicSky SetWeather Overcast 0
+ke RPGDynamicSky SetWeather Rain 8
+ke RPGDynamicSky SetWeather Overcast 4
+```
+
+빗줄기는 각 카메라 주변의 월드 좌표에서 떨어지며 앞에 있는 물체의 깊이에 가려진다. **Rain** 컴포넌트는 기본적으로 카메라 위 50m까지 **Visibility** 채널을 검사한다. 지붕의 충돌이 이 채널을 막으면 지붕 아래의 카메라에서 비가 사라진다. 레벨에 맞게 **Shelter Trace Channel**이나 **Shelter Trace Height**를 조절할 수 있으며, 높이를 0으로 설정하면 지붕 검사를 끈다.

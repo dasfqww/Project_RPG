@@ -11,6 +11,7 @@ class UExponentialHeightFogComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPostProcessComponent;
+class URPGSkyRainComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -82,6 +83,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
 	TObjectPtr<UPostProcessComponent> NightExposure;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
+	TObjectPtr<URPGSkyRainComponent> Rain;
+
 	UFUNCTION(BlueprintPure, Category="Sky|Clock")
 	double GetTimeOfDayHours() const;
 
@@ -103,6 +107,10 @@ public:
 	/** Current weather blend, from clear (0) to overcast (1). */
 	UFUNCTION(BlueprintPure, Category="Sky|Weather")
 	float GetOvercastAmount() const;
+
+	/** Current precipitation intensity, from dry (0) to full rainfall (1). */
+	UFUNCTION(BlueprintPure, Category="Sky|Weather")
+	float GetRainAmount() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -140,6 +148,7 @@ private:
 
 	double GetServerSeconds() const;
 	float GetOvercastAmountAt(double ServerSeconds) const;
+	float GetRainAmountAt(double ServerSeconds) const;
 	void ScheduleWeatherCompletion(double ServerSeconds);
 	void FinishWeatherTransition();
 	void InitializeClockIfNeeded(double ServerSeconds);

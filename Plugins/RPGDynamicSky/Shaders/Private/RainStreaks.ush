@@ -1,0 +1,60 @@
+#pragma once
+
+float3 RPGSkyRainHash(float3 cell)
+{
+	// Both the lattice and the hash repeat after 256 cells.
+	cell = frac(cell / 256.0) * 256.0;
+	float3 h = frac(cell * float3(0.1031, 0.1030, 0.0973));
+	h += dot(h, h.yxz + 33.33);
+	return frac((h.xxy + h.yxx) * h.zyx);
+}
+
+// The third axis is the plane normal. Intersect a few world-space layers along the view ray.
+float RPGSkyRainLayers(float3 eye, float3 ray, float3 velocity, float time, float sceneDistance,
+	float wetness, float seed, float pixelAngle)
+{
+	float facing = abs(ray.z);
+	if (facing < 0.18)
+		return 0.0;
+
+	const float3 spacing = float3(52.0, 72.0, 205.0);
+	float3 origin = frac((eye / spacing - time * (velocity / spacing)) / 256.0) * (256.0 * spacing);
+	float layer = floor(origin.z / spacing.z) + step(0.0, ray.z);
+	float2 axis = normalize(velocity.xy);
+	float projectedSpeed = length(velocity.xy) / length(velocity);
+	float strength = 0.0;
+	[loop]
+	for (int index = 0; index < 5; ++index)
+	{
+		float distance = (layer * spacing.z - origin.z) / ray.z;
+		if (distance > min(sceneDistance, 1150.0))
+			break;
+		float2 uv = (origin.xy + distance * ray.xy) / spacing.xy;
+		float3 random = RPGSkyRainHash(float3(floor(uv), layer + seed));
+		float2 delta = (frac(uv) - lerp(0.22, 0.78, random.xy)) * spacing.xy;
+		float halfLength = lerp(5.0, 12.0, random.y) * projectedSpeed;
+		float along = clamp(dot(delta, axis), -halfLength, halfLength);
+		float width = lerp(0.22, 0.48, random.x);
+		float footprint = max(0.12, distance * pixelAngle);
+		float shape = saturate(0.5 + (width - length(delta - axis * along)) / footprint);
+		float taper = 1.0 - 0.65 * abs(along) / max(halfLength, 0.001);
+		float density = smoothstep(random.z - 0.10, random.z + 0.10, wetness * 1.12);
+		float fade = smoothstep(95.0, 205.0, distance) * (1.0 - smoothstep(700.0, 1150.0, distance));
+		strength += shape * taper * density * fade * saturate(width * 1.8 / footprint);
+		layer += sign(ray.z);
+	}
+	return strength * smoothstep(0.18, 0.60, facing);
+}
+
+float3 RPGSkyRainComposite(float3 color, float3 eye, float3 ray, float depth, float time, float wetness,
+	float3 viewForward, float pixelAngle)
+{
+	const float3 velocity = float3(85.0, -32.0, -820.0);
+	float sceneDistance = depth / max(0.035, dot(ray, viewForward));
+	float rain = RPGSkyRainLayers(eye.yzx, ray.yzx, velocity.yzx, time, sceneDistance, wetness, 37.0, pixelAngle);
+	rain += RPGSkyRainLayers(eye.xzy, ray.xzy, velocity.xzy, time, sceneDistance, wetness, 107.0, pixelAngle);
+	rain += RPGSkyRainLayers(eye.xyz, ray.xyz, velocity.xyz, time, sceneDistance, wetness, 191.0, pixelAngle);
+	float luminance = saturate(dot(color, float3(0.2126, 0.7152, 0.0722)));
+	float3 glint = (0.14 + 0.64 * sqrt(luminance)) * float3(0.82, 0.91, 1.0);
+	return lerp(color, color * 0.61 + glint, saturate(0.85 * rain * sqrt(wetness)));
+}

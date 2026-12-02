@@ -3,7 +3,7 @@
 	"Version": 1,
 	"VersionName": "1.0",
 	"FriendlyName": "RPG Dynamic Sky",
-	"Description": "A placeable day/night sky driven by a replicated world clock.",
+	"Description": "A placeable day/night sky with synchronized cloud cover and rainfall.",
 	"Category": "Rendering",
 	"CanContainContent": true,
 	"EnabledByDefault": false,
@@ -11,7 +11,7 @@
 		{
 			"Name": "RPGDynamicSky",
 			"Type": "Runtime",
-			"LoadingPhase": "Default"
+			"LoadingPhase": "PostConfigInit"
 		}
 	]
 }

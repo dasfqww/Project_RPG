@@ -7,7 +7,8 @@ UENUM(BlueprintType)
 enum class ERPGSkyWeather : uint8
 {
 	Clear,
-	Overcast
+	Overcast,
+	Rain
 };
 
 /** The server replicates transition boundaries. Clients sample the blend using GameState's server time. */
@@ -20,6 +21,9 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 	float StartAmount = 0.0f;
 
 	UPROPERTY()
+	float StartRainAmount = 0.0f;
+
+	UPROPERTY()
 	ERPGSkyWeather Target = ERPGSkyWeather::Clear;
 
 	UPROPERTY()
@@ -28,7 +32,12 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 	UPROPERTY()
 	float DurationSeconds = 0.0f;
 
-	static float AmountFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Overcast ? 1.0f : 0.0f; }
+	static float AmountFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Clear ? 0.0f : 1.0f; }
+	static float RainFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Rain ? 1.0f : 0.0f; }
 	float AmountAt(double ServerSeconds) const;
+	float RainAt(double ServerSeconds) const;
 	bool IsActiveAt(double ServerSeconds) const;
+
+private:
+	float BlendAt(double ServerSeconds) const;
 };
