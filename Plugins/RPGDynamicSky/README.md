@@ -21,3 +21,18 @@
 서버의 Blueprint에서 **Set Time Of Day Hours**로 시각을 바꾸고, **Set Day Length Minutes**로 현재 시각을 유지하며 속도를 바꾼다. 예를 들어 보스 등장 연출에서는 길이를 0으로 설정한 다음 시각을 18로 바꾸면 석양에 멈춘다. 양수의 길이를 주면 그 시각부터 다시 진행한다.
 
 클라이언트는 복제된 기준 시각·주기와 GameState의 서버 시간을 사용하며 도중에 입장해도 같은 하늘을 본다. 런타임 값은 **Get Time Of Day Hours**, **Get Current Day Length Minutes**로 읽는다.
+
+## 맑음과 흐림
+
+**Initial Weather**는 Play가 시작될 때 적용할 날씨다. **Clear**는 레벨에서 설정한 구름과 안개를 사용한다. **Overcast**는 같은 구름층의 면적을 넓히고 안개를 짙게 하며 태양광과 달빛을 줄인다. 구름이 덮일수록 그림자 대비도 낮아진다. 액터의 **Sky → Weather**에서 구름량 증가분, 안개 밀도 증가분, 직사광 비율을 조절할 수 있다. 커스텀 볼륨 머티리얼에는 `Cloud_GlobalCoverage` 스칼라 파라미터를 제공하면 구름량도 함께 변한다.
+
+서버 Blueprint의 **Set Weather**에 프리셋과 전환 시간(초)을 전달한다. 0초면 즉시 바뀐다. 진행 중 반대 날씨를 지정하면 현재 혼합 비율에서 되돌아가고, 같은 목표를 다시 지정하면 진행 중인 전환이 이어진다. **Get Overcast Amount**는 맑음 0부터 흐림 1까지의 현재 비율을 반환한다. 날씨는 월드 시간을 사용하므로 하늘 시계를 고정해도 계속 변한다. 서버가 전환 시작과 종료를 알리므로 중간에 입장한 클라이언트도 같은 시간 기준으로 구름과 조명을 갱신한다.
+
+미리보기 맵의 Standalone Play에서 게임 콘솔에 다음 명령을 한 줄씩 입력하면 변화를 비교할 수 있다. 처음 두 줄은 정오로 고정하고, 마지막 줄은 구름이 덮이는 도중에도 입력할 수 있다.
+
+```text
+ke RPGDynamicSky SetDayLengthMinutes 0
+ke RPGDynamicSky SetTimeOfDayHours 12
+ke RPGDynamicSky SetWeather Overcast 8
+ke RPGDynamicSky SetWeather Clear 8
+```

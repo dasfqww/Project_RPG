@@ -9,8 +9,10 @@
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/DateTime.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 
 ARPGDynamicSky::ARPGDynamicSky()
 {
@@ -65,7 +67,8 @@ void ARPGDynamicSky::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		ApplyLighting(GetTimeOfDayHours());
+		const bool bGameWorld = GetWorld() && GetWorld()->IsGameWorld();
+		ApplyLighting(GetTimeOfDayHours(), bGameWorld ? GetOvercastAmount() : 0.0f);
 	}
 }
 
@@ -73,10 +76,25 @@ void ARPGDynamicSky::BeginPlay()
 {
 	if (HasAuthority())
 	{
-		InitializeClockIfNeeded(GetServerSeconds());
+		const double Now = GetServerSeconds();
+		InitializeClockIfNeeded(Now);
+		if (Weather.StartServerSeconds < 0.0)
+		{
+			Weather.StartServerSeconds = Now;
+			Weather.Target = InitialWeather;
+		}
+		ScheduleWeatherCompletion(Now);
 	}
-	RefreshClockPresentation();
 	Super::BeginPlay();
+	// BeginPlay registers the actor tick. Apply the clock and weather after registration.
+	RefreshPresentation();
+}
+
+void ARPGDynamicSky::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
+	ApplyWeatherOverrides(0.0f);
+	Super::EndPlay(EndPlayReason);
 }
 
 void ARPGDynamicSky::InitializeClockIfNeeded(double ServerSeconds)
@@ -147,37 +165,106 @@ void ARPGDynamicSky::SetClock(double Hour, double ServerSeconds, double CycleSec
 	Clock.AnchorServerSeconds = ServerSeconds;
 	Clock.CycleSeconds = CycleSeconds;
 	ForceNetUpdate();
-	RefreshClockPresentation();
+	RefreshPresentation();
+}
+
+float ARPGDynamicSky::GetOvercastAmount() const
+{
+	return GetOvercastAmountAt(GetServerSeconds());
+}
+
+float ARPGDynamicSky::GetOvercastAmountAt(double ServerSeconds) const
+{
+	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::AmountFor(InitialWeather) : Weather.AmountAt(ServerSeconds);
+}
+
+void ARPGDynamicSky::SetWeather(ERPGSkyWeather Preset, float TransitionSeconds)
+{
+	if (!HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld() || !FMath::IsFinite(TransitionSeconds) || TransitionSeconds < 0.0f ||
+		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast))
+	{
+		return;
+	}
+
+	const double Now = GetServerSeconds();
+	if (Weather.StartServerSeconds >= 0.0 && Weather.Target == Preset &&
+		(TransitionSeconds > 0.0f || !Weather.IsActiveAt(Now)))
+	{
+		return;
+	}
+
+	Weather.StartAmount = GetOvercastAmountAt(Now);
+	Weather.Target = Preset;
+	Weather.StartServerSeconds = Now;
+	Weather.DurationSeconds = Weather.StartAmount == FRPGSkyWeatherTransition::AmountFor(Preset) ? 0.0f : TransitionSeconds;
+	ScheduleWeatherCompletion(Now);
+	ForceNetUpdate();
+	RefreshPresentation();
+}
+
+void ARPGDynamicSky::ScheduleWeatherCompletion(double ServerSeconds)
+{
+	if (Weather.IsActiveAt(ServerSeconds))
+	{
+		const float Remaining = static_cast<float>(Weather.StartServerSeconds + Weather.DurationSeconds - ServerSeconds);
+		GetWorldTimerManager().SetTimer(WeatherCompletionTimer, this, &ARPGDynamicSky::FinishWeatherTransition, Remaining, false);
+	}
+	else
+	{
+		GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
+		Weather.DurationSeconds = 0.0f;
+	}
+}
+
+void ARPGDynamicSky::FinishWeatherTransition()
+{
+	Weather.DurationSeconds = 0.0f;
+	ForceNetUpdate();
+	RefreshPresentation();
 }
 
 void ARPGDynamicSky::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ARPGDynamicSky, Clock);
+	DOREPLIFETIME(ARPGDynamicSky, Weather);
 }
 
 void ARPGDynamicSky::OnRep_Clock()
 {
-	RefreshClockPresentation();
+	RefreshPresentation();
 }
 
-void ARPGDynamicSky::RefreshClockPresentation()
+void ARPGDynamicSky::OnRep_Weather()
 {
-	const bool bShowSky = GetNetMode() != NM_DedicatedServer;
-	SetActorTickEnabled(bShowSky && Clock.CycleSeconds > 0.0);
-	if (bShowSky)
+	RefreshPresentation();
+}
+
+void ARPGDynamicSky::RefreshPresentation()
+{
+	if (GetNetMode() == NM_DedicatedServer)
 	{
-		ApplyLighting(GetTimeOfDayHours());
+		SetActorTickEnabled(false);
+		return;
 	}
+
+	const double Now = GetServerSeconds();
+	const bool bGameWorld = GetWorld() && GetWorld()->IsGameWorld();
+	const float Overcast = bGameWorld ? GetOvercastAmountAt(Now) : 0.0f;
+	const double Hour = Clock.AnchorServerSeconds >= 0.0 ? Clock.HourAt(Now) : FRPGSkyClock::WrapHours(InitialHour);
+	ApplyLighting(Hour, Overcast);
+	ApplyWeatherOverrides(Overcast);
+	// A client's server-time estimate can move backward. Keep sampling until the server confirms the endpoint.
+	SetActorTickEnabled(bGameWorld && (Clock.CycleSeconds > 0.0 || Weather.DurationSeconds > 0.0f));
 }
 
 void ARPGDynamicSky::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	ApplyLighting(GetTimeOfDayHours());
+	RefreshPresentation();
 }
 
-void ARPGDynamicSky::ApplyLighting(double Hour)
+void ARPGDynamicSky::ApplyLighting(double Hour, float Overcast)
 {
 	// Light rays point down at noon. Using the same angle through midnight keeps the orbit continuous.
 	const double Angle = (Hour - 6.0) * 15.0;
@@ -188,8 +275,9 @@ void ARPGDynamicSky::ApplyLighting(double Hour)
 	const float Height = -Sun->GetForwardVector().Z;
 	const float SunWeight = FMath::SmoothStep(-0.12f, 0.16f, Height);
 	const float MoonWeight = FMath::SmoothStep(-0.08f, 0.16f, -Height);
-	Sun->SetIntensity(SunIntensity * SunWeight);
-	Moon->SetIntensity(MoonIntensity * MoonWeight);
+	const float DirectLightScale = FMath::Lerp(1.0f, OvercastDirectLightScale, Overcast);
+	Sun->SetIntensity(SunIntensity * SunWeight * DirectLightScale);
+	Moon->SetIntensity(MoonIntensity * MoonWeight * DirectLightScale);
 	Sun->SetForwardShadingPriority(Height >= 0.0f ? 1 : 0);
 	Moon->SetForwardShadingPriority(Height < 0.0f ? 1 : 0);
 
@@ -197,5 +285,57 @@ void ARPGDynamicSky::ApplyLighting(double Hour)
 	NightExposure->BlendWeight = 1.0f - Daylight;
 	const FLinearColor NightFog(0.008f, 0.013f, 0.03f);
 	const FLinearColor DayFog(0.45f, 0.58f, 0.72f);
-	HeightFog->SetFogInscatteringColor(FMath::Lerp(NightFog, DayFog, Daylight));
+	HeightFog->SetFogInscatteringColor(FMath::Lerp(NightFog, DayFog, Daylight).Desaturate(0.7f * Overcast));
+}
+
+void ARPGDynamicSky::ApplyWeatherOverrides(float Overcast)
+{
+	// A deferred spawn or initial replication can set weather before the cloud material is registered.
+	if (LastAppliedOvercast == Overcast || (Overcast > 0.0f && !Clouds->IsRegistered()))
+	{
+		return;
+	}
+
+	static const FName CoverageParameter(TEXT("Cloud_GlobalCoverage"));
+	if (LastAppliedOvercast == 0.0f)
+	{
+		ClearFogDensity = HeightFog->FogDensity;
+		ClearSunShadowAmount = Sun->ShadowAmount;
+		ClearMoonShadowAmount = Moon->ShadowAmount;
+		UMaterialInterface* Source = Clouds->GetMaterial();
+		if (Source && Source->GetScalarParameterValue(CoverageParameter, ClearCloudCoverage))
+		{
+			ClearCloudMaterial = Source;
+			UMaterialInstanceDynamic* SourceInstance = Cast<UMaterialInstanceDynamic>(Source);
+			UMaterialInterface* Parent = SourceInstance ? SourceInstance->Parent.Get() : Source;
+			WeatherCloudMaterial = UMaterialInstanceDynamic::Create(Parent, this);
+			if (SourceInstance)
+			{
+				WeatherCloudMaterial->CopyParameterOverrides(SourceInstance);
+			}
+			Clouds->SetMaterial(WeatherCloudMaterial);
+		}
+	}
+
+	HeightFog->SetFogDensity(ClearFogDensity + Overcast * OvercastFogDensityIncrease);
+	const float ShadowScale = FMath::Lerp(1.0f, 0.25f, Overcast);
+	Sun->SetShadowAmount(ClearSunShadowAmount * ShadowScale);
+	Moon->SetShadowAmount(ClearMoonShadowAmount * ShadowScale);
+	if (WeatherCloudMaterial && Clouds->GetMaterial() == WeatherCloudMaterial)
+	{
+		if (Overcast > 0.0f)
+		{
+			WeatherCloudMaterial->SetScalarParameterValue(CoverageParameter, ClearCloudCoverage + Overcast * OvercastCoverageIncrease);
+		}
+		else
+		{
+			Clouds->SetMaterial(ClearCloudMaterial);
+		}
+	}
+	if (Overcast == 0.0f)
+	{
+		WeatherCloudMaterial = nullptr;
+		ClearCloudMaterial = nullptr;
+	}
+	LastAppliedOvercast = Overcast;
 }

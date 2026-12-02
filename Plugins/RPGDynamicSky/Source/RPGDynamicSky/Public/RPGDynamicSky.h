@@ -3,10 +3,13 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RPGSkyClock.h"
+#include "RPGSkyWeather.h"
 #include "RPGDynamicSky.generated.h"
 
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
@@ -42,6 +45,20 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Lighting", meta=(ClampMin="0", Units="lux"))
 	float MoonIntensity = 0.12f;
+
+	/** Weather at the start of play. Clear uses the level's authored clouds and fog. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather")
+	ERPGSkyWeather InitialWeather = ERPGSkyWeather::Clear;
+
+	/** Added to the cloud material's Cloud_GlobalCoverage at full overcast. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="0", UIMax="2"))
+	float OvercastCoverageIncrease = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="0", ClampMax="1"))
+	float OvercastDirectLightScale = 0.35f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="0", UIMax="0.05"))
+	float OvercastFogDensityIncrease = 0.02f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
 	TObjectPtr<UDirectionalLightComponent> Sun;
@@ -79,23 +96,55 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Clock")
 	void SetDayLengthMinutes(float Minutes);
 
+	/** Start or reverse a transition in world-time seconds. Zero applies the preset immediately. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
+	void SetWeather(ERPGSkyWeather Preset, float TransitionSeconds = 8.0f);
+
+	/** Current weather blend, from clear (0) to overcast (1). */
+	UFUNCTION(BlueprintPure, Category="Sky|Weather")
+	float GetOvercastAmount() const;
+
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	UPROPERTY(Transient, ReplicatedUsing=OnRep_Clock)
 	FRPGSkyClock Clock;
 
+	UPROPERTY(Transient, ReplicatedUsing=OnRep_Weather)
+	FRPGSkyWeatherTransition Weather;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> ClearCloudMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> WeatherCloudMaterial;
+
+	float ClearCloudCoverage = 0.0f;
+	float ClearFogDensity = 0.0f;
+	float ClearSunShadowAmount = 1.0f;
+	float ClearMoonShadowAmount = 1.0f;
+	float LastAppliedOvercast = 0.0f;
+	FTimerHandle WeatherCompletionTimer;
+
 	UFUNCTION()
 	void OnRep_Clock();
 
+	UFUNCTION()
+	void OnRep_Weather();
+
 	double GetServerSeconds() const;
+	float GetOvercastAmountAt(double ServerSeconds) const;
+	void ScheduleWeatherCompletion(double ServerSeconds);
+	void FinishWeatherTransition();
 	void InitializeClockIfNeeded(double ServerSeconds);
 	void SetClock(double Hour, double ServerSeconds, double CycleSeconds);
-	void RefreshClockPresentation();
-	void ApplyLighting(double Hour);
+	void RefreshPresentation();
+	void ApplyLighting(double Hour, float Overcast);
+	void ApplyWeatherOverrides(float Overcast);
 };
