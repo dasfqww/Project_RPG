@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-02 Dynamic Sky 빗소리가 강우량과 효과음 설정을 따르며 지붕 아래에서는 작고 먹먹해진다. 미리보기 맵에서 실외·지붕 아래·실외 왕복을 녹음하고 전용 서버와 두 클라이언트에서 도중 접속과 비가 그친 뒤의 정지를 확인했다. [빗소리 설정](../Plugins/RPGDynamicSky/README.md#빗소리).
+
 - [x] 2026-12-02 `RPGDynamicSky.Rain`으로 흐린 하늘에서 비가 내리고 그치는 전환을 동기화한다. 도중 입장과 전환 되돌리기, 지붕 아래에서 비가 멎는 화면과 가까운 벽에 가려지는 빗줄기, Windows 쿠킹의 강우 머티리얼을 확인했다. [강우 미리보기](../Plugins/RPGDynamicSky/README.md#비).
 
 - [x] 2026-12-02 `RPGDynamicSky.SetWeather`로 맑음과 흐림 사이의 구름·안개·직사광·그림자를 전환한다. Iris 전용 서버와 클라이언트 2개에서 도중 입장, 시각 보정, 진행 중 되돌리기와 즉시 전환을 확인했다. [미리보기와 날씨 명령](../Plugins/RPGDynamicSky/README.md#맑음과-흐림).
@@ -1061,6 +1063,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| dynamic-sky-rain-audio-04 | 강우량과 지붕 가림에 맞춰 로컬 빗소리 재생 | Plugins/RPGDynamicSky의 RPGSkyRainComponent.h/.cpp, Content/Weather/SW_RainLoop.uasset, SourceArt/Audio/SW_RainLoop.wav, README 및 이 표 본인 행·12절 한 항목 | UE 5.8.4 에디터 링크·게임 모듈 컴파일, 믹서 녹음에서 지붕 아래 14.5 dB 감소·효과음 음소거·복귀, Iris 서버와 2클라이언트 도중 접속, Windows 쿠킹 및 새 에디터 설치본 자동화 3건 확인. 임시 8,640,454,753바이트 정리. Saved/BuildChecks/SkyRainAudio04/Result.json | 구현·검증·정리 완료. 본인 6경로의 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 확인 시 예약 해제 |
 | field-water-minimap-02 | 실제 수면과 둑 경계에 맞춰 외곽 필드 원형 미니맵에 호수·물길 표시 | Content/Minimap/T_FieldMinimap.png·.uasset, Docs/PLAYER_MINIMAP.md, 이 표 본인 행 | UE 5.8 D3D11 마을 문 왕복 및 호수·강 HUD 확인. 수면 4,950픽셀이 연결됐고 게시용·로컬 에셋을 각각 다시 열어 원본 262,144픽셀과 일치 확인. Saved/BuildChecks/FieldWaterMinimap02에 화면·결과 보관, 임시 201,663,863바이트 정리 | 구현·검증·정리 완료. 본인 4경로의 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋의 원격 일치 시 해제 |
 | common-just-guard-delivery-03 | 공통 저스트 가드의 시간 민감 입력 손실 대응·서버 중복 제거 | RPGJustGuardComponent.h/.cpp, RPGJustGuardTests.cpp, Scripts/Network/Run-JustGuardNetworkTest.ps1, Docs/COMMON_JUST_GUARD.md, 본인 행만 | 격리 모듈 A6AF7AB2…2C7D4 native 5/5·실제 Iris 서버+2클라이언트 최종 5/5(RTT 200ms·5% 두 번 포함), 고유 입력 4회/실행·중복 6~8 폐기·파티 독립·늦은 입력 피해 유지·대검 보존. 첫 송신 강제 생략 진단 RTT100ms 통과, RTT200ms+5% 일부 적중 뒤 도착 실패 기록. 자기 3,915,187,330 bytes(3.646GiB) 폐기·링크 12개 해제·Temp/예외0·공유 DLL/에디터 보존. 작은 proof: Saved/BuildChecks/CommonJustGuardDelivery03/Completion.json. 지금 본인 5경로+이 행만 main index/ref·origin/main 순차 게시 예약 | 구현·검증·정리 완료 · 이 행 포함 커밋의 원격 일치 확인 시 본인 문서/Git 예약 자동 해제 |
 | dynamic-sky-rain-03 | 흐린 하늘에서 비가 내리고 그치는 전환과 가림 처리 | Plugins/RPGDynamicSky의 강우 소스·설정·셰이더·머티리얼·검사·README, 이 표 본인 행·12절 한 항목 | UE 5.8.4 자동화 3건, D3D11 빗줄기 12프레임과 지붕·전경 가림, Iris 전용 서버와 2클라이언트, Windows 쿠킹과 새 에디터의 설치 모듈 확인. 임시 10,829,331,086바이트 정리. Saved/BuildChecks/SkyRain03/Result.json | 구현·검증·정리 완료. 본인 15경로의 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 확인 시 예약 해제 |

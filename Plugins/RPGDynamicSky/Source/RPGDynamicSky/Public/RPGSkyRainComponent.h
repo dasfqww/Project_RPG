@@ -6,8 +6,11 @@
 #include "Interfaces/Interface_PostProcessVolume.h"
 #include "RPGSkyRainComponent.generated.h"
 
+class APlayerController;
+class UAudioComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class USoundBase;
 
 /** Adds depth-tested rain to each exposed gameplay camera. */
 UCLASS(ClassGroup=(Environment), meta=(DisplayName="Sky Rain"))
@@ -25,6 +28,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rain")
 	TEnumAsByte<ECollisionChannel> ShelterTraceChannel = ECC_Visibility;
 
+	/** Loop played on the local effects mix while it rains. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rain|Audio")
+	TSoftObjectPtr<USoundBase> RainLoop;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rain|Audio", meta=(ClampMin="0", ClampMax="1"))
+	float RainVolume = 0.65f;
+
+	/** Fraction of the outdoor volume heard beneath cover. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Rain|Audio", meta=(ClampMin="0", ClampMax="1"))
+	float ShelteredVolumeMultiplier = 0.3f;
+
 	void SetRainAmount(float Amount);
 	virtual void OverrideBlendableSettings(FSceneView& View, float Weight) const override;
 	virtual FPostProcessVolumeProperties GetProperties() const override;
@@ -35,6 +49,8 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void TickComponent(float DeltaSeconds, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void OnRegister() override;
 	virtual void OnUnregister() override;
 
@@ -48,7 +64,12 @@ private:
 	UPROPERTY(Transient)
 	FPostProcessSettings Settings;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> RainAudio;
+
 	float RainWeight = 0.0f;
+	float ListenerExposure = 1.0f;
+	bool IsSheltered(const FVector& Location, const APlayerController* Controller) const;
 
 	struct FShelterSample
 	{
