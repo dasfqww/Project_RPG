@@ -26,6 +26,7 @@
 		}
 	],
 	"Plugins": [
+		{ "Name": "Water", "Enabled": true },
 		{ "Name": "RPGDynamicSky", "Enabled": true },
 		{ "Name": "RPGInventory", "Enabled": true },
 		{
