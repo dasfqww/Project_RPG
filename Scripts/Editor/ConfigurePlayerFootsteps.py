@@ -44,6 +44,7 @@ CONTACTS = {
     "Frank_RPG_GreatSword_8Way_Walk_R": (0.458, 0.800),
 }
 BLENDS = ("BS_Unarmed", "BS_DefaultLocomotion", "BS_DirectionalLocomotion_GreatSword", "BS_RageLocomotion")
+SINGLE_MOVEMENT_BLENDS = {"BS_Unarmed", "BS_DefaultLocomotion", "BS_RageLocomotion"}
 
 CRYPT = "/Game/RuinedCrypt/"
 ARENA = "/Game/Assets/Arena/Materials/"
@@ -352,15 +353,31 @@ def configure_animations(data):
         for foot, time in zip(("foot_l", "foot_r"), times):
             require(abs(found[foot] - time) < 0.01, "Incorrect contact time: " + name + " " + foot)
         result[name] = found
+    configure_blend_spaces()
+    return result
+
+
+def configure_blend_spaces():
     for name in BLENDS:
         blend = load(PLAYER_ROOT + "Anim/BlendSpace/" + name)
-        require(prop(blend, "notify_trigger_mode") == ue.NotifyTriggerMode.HIGHEST_WEIGHTED_ANIMATION,
-                "Blend space can trigger duplicate contacts: " + name)
+        movement_samples = set()
         for sample in prop(blend, "sample_data"):
             sequence = prop(sample, "animation")
             if "Idle" not in sequence.get_name():
                 require(sequence.get_name() in CONTACTS, "Unconfigured movement clip: " + sequence.get_name())
-    return result
+                movement_samples.add(sequence.get_name())
+            if name in SINGLE_MOVEMENT_BLENDS:
+                # These blends contain one moving clip and an idle. At low analog input the
+                # idle has the highest weight, but the moving clip still contributes a gait.
+                require(all(isinstance(prop(event, "notify"), ue.RPGAnimNotify_Footstep)
+                            for event in ue.AnimationLibrary.get_animation_notify_events(sequence)),
+                        "Unrelated notify in a single-movement blend: " + sequence.get_name())
+        mode = ue.NotifyTriggerMode.HIGHEST_WEIGHTED_ANIMATION
+        if name in SINGLE_MOVEMENT_BLENDS:
+            require(len(movement_samples) == 1, "Expected one movement clip: " + name)
+            mode = ue.NotifyTriggerMode.ALL_ANIMATIONS
+        if set_or_check(blend, "notify_trigger_mode", mode):
+            save(blend)
 
 
 def main():
