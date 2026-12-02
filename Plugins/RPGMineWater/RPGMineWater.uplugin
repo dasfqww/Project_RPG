@@ -1,0 +1,12 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "Mine Water",
+    "Description": "Placeable seep pools and local water impacts.",
+    "Category": "Environment",
+    "EnabledByDefault": true,
+    "CanContainContent": false,
+    "Modules": [{ "Name": "RPGMineWater", "Type": "Runtime", "LoadingPhase": "Default" }],
+    "Plugins": [{ "Name": "Niagara", "Enabled": true }]
+}
