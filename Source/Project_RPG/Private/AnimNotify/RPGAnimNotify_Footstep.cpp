@@ -3,6 +3,7 @@
 #include "Character/RPGPlayer.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -14,6 +15,45 @@
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundConcurrency.h"
+#include "WaterBodyActor.h"
+#include "WaterBodyManager.h"
+#include "WaterSubsystem.h"
+
+namespace
+{
+bool IsFootInWater(const UWorld& World, const FVector& GroundPoint)
+{
+	const FWaterBodyManager* Manager = UWaterSubsystem::GetWaterBodyManager(&World);
+	if (!Manager || !Manager->HasAnyWaterBodies())
+	{
+		return false;
+	}
+
+	// The terrain can sit a few centimetres below the water collision hull at the lake bottom.
+	// Sample just above the sole for the footprint, then compare the actual contact to the waterline.
+	const FVector HalfExtent(0.5, 0.5, 3.0);
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGFootstepWater), false);
+	Params.bIgnoreBlocks = true;
+	World.OverlapMultiByChannel(Overlaps, GroundPoint + FVector(0, 0, HalfExtent.Z), FQuat::Identity,
+		ECC_Pawn, FCollisionShape::MakeBox(HalfExtent), Params);
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		const AWaterBody* Body = Cast<AWaterBody>(Overlap.GetActor());
+		const UWaterBodyComponent* Water = Body ? Body->GetWaterBodyComponent() : nullptr;
+		if (Water)
+		{
+			const auto Info = Water->TryQueryWaterInfoClosestToWorldLocation(GroundPoint,
+				EWaterBodyQueryFlags::ComputeImmersionDepth | EWaterBodyQueryFlags::IncludeWaves);
+			if (Info.HasValue() && !Info.GetValue().IsInExclusionVolume() && Info.GetValue().IsInWater())
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+}
 
 FString URPGAnimNotify_Footstep::GetNotifyName_Implementation() const
 {
@@ -79,6 +119,10 @@ EPhysicalSurface URPGAnimNotify_Footstep::ResolveContactSurface(const FHitResult
 		if (const UPhysicalMaterial* Cover = ASeepPool::FindGroundCover(*World, Hit.ImpactPoint))
 		{
 			return UPhysicalMaterial::DetermineSurfaceType(Cover);
+		}
+		if (IsFootInWater(*World, Hit.ImpactPoint))
+		{
+			return SurfaceType7;
 		}
 	}
 	if (Hit.PhysMaterial.IsValid())

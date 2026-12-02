@@ -3,6 +3,7 @@
 #include "AnimNotify/RPGAnimNotify_Footstep.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -13,6 +14,7 @@
 #include "Physics/Experimental/PhysScene_Chaos.h"
 #include "SeepPool.h"
 #include "Sound/SoundWave.h"
+#include "Tests/RPGTestWorldCleanup.h"
 #include "UObject/Package.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -85,6 +87,60 @@ bool FRPGFootstepMinePoolTest::RunTest(const FString& Parameters)
 	}
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGFootstepFieldWaterTest,
+	"ProjectRPG.Audio.Footsteps.FieldWater",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGFootstepFieldWaterTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false,
+		MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()), GetTransientPackage());
+	if (!TestNotNull(TEXT("World"), World)) return false;
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	bool bLoaded = false;
+	ULevelStreamingDynamic::LoadLevelInstance(World, TEXT("/Game/Maps/RegionTravel/L_Field"),
+		FVector::ZeroVector, FRotator::ZeroRotator, bLoaded);
+	World->FlushLevelStreaming();
+	ACharacter* Character = World->SpawnActor<ACharacter>(FVector(0, 0, 100000), FRotator::ZeroRotator);
+	if (TestTrue(TEXT("Field streamed"), bLoaded) && TestNotNull(TEXT("Character"), Character))
+	{
+		if (FPhysScene* Scene = World->GetPhysicsScene())
+		{
+			Scene->ProcessDeferredCreatePhysicsState();
+			Scene->ProcessAsyncPhysicsStateJobs(true);
+		}
+		auto CheckStep = [&](const TCHAR* Label, const FVector& Foot, EPhysicalSurface Expected)
+		{
+			FHitResult Contact;
+			if (TestTrue(FString::Printf(TEXT("%s walkable contact"), Label),
+				URPGAnimNotify_Footstep::FindContact(*Character, Foot, Contact)))
+			{
+				TestEqual(Label, URPGAnimNotify_Footstep::ResolveContactSurface(Contact), Expected);
+			}
+		};
+		CheckStep(TEXT("Lake bottom"), FVector(56700, -2020, -170), SurfaceType7);
+		CheckStep(TEXT("Flowing riverbed"), FVector(53530, -2760, 119), SurfaceType7);
+		CheckStep(TEXT("Exposed gravel bank"), FVector(53530, -2960, 206), SurfaceType4);
+		CheckStep(TEXT("Grass beside the river"), FVector(53530, -2550, 210), SurfaceType5);
+
+		FHitResult Riverbed;
+		UPhysicalMaterial* Wood = LoadObject<UPhysicalMaterial>(nullptr,
+			TEXT("/Game/Assets/Physics/Footsteps/PM_Footstep_Wood.PM_Footstep_Wood"));
+		if (TestNotNull(TEXT("Wood surface"), Wood)
+			&& URPGAnimNotify_Footstep::FindContact(*Character, FVector(53530, -2760, 119), Riverbed))
+		{
+			// Check a walkway above this river reach, and a low floor outside its footprint.
+			Riverbed.PhysMaterial = Wood;
+			Riverbed.ImpactPoint = FVector(53530, -2760, 192);
+			TestEqual(TEXT("Walkway above the river"), URPGAnimNotify_Footstep::ResolveContactSurface(Riverbed), SurfaceType3);
+			Riverbed.ImpactPoint = FVector(53530, -2320, 100);
+			TestEqual(TEXT("Low floor beyond the bank"), URPGAnimNotify_Footstep::ResolveContactSurface(Riverbed), SurfaceType3);
+		}
+	}
+	RPGTestWorld::Destroy(World);
 	return true;
 }
 
