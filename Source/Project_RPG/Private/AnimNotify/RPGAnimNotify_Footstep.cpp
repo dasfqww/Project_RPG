@@ -10,6 +10,7 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodyInstance.h"
 #include "Riding/RPGRidingAnimFrame.h"
+#include "SeepPool.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundConcurrency.h"
@@ -72,11 +73,18 @@ bool URPGAnimNotify_Footstep::FindContact(const ACharacter& Character, const FVe
 
 EPhysicalSurface URPGAnimNotify_Footstep::ResolveContactSurface(const FHitResult& Hit)
 {
+	const UPrimitiveComponent* Component = Hit.GetComponent();
+	if (UWorld* World = Component ? Component->GetWorld() : nullptr)
+	{
+		if (const UPhysicalMaterial* Cover = ASeepPool::FindGroundCover(*World, Hit.ImpactPoint))
+		{
+			return UPhysicalMaterial::DetermineSurfaceType(Cover);
+		}
+	}
 	if (Hit.PhysMaterial.IsValid())
 	{
 		return UGameplayStatics::GetSurfaceType(Hit);
 	}
-	const UPrimitiveComponent* Component = Hit.GetComponent();
 	if (!Component)
 	{
 		return SurfaceType_Default;

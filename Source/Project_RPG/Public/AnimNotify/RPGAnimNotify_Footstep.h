@@ -3,13 +3,14 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimNotifies/AnimNotify.h"
 #include "Engine/DataAsset.h"
-#include "Engine/EngineTypes.h"
+#include "Chaos/ChaosEngineInterface.h"
 #include "RPGAnimNotify_Footstep.generated.h"
 
 class USoundBase;
 class USoundAttenuation;
 class USoundConcurrency;
 class ACharacter;
+struct FHitResult;
 
 USTRUCT(BlueprintType)
 struct FRPGFootstepSurfaceSounds

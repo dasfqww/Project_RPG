@@ -5,6 +5,7 @@
 #include "SeepPool.generated.h"
 
 class ACharacter;
+class UPhysicalMaterial;
 class UMaterialInstanceDynamic;
 class UNiagaraSystem;
 class USoundBase;
@@ -22,6 +23,9 @@ public:
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+
+    /** Surface film on the walkable floor at a foot contact, if any. Pools have no gameplay collision. */
+    static UPhysicalMaterial* FindGroundCover(UWorld& World, const FVector& GroundPoint);
 
     UPROPERTY(EditAnywhere, Category="Pool", meta=(ClampMin="10"))
     FVector2D SurfaceSize = FVector2D(420, 165);
@@ -65,6 +69,7 @@ private:
     void CheckFeet();
     void ResetDrop();
     bool IsNearListener() const;
+    bool IsInsideWetFootprint(const FVector& LocalPoint) const;
 
     TMap<TWeakObjectPtr<ACharacter>, uint8> PlantedFeet;
     FVector DropOrigin;

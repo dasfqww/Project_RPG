@@ -11,7 +11,9 @@
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Physics/Experimental/PhysScene_Chaos.h"
+#include "SeepPool.h"
 #include "Sound/SoundWave.h"
+#include "UObject/Package.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
 #endif
@@ -38,6 +40,51 @@ bool FRPGFootstepSurfaceSelectionTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Dirt ignores null variant"), Data->ResolveSound(SurfaceType2), static_cast<USoundBase*>(Dirt));
 		TestEqual(TEXT("Wood is independent of dirt"), Data->ResolveSound(SurfaceType3), static_cast<USoundBase*>(Wood));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGFootstepMinePoolTest,
+	"ProjectRPG.Audio.Footsteps.MinePuddle",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGFootstepMinePoolTest::RunTest(const FString& Parameters)
+{
+	UMaterialInterface* Water = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Game/Environment/MineWater/M_SeepPool.M_SeepPool"));
+	UPhysicalMaterial* Dirt = LoadObject<UPhysicalMaterial>(nullptr,
+		TEXT("/Game/Assets/Physics/Footsteps/PM_Footstep_Dirt.PM_Footstep_Dirt"));
+	if (!TestNotNull(TEXT("Mine water material"), Water) || !TestNotNull(TEXT("Dirt material"), Dirt)) return false;
+
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false,
+		MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()), GetTransientPackage());
+	if (!TestNotNull(TEXT("World"), World)) return false;
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	ASeepPool* Pool = World->SpawnActor<ASeepPool>(FVector(860, 350, 140), FRotator(0, 76, 0));
+	AActor* Ground = World->SpawnActor<AActor>();
+	if (TestNotNull(TEXT("Pool"), Pool) && TestNotNull(TEXT("Ground"), Ground))
+	{
+		UStaticMeshComponent* Floor = NewObject<UStaticMeshComponent>(Ground);
+		Ground->SetRootComponent(Floor);
+		Floor->RegisterComponent();
+		Pool->SurfaceSize = FVector2D(400, 120);
+		Pool->SurfaceMaterial = Water;
+		auto SurfaceAt = [&](const FVector& LocalFloor)
+		{
+			const FVector Point = Pool->GetActorTransform().TransformPosition(LocalFloor);
+			FHitResult Hit(Ground, Floor, Point, FVector::UpVector);
+			Hit.PhysMaterial = Dirt;
+			return URPGAnimNotify_Footstep::ResolveContactSurface(Hit);
+		};
+		TestEqual(TEXT("Submerged contact on rotated long axis"), SurfaceAt(FVector(140, 0, -1.4)), SurfaceType7);
+		TestEqual(TEXT("Dry ground beyond the narrow bank"), SurfaceAt(FVector(0, 56, -1.4)), SurfaceType2);
+		TestEqual(TEXT("Dry corner of the water plane"), SurfaceAt(FVector(160, 42, -1.4)), SurfaceType2);
+		TestEqual(TEXT("Board above the waterline"), SurfaceAt(FVector(0, 0, 8)), SurfaceType2);
+		TestEqual(TEXT("Floor below the pool"), SurfaceAt(FVector(0, 0, -35)), SurfaceType2);
+		Pool->SurfaceMaterial = nullptr;
+		TestEqual(TEXT("Unconfigured pool uses the ground material"), SurfaceAt(FVector::ZeroVector), SurfaceType2);
+	}
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
 	return true;
 }
 

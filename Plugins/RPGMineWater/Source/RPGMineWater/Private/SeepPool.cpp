@@ -3,8 +3,10 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -94,6 +96,27 @@ void ASeepPool::Impact(const FVector& Location, bool bFoot)
         UGameplayStatics::PlaySoundAtLocation(this, DripSound, Location, 0.46f, FMath::FRandRange(0.87f, 1.15f), 0.f, Attenuation);
 }
 
+bool ASeepPool::IsInsideWetFootprint(const FVector& LocalPoint) const
+{
+    if (SurfaceSize.X <= 0 || SurfaceSize.Y <= 0) return false;
+    const FVector2D UV(2. * LocalPoint.X / SurfaceSize.X, 2. * LocalPoint.Y / SurfaceSize.Y);
+    return UV.SizeSquared() <= 0.78;
+}
+
+UPhysicalMaterial* ASeepPool::FindGroundCover(UWorld& World, const FVector& GroundPoint)
+{
+    for (TActorIterator<ASeepPool> It(&World); It; ++It)
+    {
+        const ASeepPool& Pool = **It;
+        const FVector Local = Pool.GetActorTransform().InverseTransformPosition(GroundPoint);
+        // Use the traced floor, not the elevated ankle. Tracks and boards above the water stay dry.
+        if (Local.Z < -12. || Local.Z > 0.5 || !Pool.IsInsideWetFootprint(Local) || !Pool.SurfaceMaterial) continue;
+        UPhysicalMaterial* Cover = Pool.SurfaceMaterial->GetPhysicalMaterial();
+        if (Cover && Cover != GEngine->DefaultPhysMaterial) return Cover;
+    }
+    return nullptr;
+}
+
 void ASeepPool::CheckFeet()
 {
     const AGameStateBase* State = GetWorld()->GetGameState();
@@ -116,10 +139,9 @@ void ASeepPool::CheckFeet()
             const FName ContactBone = bHasToe ? Toes[Foot] : Ankles[Foot];
             if (!bHasToe && !Mesh->DoesSocketExist(ContactBone)) continue;
             const FVector Local = GetActorTransform().InverseTransformPosition(Mesh->GetSocketLocation(ContactBone));
-            const FVector2D UV(Local.X * 2. / SurfaceSize.X, Local.Y * 2. / SurfaceSize.Y);
             const uint8 Bit = 1 << Foot;
             const float ContactHeight = (bHasToe ? 12.f : 20.f) + ((Previous & Bit) ? 4.f : 0.f);
-            if (UV.SizeSquared() > 0.78 || Local.Z < -12 || Local.Z > ContactHeight) continue;
+            if (!IsInsideWetFootprint(Local) || Local.Z < -12 || Local.Z > ContactHeight) continue;
             Current |= Bit;
             if (!(Previous & Bit) && Character->GetVelocity().SizeSquared2D() > 225.)
                 Impact(GetActorTransform().TransformPosition(FVector(Local.X, Local.Y, 0.6)), true);
