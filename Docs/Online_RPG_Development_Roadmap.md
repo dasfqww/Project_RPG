@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-02 마을과 외곽 필드에 30분 주기의 UTC 연동 하늘을 적용했다. 독립 포털 왕복에서 목적지 시각이 이어지고, `L_Town`에서 필드를 스트리밍할 때 같은 하늘이 유지되는 것을 확인했다. 마을 광장과 필드 강가에서 정오·일몰·자정과 흐림·비를 화면으로 확인했다. [지역별 하늘 설정](../Plugins/RPGDynamicSky/README.md#마을과-외곽-필드)
+
 - [x] 2026-12-02 Dynamic Sky 빗소리가 강우량과 효과음 설정을 따르며 지붕 아래에서는 작고 먹먹해진다. 미리보기 맵에서 실외·지붕 아래·실외 왕복을 녹음하고 전용 서버와 두 클라이언트에서 도중 접속과 비가 그친 뒤의 정지를 확인했다. [빗소리 설정](../Plugins/RPGDynamicSky/README.md#빗소리).
 
 - [x] 2026-12-02 `RPGDynamicSky.Rain`으로 흐린 하늘에서 비가 내리고 그치는 전환을 동기화한다. 도중 입장과 전환 되돌리기, 지붕 아래에서 비가 멎는 화면과 가까운 벽에 가려지는 빗줄기, Windows 쿠킹의 강우 머티리얼을 확인했다. [강우 미리보기](../Plugins/RPGDynamicSky/README.md#비).
@@ -1064,6 +1066,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
 | mine-drip-formation-07 | 천장 틈에서 자라 늘어진 뒤 분리되는 낙수 | SeepPool.cpp/.h 및 본인 행 | UE 5.8 독립 모듈 링크, 폐광 입문1 D3D11 PIE. 기본 맺힘 약 0.9초·최대 높이 3.2cm, 최소 간격 0.15초·착수 파문 및 원거리 비표시 확인. Saved/BuildChecks/MineDripFormation07에 근접 GIF·결과 보관. 임시 329,232,542바이트 정리 | 구현·검증 완료, main index/ref 및 origin/main 본인 3경로 순차 게시 예약. 원격 일치 시 해제 |
+| dynamic-sky-region-05 | 마을·외곽 필드의 실제 포털 경로에 같은 위상의 낮밤과 날씨 적용 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_PortalField}.umap, Plugins/RPGDynamicSky/README.md, 이 표 본인 행·12절 한 항목 | UE 5.8 Standalone 독립 포털 왕복·필드 스트리밍 왕복, 두 지역 D3D11 낮밤·비 화면 확인. 원본 3맵 SHA-256 일치. 자기 임시 14,907,893,273바이트 정리. Saved/BuildChecks/SkyRegion05에 결과와 비교 화면 보존 | 구현·검증·정리 완료. 지금 본인 5경로의 main index/ref 및 origin/main 순차 게시 예약, 이 행을 포함한 커밋의 원격 일치 확인 시 해제 |
 | field-water-ambience-02 | 외곽 필드의 강줄기와 호숫가를 따라 들리는 물소리 | Plugins/RPGFieldWaterAudio, Content/Environment/FieldWater의 원본 WAV 2개와 음원 2개, Content/Maps/RegionTravel/L_Field.umap, 이 표 본인 행 | UE 5.8 에디터·게임 모듈 빌드, 마을 문과 독립 포털 왕복. 강에서 3.3m→12.1m 이동 시 실측 11.16dB 감쇠, 합류점에서 두 소리 재생, 동쪽 호숫가에선 잔물결만 재생. 마른 길·마을 복귀 시 물소리 0개. Saved/BuildChecks/FieldWaterAmbience02에 9.15초 녹음·결과 보관, 자기 임시 2,809,224,439바이트 정리 | 구현·검증·정리 완료. 지금 본인 10경로의 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋 원격 일치 시 해제 |
 | dynamic-sky-rain-audio-04 | 강우량과 지붕 가림에 맞춰 로컬 빗소리 재생 | Plugins/RPGDynamicSky의 RPGSkyRainComponent.h/.cpp, Content/Weather/SW_RainLoop.uasset, SourceArt/Audio/SW_RainLoop.wav, README 및 이 표 본인 행·12절 한 항목 | UE 5.8.4 에디터 링크·게임 모듈 컴파일, 믹서 녹음에서 지붕 아래 14.5 dB 감소·효과음 음소거·복귀, Iris 서버와 2클라이언트 도중 접속, Windows 쿠킹 및 새 에디터 설치본 자동화 3건 확인. 임시 8,640,454,753바이트 정리. Saved/BuildChecks/SkyRainAudio04/Result.json | 구현·검증·정리 완료. 본인 6경로의 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 확인 시 예약 해제 |
 | field-water-minimap-02 | 실제 수면과 둑 경계에 맞춰 외곽 필드 원형 미니맵에 호수·물길 표시 | Content/Minimap/T_FieldMinimap.png·.uasset, Docs/PLAYER_MINIMAP.md, 이 표 본인 행 | UE 5.8 D3D11 마을 문 왕복 및 호수·강 HUD 확인. 수면 4,950픽셀이 연결됐고 게시용·로컬 에셋을 각각 다시 열어 원본 262,144픽셀과 일치 확인. Saved/BuildChecks/FieldWaterMinimap02에 화면·결과 보관, 임시 201,663,863바이트 정리 | 구현·검증·정리 완료. 본인 4경로의 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋의 원격 일치 시 해제 |

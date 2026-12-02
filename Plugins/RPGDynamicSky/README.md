@@ -2,6 +2,12 @@
 
 콘텐츠 브라우저의 설정에서 **플러그인 콘텐츠 표시**를 켜고 `/RPGDynamicSky/Maps/L_DynamicSkyPreview`를 연다. **Play**를 누르면 오후 4시부터 2분에 하루가 지난다. 해시계의 그림자로 태양의 방향을 확인할 수 있다.
 
+## 마을과 외곽 필드
+
+`L_Town`, `L_PortalTown`, `L_PortalField`에는 퍼시스턴트 레벨마다 **Region Dynamic Sky**가 하나씩 있다. 세 맵 모두 UTC 기준 시작 오프셋은 11시이고, 게임 시간 30분마다 낮과 밤이 한 바퀴 돈다. 새 월드의 초기 날씨는 맑음이다.
+
+`L_Town` 광장의 문으로 `L_Field`를 스트리밍하면 같은 하늘 액터가 시각과 날씨를 계속 관리한다. Standalone에서 `L_PortalTown`과 `L_PortalField` 사이의 포털을 밟으면 목적지 맵의 하늘이 같은 UTC 기준으로 시작한다. [지역 이동 경로](../../Docs/REGION_TRAVEL.md#독립-맵-포털)
+
 ## 야외 레벨에 배치
 
 퍼시스턴트 레벨에 **RPG Dynamic Sky** 액터 하나를 배치한다. 기존에 사용한 대기용 Directional Light, Sky Light, Sky Atmosphere, Volumetric Cloud, Exponential Height Fog의 중복을 먼저 정리한다. 스트리밍하는 지형이 있다면 하늘은 그 지형을 소유한 퍼시스턴트 레벨에 둔다.
