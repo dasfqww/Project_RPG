@@ -79,6 +79,7 @@ void ASeepPool::ResetDrop()
 {
     const float MinDelay = FMath::Max(0.15f, static_cast<float>(DripInterval.X));
     FallClock = -FMath::FRandRange(MinDelay, FMath::Max(MinDelay, static_cast<float>(DripInterval.Y)));
+    FormationDuration = FMath::Min(-FallClock, 0.9f);
     DropOrigin = DripSource + FVector(FMath::FRandRange(-1.5f, 1.5f), FMath::FRandRange(-1.5f, 1.5f), 0);
     Drop->SetVisibility(false);
 }
@@ -186,15 +187,31 @@ void ASeepPool::Tick(float DeltaSeconds)
             ResetDrop();
             Contacts.Reset();
             bNearby = bNear;
+            DeltaSeconds = 0.f; // The new drop starts when the listener arrives.
         }
         FootClock = bNearby ? 0.055f : 0.24f;
         if (bNearby) CheckFeet();
     }
     if (!bNearby || DripSource.Z <= 0) return;
     FallClock += DeltaSeconds;
-    if (FallClock < 0) return;
+    if (FallClock <= -FormationDuration) return;
 
-    const float Height = DropOrigin.Z - 490.f * FallClock * FallClock;
+    // Anchor the top of the 100 cm sphere to the crack until the bead detaches.
+    const float ReleaseRadius = FMath::Min(1.6f, static_cast<float>(DropOrigin.Z) * 0.45f);
+    if (FallClock < 0.f)
+    {
+        const float Progress = 1.f + FallClock / FormationDuration;
+        const float Growth = FMath::SmoothStep(0.f, 0.82f, Progress);
+        const float Stretch = FMath::SmoothStep(0.68f, 1.f, Progress);
+        const float Width = ReleaseRadius * Growth * FMath::Lerp(0.9f, 0.75f, Stretch);
+        const float Height = ReleaseRadius * Growth * FMath::Lerp(0.67f, 1.f, Stretch);
+        Drop->SetRelativeScale3D(FVector(Width, Width, Height) / 50.f);
+        Drop->SetRelativeLocation(DropOrigin - FVector(0, 0, Height));
+        Drop->SetVisibility(true);
+        return;
+    }
+
+    const float Height = DropOrigin.Z - ReleaseRadius - 490.f * FallClock * FallClock;
     if (Height <= 0)
     {
         const FVector Location = GetActorTransform().TransformPosition(FVector(DropOrigin.X, DropOrigin.Y, 0.6));
@@ -205,6 +222,7 @@ void ASeepPool::Tick(float DeltaSeconds)
         return;
     }
     Drop->SetRelativeLocation(FVector(DropOrigin.X, DropOrigin.Y, Height));
-    Drop->SetRelativeScale3D(FVector(0.024, 0.024, 0.032 + FMath::Min(0.072f, FallClock * 0.12f)));
+    const float Width = ReleaseRadius * 0.75f;
+    Drop->SetRelativeScale3D(FVector(Width, Width, ReleaseRadius * (1.f + FMath::Min(2.25f, FallClock * 3.75f))) / 50.f);
     Drop->SetVisibility(true);
 }

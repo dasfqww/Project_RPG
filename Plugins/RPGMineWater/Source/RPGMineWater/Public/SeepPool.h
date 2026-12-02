@@ -84,6 +84,7 @@ private:
     TMap<TWeakObjectPtr<ACharacter>, FContactState> Contacts;
     FVector DropOrigin;
     float FallClock = 0;
+    float FormationDuration = 0;
     float FootClock = 0;
     int32 RingIndex = 0;
     bool bNearby = false;
