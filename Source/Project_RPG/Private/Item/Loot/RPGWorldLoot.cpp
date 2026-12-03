@@ -1,8 +1,10 @@
 #include "Item/Loot/RPGWorldLoot.h"
+#include "Item/Loot/RPGTreasureChest.h"
 #include "DataTable/DropItemData.h"
 #include "Item/PickUp/RPGPickUpBase.h"
 #include "Component/RPGItemCommandComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Player/RPGPlayerState.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Engine/World.h"
@@ -115,8 +117,14 @@ ARPGPlayerState* RPGWorldLoot::Collector(const AActor& Target, APlayerController
     if (Riding && Riding->GetRidingState().Mode != ERPGRidingMode::OnFoot) return nullptr;
     FCollisionQueryParams Query(SCENE_QUERY_STAT(WorldLootAccess), false, Pawn);
     Query.AddIgnoredActor(&Target);
+    FVector SightPoint = Target.GetActorLocation();
+    // Chest meshes can have a ground-level pivot. Trace to the visible body so
+    // the floor beneath the chest does not incorrectly count as an obstruction.
+    if (const auto* Chest = Cast<ARPGTreasureChest>(&Target); Chest && IsValid(Chest->ChestMesh) && Chest->ChestMesh->GetStaticMesh())
+        SightPoint = Chest->ChestMesh->Bounds.Origin;
+    if (SightPoint.ContainsNaN()) return nullptr;
     FHitResult Hit;
-    if (Target.GetWorld()->LineTraceSingleByObjectType(Hit, Pawn->GetActorLocation(), Target.GetActorLocation(),
+    if (Target.GetWorld()->LineTraceSingleByObjectType(Hit, Pawn->GetActorLocation(), SightPoint,
         FCollisionObjectQueryParams(ECC_WorldStatic), Query)) return nullptr;
     return State;
 }

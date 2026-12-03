@@ -20,6 +20,7 @@
 #include "AIController.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Animation/AnimMontage.h"
 #include "TimerManager.h"
@@ -152,6 +153,36 @@ bool FRPGLootChestTest::RunTest(const FString&)
     Removed->Destroy();
     for (int32 Step = 0; Step < 60; ++Step) { ++GFrameCounter; Timers.Tick(.02f); }
     TestEqual(TEXT("Destroying a chest before release cannot spawn loot"), F.Count(), 2);
+
+    FFixture GroundFixture;
+    auto* GroundChest = GroundFixture.World->SpawnActor<ARPGTreasureChest>();
+    UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Assets/Props/MineSupplyChest/GameAssets/SM_MineSupplyChest_Body.SM_MineSupplyChest_Body"));
+    if (!TestNotNull(TEXT("Production ground-pivot chest mesh"), Body)) return false;
+    GroundChest->ChestMesh->SetStaticMesh(Body);
+    GroundChest->SetActorScale3D(FVector(1.2));
+    GroundFixture.PC->GetPawn()->SetActorLocation(FVector(0, 150, 98));
+    const auto MakeBlocker = [&](const FVector& Location, const FVector& Extent)
+    {
+        AActor* Actor = GroundFixture.World->SpawnActor<AActor>();
+        auto* Box = NewObject<UBoxComponent>(Actor);
+        Actor->SetRootComponent(Box);
+        Box->SetBoxExtent(Extent);
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->RegisterComponent();
+        Actor->SetActorLocation(Location);
+        return Actor;
+    };
+    MakeBlocker(FVector(0, 0, -5), FVector(500, 500, 10));
+    FHitResult GroundHit;
+    FCollisionQueryParams GroundQuery(SCENE_QUERY_STAT(ChestGroundPivotTest), false, GroundFixture.PC->GetPawn());
+    GroundQuery.AddIgnoredActor(GroundChest);
+    TestTrue(TEXT("Legacy pivot trace hits the floor"), GroundFixture.World->LineTraceSingleByObjectType(
+        GroundHit, GroundFixture.PC->GetPawn()->GetActorLocation(), GroundChest->GetActorLocation(),
+        FCollisionObjectQueryParams(ECC_WorldStatic), GroundQuery));
+    auto* Wall = MakeBlocker(FVector(0, 75, 65), FVector(70, 5, 70));
+    TestNull(TEXT("A real wall still blocks access"), RPGWorldLoot::Collector(*GroundChest, GroundFixture.PC));
+    Wall->Destroy();
+    TestNotNull(TEXT("The body above the floor can be accessed"), RPGWorldLoot::Collector(*GroundChest, GroundFixture.PC));
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGTimedLootExclusiveTest,"ProjectRPG.Item.LootSources.TimedPickupExclusive",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
