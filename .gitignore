@@ -98,3 +98,8 @@ __pycache__/
 *~
 Thumbs.db
 .DS_Store
+
+# Locally licensed Fab source VFX (restore from own library; do not publish raw assets).
+/Content/InfinityBladeEffects/
+/Content/ParagonGrux/
+/Content/ParagonCrunch/

@@ -1,0 +1,478 @@
+{
+  "schemaVersion": 1,
+  "engineVersionVerified": "5.8.4",
+  "sourceContentPolicy": "Use assets obtained in your own Fab/Epic library. Raw source assets are excluded from the public repository.",
+  "packSources": {
+    "InfinityBladeEffects": "InfinityBladeEffects",
+    "ParagonGrux": "ParagonGrux",
+    "ParagonCrunch": "ParagonCrunch"
+  },
+  "targets": [
+    {
+      "package": "/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01",
+      "class": "ParticleSystem"
+    },
+    {
+      "package": "/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Poison_Base_01",
+      "class": "ParticleSystem"
+    },
+    {
+      "package": "/Game/InfinityBladeEffects/Effects/FX_Ability/Stun/P_Stun_Stars_Base",
+      "class": "ParticleSystem"
+    },
+    {
+      "package": "/Game/InfinityBladeEffects/Effects/FX_Combat_Ice/Impact/P_Ice_Freeze_Motion",
+      "class": "ParticleSystem"
+    },
+    {
+      "package": "/Game/ParagonGrux/FX/Particles/Abilities/Primary/FX/P_Grux_ApplyBleed",
+      "class": "ParticleSystem"
+    },
+    {
+      "package": "/Game/ParagonCrunch/FX/Particles/Abilities/Uppercut/FX/P_Crunch_Uppercut_Impact",
+      "class": "ParticleSystem"
+    }
+  ],
+  "engineDependencies": [
+    "/Engine/EngineMaterials/WorldGridMaterial",
+    "/Engine/EngineResources/Black",
+    "/Engine/Functions/Engine_MaterialFunctions01/Density/ExponentialDensity",
+    "/Engine/Functions/Engine_MaterialFunctions01/Gradient/RadialGradientExponential",
+    "/Engine/Functions/Engine_MaterialFunctions01/ImageAdjustment/DeriveHDRfromLDR",
+    "/Engine/Functions/Engine_MaterialFunctions01/Texturing/ScaleUVsByCenter",
+    "/Engine/Functions/Engine_MaterialFunctions02/Texturing/ScreenAlignedPixelToPixelUVs",
+    "/Engine/Functions/Engine_MaterialFunctions02/Utility/BreakOutFloat2Components",
+    "/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA",
+    "/Engine/Functions/Engine_MaterialFunctions02/Utility/Round",
+    "/Engine/Functions/Engine_MaterialFunctions02/Utility/Sign",
+    "/Engine/Functions/Engine_MaterialFunctions02/Utility/VectorToRadialValue"
+  ],
+  "files": [
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Ability/Stun/P_Stun_Stars_Base.uasset",
+      "size": 92657,
+      "sha256": "fad889e06345c9242dc1df5094ff781e18bcdfbb22935c1be73af248e8490557"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Combat_Ice/Impact/P_Ice_Freeze_Motion.uasset",
+      "size": 207932,
+      "sha256": "0709d730d5e8a3f8bbfdac9a8d7ba3fff1a58bd1859908cd634bfd6c60584db3"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Glyph/M_Star_Add_INST.uasset",
+      "size": 77244,
+      "sha256": "6b025a6fb26762af81f1a53441dcbdb2142d4f6273005a28156bb984c18d7188"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Gradient/M_Flare_02_INST.uasset",
+      "size": 88403,
+      "sha256": "85d95f50bccd5459a48050c19eaa7474deba27665d86298393480ea93b25390d"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Gradient/M_Flare_09_Inst.uasset",
+      "size": 86451,
+      "sha256": "dc278088732921021057fe39c6d360e5b591bd42406d7c1386cb234e7f1d4b92"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/ICE/M_IceBlastBase.uasset",
+      "size": 104927,
+      "sha256": "51a5dd1fc70126325845fe4b11e6b33b7297ce79b9747a16db4a84ed1941f7f6"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Liquid/M_Liquid_Spray_01_4X6_INST.uasset",
+      "size": 90817,
+      "sha256": "4121e8d471bf8c8f7eeb0a7a3bdeeed600c11bb0a56ed452c8a4177fb7c22317"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/M_Shockwave_03_Add_INST.uasset",
+      "size": 78516,
+      "sha256": "c7c9ed36304d10278e1ee052cb659b0d410f2259ef6316af6cbb7f932e6a828c"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Mobile/M_IceBlastIcicles.uasset",
+      "size": 90242,
+      "sha256": "cc0d42b2701ee6faef16b1fbec2d754dbe3c81ec22a74df582472de8b370d322"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Noise/M_Tile_Noise_Tendril_01_INST.uasset",
+      "size": 91821,
+      "sha256": "05e42e1af906ccd8be80609bd34e6fe7aa90e0d4f4f629e0607485c0dba66c98"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Smoke/M_Smoke_02_Add_6X6_INST.uasset",
+      "size": 81587,
+      "sha256": "009f30258200240f673eca7ed62281c1ce2012ab3d0d51ace33603023dd5fc73"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Materials/Trails/M_Swipe_Mesh_Add_2Sided_01_INST.uasset",
+      "size": 82473,
+      "sha256": "28bf9074043852d38d46b28a459cd663d588c9dc38635f40a89f6f52ba80cb83"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Meshes/ICE/SM_IceBlastGround.uasset",
+      "size": 80523,
+      "sha256": "41989144613fa71d4f55d6c87b48872953799a5a49d8c1bd69b4704d5df9b1ca"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Meshes/Skills/SM_AuraCircle_03.uasset",
+      "size": 102506,
+      "sha256": "1725f3f6d4f89f130c3c6586d0c09222891eb362cfa0291709d26c22798e09c5"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Meshes/Skills/SM_SwipeTrail_Set_01.uasset",
+      "size": 84202,
+      "sha256": "00406825275e7cf48bbf03c1b2c69ee515538153c5bdfe9ddab5d53c1daf13c7"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01.uasset",
+      "size": 293459,
+      "sha256": "4171ae11880daef3e1b6987f799ea81df14ee04b9fc7c94836e9abefbd2dbb07"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Poison_Base_01.uasset",
+      "size": 441876,
+      "sha256": "01e0b00718139cc42625fe928a9a82c875ca489d541baaad57e4660b7040cf1f"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Glyph/T_Star.uasset",
+      "size": 35483,
+      "sha256": "7ec4cb3d7cc6c8bd568ad1b1cdf85554a990ee6431e4225128ce8dd4ebf1763e"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Gradient/FX_Glow_12alpha.uasset",
+      "size": 194537,
+      "sha256": "9b97f9c9cd35b2071f2fe90170bfeae2b44ae0c2fd6938b26173b905d087cf80"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Gradient/T_GlowNoise_01.uasset",
+      "size": 77051,
+      "sha256": "e3ad0605b2f92619fa02848cd9870d0263c8be9fbfba70e87c8a474aaeb1c1b6"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Gradient/T_SwipeTrail.uasset",
+      "size": 85042,
+      "sha256": "a985baf8f16552cfc07f02f026e0566d2d7c8d2042290580eaa3abc4ab3ef555"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Gradient/T_starFlare_02.uasset",
+      "size": 48288,
+      "sha256": "96066d498f90fab8d8003d2fadfbc773d42a270c4daf3f604113157bb8942baa"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Ice/T_FrozenGround.uasset",
+      "size": 616897,
+      "sha256": "831fdb7242628da357039c2573342b60b0c59d9711ccd9aed6c21608d3848c22"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Ice/T_FrozenGroundBlasted.uasset",
+      "size": 352110,
+      "sha256": "14641454c68bcbb476c825a8049ced51eea38535df48211d382ce784bffcac5a"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Ice/T_FrozenGround_N.uasset",
+      "size": 574593,
+      "sha256": "08c684ebb450079e8a3f946bd312800dc538bee39ecd3e0f7eb422e284d07d9f"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Liquid/T_bloodTest_4X6.uasset",
+      "size": 390597,
+      "sha256": "401ba93735f01e004167ff951f08b4415cad1b6451ce6ca01eb7ae235834bbcc"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Noise/T_Tile_Noise_Tendril_01.uasset",
+      "size": 804360,
+      "sha256": "7a5031334b14f830d9036e5c11467f635d7092dde903f913650e4de9ce1a9091"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Smoke/T_Smoke_subUV_01.uasset",
+      "size": 784865,
+      "sha256": "f0cefbcd386a3f4a40bccd40bd51cf6788dcba5e854626e5071a8a70024a7a46"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/FX_Textures/Tile/T_Black_32.uasset",
+      "size": 2485,
+      "sha256": "29a3fad8118729b809b42bcd710d3c5616add50f6919c5b3e9c2c118c18f1f8d"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Add_Sprite_2Sided_Master.uasset",
+      "size": 76193,
+      "sha256": "3d2a359fb09cf8e8030a873d0d8254d066b08e5106b100029eded67a02ffac09"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Add_Sprite_Master.uasset",
+      "size": 76453,
+      "sha256": "9c5c3a59a244e5b72937cb72dfd281d69c05ee2828627f4698bbaf7c85e5af1c"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Add_Sprite_Master_DepthFade.uasset",
+      "size": 77282,
+      "sha256": "e5c99c53af09ec7581138988df40ab508952384857323aaf827405800e55b321"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Add_Sprite_SubUV_Master.uasset",
+      "size": 78710,
+      "sha256": "37ced079b3087a219bc61c066f525d8f08b81ada44dd944908975043259de314"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Trans_MeshEmit_2Sided_Pan_Mask_Master.uasset",
+      "size": 84740,
+      "sha256": "3e4d950fb97238b6bf63a33e2a19ad86e1994e231fd29f2d603a783a913be502"
+    },
+    {
+      "path": "Content/InfinityBladeEffects/Effects/Masters/M_Trans_Sprite_Master_DepthFade.uasset",
+      "size": 82944,
+      "sha256": "d791fdf2d263ce0cc0275fb100529327e4399e95b6303a97e2a242b6ed76a158"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Debris/M_Obsidian.uasset",
+      "size": 82511,
+      "sha256": "49090c9910f5a5993f3962f31f0cbbed348ee632ae8e251b7931479976b3e518"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Flares/MI_Crunch_Impact_02_BLACK.uasset",
+      "size": 89644,
+      "sha256": "73002ae28289242d7fbdda7fccf872177f3497d1f5c882f93d36706723436cd2"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Flares/MI_Crunch_Impact_Flare.uasset",
+      "size": 73356,
+      "sha256": "39d1c82fe599ad4f0dd305c6db6180b2d8085272eb53761f7a8b2294d0c2aee9"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Flares/M_Crunch_Impact_Flare.uasset",
+      "size": 83017,
+      "sha256": "f9b106754a175768264102a8c26653a20a986d3884393cd21b52b37371df40b0"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Functions/MF_DitheredRefraction.uasset",
+      "size": 49335,
+      "sha256": "dd69222d86c896ebce5a4a6b7982af78d96550a299c1cb4fe5adad697647eced"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Functions/MF_FX_EmissiveModulate.uasset",
+      "size": 43669,
+      "sha256": "be63eabe9350ce57efa42b274b9c28113b4a2141b0712f692d106b0e5f4aef68"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Functions/MF_FadeBasedOnViewAngle.uasset",
+      "size": 73834,
+      "sha256": "10688094455bf34adecbad88b61b6612f1ad886980d429ca46ffeaaa40d452bf"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Functions/MF_ParticleRandomSize.uasset",
+      "size": 47429,
+      "sha256": "150df9128f8a5bd918ec91a97277579501f90230356edd0f7f8d5ad16d74f1df"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Functions/MF_RandomSubUV_GPUSprites.uasset",
+      "size": 94831,
+      "sha256": "eadbd490538e7d5e21dbcdc37afec5256f251ade71eec808abeb2aa160ac8b81"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Heroes/Crunch/M_Crunch_Impact_02.uasset",
+      "size": 115274,
+      "sha256": "4c803f27aaa8477f1deb02875c7a09195aa145d04828038eaad98929967e6e1f"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Shockwave/MI_Crunch_Shockwave_Ring_V01.uasset",
+      "size": 119549,
+      "sha256": "f6ee253afba213fdd5c18fa70777e1b3c4e15a04c8869dfa7c699ab559857b91"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Shockwave/M_Crunch_Impact_Shape.uasset",
+      "size": 102789,
+      "sha256": "ba9bb30ae691f96368019577c7125a8ab19325562c56ef3fe50d45ce7a6151f7"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Shockwave/M_Crunch_Shockwave_Ring.uasset",
+      "size": 117274,
+      "sha256": "da5745dba06f3424611cf360ce933fa4a7c0983178fc71e8c00cf17447c981fb"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Shockwave/M_Radial_Refraction.uasset",
+      "size": 84794,
+      "sha256": "95a3fc56f38685bcd3a5dfe22532427e06a3bd8b549fb4634acfa377b98ffab3"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Sparks/M_Hotdog_VLerp_DirectionTint.uasset",
+      "size": 86825,
+      "sha256": "49b9d5ec888b65abb1e56b12c15cb2e08c7df0cf088efe9b1d7212e13cb177cd"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Materials/Sparks/M_Hotdog_VLerp_DirectionTint_Minion_Inst.uasset",
+      "size": 85236,
+      "sha256": "435d3e8ed2e89aa7eee3c9244f07c393cacb476f2b1fd876e13cd8a59c77bdc0"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Meshes/Debug/MaterialSphere.uasset",
+      "size": 217555,
+      "sha256": "0870f9ad97e3a11e0c4184ea2d9c3618287d08dbaadf1b1feb54347aeb95e609"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Meshes/Shapes/SM_Crunch_Plane_V04.uasset",
+      "size": 100169,
+      "sha256": "3bd3b0b8581aba7636b2803e860b7b03dfcd91a61e7ede088c704ccbdaa115da"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Meshes/Shapes/SM_Prime_Shockwave.uasset",
+      "size": 196179,
+      "sha256": "23b1c3bb1b980c08cb964be66d646ed3c17488f8dab6d9424cb2d3d551e12780"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Particles/Abilities/Uppercut/FX/P_Crunch_Uppercut_Impact.uasset",
+      "size": 499813,
+      "sha256": "c41b4655189bf29c9a679b60744b797d23701f8addb913889939fec530b36c7f"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Debris/T_Concrete_ChunkSubUV_D.uasset",
+      "size": 254758,
+      "sha256": "234bcdd58f8bb9503d76d5c8e66bf188460e71bf01f6629406017e1c926eb6fd"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Debris/T_Concrete_ChunkSubUV_N_TGA.uasset",
+      "size": 389080,
+      "sha256": "0b12f578f06918bd065609dfeedf53d60f75f55d780ddd4d66d4440dc9121c1d"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Decals/Scorch/T_DecalExample.uasset",
+      "size": 356463,
+      "sha256": "6246784a9cea6db826d66c814bf36e6913e2fb6d889d588720b023219d64844f"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Decals/Scorch/T_Decal_Small_Scorch_A.uasset",
+      "size": 828968,
+      "sha256": "0fd16d4fad67236d05d1fb1ae04be4224cd42c6a520b065220ff0f7b83835909"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Flares/T_Flare_Spikeball.uasset",
+      "size": 373622,
+      "sha256": "339ae7926fefb51ef28eda221a9a86b3312b6d18256137fea83d6d1a5918354a"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/General/T_ImpactCircleMask.uasset",
+      "size": 113911,
+      "sha256": "aa39359935b947b47bb32214f96c4f9f4615b1979074b3352d914e4c9cc223e6"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Masks/T_Radial_Burst.uasset",
+      "size": 1318181,
+      "sha256": "d95ad8d267ce7e4691e5462e0746a9bfef57245d8e343b867204004194ccb0bd"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Masks/T_SphereRenderHeightMap.uasset",
+      "size": 90220,
+      "sha256": "8318774b18fb904980ed25482c03e3dc127e0da6520eb919c2df749552ade243"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Masks/T_TankMoteNoise.uasset",
+      "size": 186614,
+      "sha256": "310f6fc7e751c6fabba3ddc5925250fca20f71153174d24a8475463a847f5e55"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/MuzzleFlashes/T_Crunch_Impact_01.uasset",
+      "size": 363460,
+      "sha256": "a7c652b0dad20dbac2f3397f99df0c3123b773058739240627f5f3bdfd6b5cab"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/NormalShapes/T_Radial_Refraction_Blur_N.uasset",
+      "size": 465203,
+      "sha256": "c23ea6bc9cbc5a67e8fe0ce30983f015375ba7eca9234e16be337ea2102c63c0"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Sparks/T_Spark_Soft.uasset",
+      "size": 208147,
+      "sha256": "0f18b4f8530cfe336738eab39a3d73d8c6c42595b3191720aac8d26c619ff3c2"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_Inky_Smoke_Tile.uasset",
+      "size": 1374822,
+      "sha256": "cb97b0679fc4cbb038c5dfb42dec0880461e1e48cf426de6e81355354e6afe28"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_NoiseBubbly_Large.uasset",
+      "size": 383586,
+      "sha256": "e67f69820bd6bc3ccc6c70f2166f36bf5dfa5312803def862a7d0e12ae628dc2"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_Soft_Noise.uasset",
+      "size": 1127243,
+      "sha256": "926b81565770029982f411e7d4a8119db70a384cde61cd631553906c4df03bd9"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_Swirly_Noise_highContrast.uasset",
+      "size": 1009826,
+      "sha256": "c2dd3fa2dd25ed8855d8b2b6eda380f7f1db8ad46e25515ab929b629966aab78"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_TilingNoise06.uasset",
+      "size": 4449859,
+      "sha256": "0134086a5cbd311aa3c845feeaabc7310b32047429cdd58f5bd839dca14e6d8c"
+    },
+    {
+      "path": "Content/ParagonCrunch/FX/Textures/Tile/Noise/T_UI_Smooth_Tile.uasset",
+      "size": 74878,
+      "sha256": "00d65a18a504c47dc8eee17c5274c88f39e2a5c8277f85e0e2748c80b1d92419"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Materials/Bleed/M_Blood_Drops_Inst.uasset",
+      "size": 78820,
+      "sha256": "705805736d9e24828f19d2d660272dba80cfd3d41dc89b95301bbbd0f857fc90"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Materials/Bleed/M_Blood_Drops_Master.uasset",
+      "size": 78598,
+      "sha256": "0a1d25ebd54435d49be0247b2ced069a7a5a76727c5bac96a261bcd30502c087"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Materials/Bleed/M_Blood_Master.uasset",
+      "size": 113840,
+      "sha256": "3f10444355d892e98a56fb86ec94e0a3337c12e2f317eb18679582ae9f67000e"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Materials/Bleed/M_Blood_Splat_INST.uasset",
+      "size": 106430,
+      "sha256": "b1ff467af737e73503a783a20189ef02ca2862350d7d111bb0fc648b1729a5d3"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Materials/Functions/MF_SmoothStep.uasset",
+      "size": 50601,
+      "sha256": "6fbc2964638409150beed9192828d54d6a363e42cdd6b36a02501df4e883dd11"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Particles/Abilities/Primary/FX/P_Grux_ApplyBleed.uasset",
+      "size": 48064,
+      "sha256": "9db9d2973331f53a34e6226047d6e22dc940d02e3e36f51023869a1f05825001"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Liquid/T_Drop_Hard_Mask.uasset",
+      "size": 20399,
+      "sha256": "be3eddb36fb36fcf781c9576a817039f40c07a969f982f28bb2c4350e3ab6d85"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Liquid/T_Drop_Hard_Normal.uasset",
+      "size": 160331,
+      "sha256": "066f400198c94db786c56f1bef3dd4547b77309075a4e0e5d6db68cd1ab95dcc"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Liquid/T_Liquid_Reflection.uasset",
+      "size": 55979,
+      "sha256": "4ceaeb0ff0c4c66e4f239a079fd8674f12c2c10e518d1048ed34a395ee41b2f7"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Liquid/T_Splat_Clip_Mask.uasset",
+      "size": 842397,
+      "sha256": "73190c36464c9c222052d967c108840192cf900f236eb1ded228d45f243ecfca"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Liquid/T_Splat_Clip_Normal.uasset",
+      "size": 1309204,
+      "sha256": "bf9f6640ffd9023d3a95071637cfd96e5b973f4f56108b244ae18600c2deff38"
+    },
+    {
+      "path": "Content/ParagonGrux/FX/Textures/Tile/Noise/T_Perlin_Soft_Packed_Gchannel_N.uasset",
+      "size": 7417998,
+      "sha256": "ac73f4da2bfb7f9627af2b0a3d33cac9cb87a5e256f4b6e61000aaec09cebce8"
+    }
+  ],
+  "totalBytes": 32632851
+}
