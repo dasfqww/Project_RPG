@@ -1065,6 +1065,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coast-first-route-01 | 항구와 등대섬을 잇는 70m 왕복 항로·수영 | Plugins/RPGCoast, Content/Maps/Coast, 본인 행 | UE 5.8 격리 빌드·D3D11 전용 서버 PIE에서 BP_Player 2명이 승선해 섬 도착, 하선·수영·해변 보행·다른 플레이어 귀항 확인. Saved/BuildChecks/CoastRoute01에 결과와 화면 보존, 자체 임시 2,776,949,583바이트 정리 | 검증 완료. 지금 본인 14경로만 main index/ref·origin/main 게시 예약, 이 행 포함 커밋 원격 일치 시 해제 |
 | holy-hit-focus-04 | 홀리 보호막 피격광 범위 축소 | Content/Effects/Shields/M_HolyShield.uasset 및 본인 행 | 독립 UE 5.8 D3D11 전후 각 22프레임 비교. 같은 피격 프레임에서 밝은 면적 54% 감소, 최대 밝기 변화 0.1% 미만. Saved/BuildChecks/HolyHitFocus04에 비교 GIF·PNG와 수치 보존, 임시 114,909,260바이트 정리 | 검증 완료. 본인 에셋 및 본인 행만 main index/ref·origin/main 순차 게시 예약, 원격 일치 시 해제 |
 | field-water-mix-04 | 강을 실제 개울 소리로 교체하고 호숫가에는 짧은 잔물결과 조용한 간격 적용 | Content/Environment/FieldWater의 WAV·SoundWave 두 쌍과 Source/Credits.txt, Content/Maps/RegionTravel/L_Field.umap의 음원 감쇠, 본인 행 | UE 5.8 L_PortalField 같은 7개 위치 비교. 3.3m에서 강 7.74dB·호수 12.09dB 감소, 합류점 두 음원 재생, 12.1m 강둑·9.6m 호숫가에서 해당 음원 정지. 원본 프로젝트 재로드·PCM 확인. Saved/BuildChecks/FieldWaterMix04에 수정본·비교 녹음 보관, 자기 임시 173,460,579바이트 정리 | 구현·검증·정리 완료. 지금 본인 7경로의 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋 원격 일치 시 해제 |
 | dynamic-sky-rain-mix-07 | 기본 빗소리 4 dB 감쇠 | Plugins/RPGDynamicSky/Content/Weather/SW_RainLoop.uasset 및 본인 행 | 독립 UE 5.8 Standalone 실외 강우량 1에서 전후 믹서 녹음 RMS −4.00 dB. Saved/BuildChecks/SkyRainMix07에 비교 음원 보존, 자기 임시 6,835,718바이트 정리 | 조정·검증·정리 완료. 본인 2경로 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋 원격 일치 시 해제 |

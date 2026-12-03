@@ -1,0 +1,9 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "Coastal Passage",
+    "EnabledByDefault": true,
+    "CanContainContent": false,
+    "Modules": [{ "Name": "RPGCoast", "Type": "Runtime", "LoadingPhase": "Default" }]
+}
