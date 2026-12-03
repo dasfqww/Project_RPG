@@ -1,0 +1,61 @@
+#pragma once
+
+// The vertical orthographic camera looks down -Z, with world +Y to the right and +X up.
+float2 RPGSnowDepthUV(float3 world, float4 projection)
+{
+	return 0.5 + float2(world.y - projection.y, projection.x - world.x) * projection.w;
+}
+
+float RPGSnowHash(float2 p)
+{
+	float3 h = frac(p.xyx * float3(0.1031, 0.1030, 0.0973));
+	h += dot(h, h.yzx + 33.33);
+	return frac((h.x + h.y) * h.z);
+}
+
+float RPGSnowNoise(float2 p)
+{
+	float2 cell = floor(p);
+	float2 f = frac(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return lerp(lerp(RPGSnowHash(cell), RPGSnowHash(cell + float2(1, 0)), f.x),
+		lerp(RPGSnowHash(cell + float2(0, 1)), RPGSnowHash(cell + 1.0), f.x), f.y);
+}
+
+float4 RPGSnowCover(float3 world, float3 toEye, float4 projection, float topDepth, float cover)
+{
+	float3 n = cross(ddx(world), ddy(world));
+	n *= rsqrt(max(dot(n, n), 1e-12));
+	float up = n.z * sign(dot(n, toEye));
+	float slope = smoothstep(0.42, 0.82, up);
+	// Compare both ways so moving characters above the captured surface also stay clear.
+	float texel = 1.0 / max(1024.0 * projection.w, 1e-6);
+	float tolerance = 2.5 + texel * sqrt(saturate(1.0 - up * up)) / max(0.4, up);
+	float separation = abs((projection.z - world.z) - topDepth);
+	float exposed = 1.0 - smoothstep(tolerance, tolerance + 3.0, separation);
+	float2 uv = abs(RPGSnowDepthUV(world, projection) - 0.5);
+	float border = 1.0 - smoothstep(0.43, 0.50, max(uv.x, uv.y));
+
+	float drift = RPGSnowNoise(world.xy / float2(150.0, 95.0));
+	float mottling = RPGSnowNoise(world.xy / 28.0);
+	float grain = RPGSnowNoise(world.xy / 4.0);
+	float threshold = 0.69 * drift + 0.24 * mottling + 0.07 * grain;
+	float powder = smoothstep(threshold - 0.18, threshold + 0.14, cover * 1.22 - 0.08);
+	float3 albedo = lerp(float3(0.66, 0.74, 0.83), float3(0.91, 0.94, 0.97), 0.65 * drift + 0.35 * grain);
+	return float4(albedo, exposed * slope * border * powder * saturate(cover * 10.0) * 0.96);
+}
+
+float RPGSnowflake(float3 world, float3 eye, float2 uv, float age, float intensity, float4 projection, float topDepth)
+{
+	float2 p = uv * 2.0 - 1.0;
+	float radius = length(p);
+	float lobes = 0.76 + 0.10 * cos(6.0 * atan2(p.y, p.x));
+	float sprite = 1.0 - smoothstep(lobes - 0.33, lobes + 0.10, radius);
+	float aboveSurface = topDepth - (projection.z - world.z);
+	float exposed = smoothstep(-1.0, 5.0, aboveSurface);
+	float distance = length(world - eye);
+	float distanceFade = smoothstep(22.0, 75.0, distance) * (1.0 - smoothstep(1250.0, 2050.0, distance));
+	// Lightweight sprite renderers can omit normalized age and supply zero.
+	float fadeOut = 1.0 - smoothstep(0.88, 1.0, age);
+	return sprite * exposed * distanceFade * fadeOut * intensity * 0.90;
+}

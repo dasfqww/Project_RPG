@@ -8,7 +8,8 @@ enum class ERPGSkyWeather : uint8
 {
 	Clear,
 	Overcast,
-	Rain
+	Rain,
+	Snow
 };
 
 /** The server replicates transition boundaries. Clients sample the blend using GameState's server time. */
@@ -24,6 +25,16 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 	float StartRainAmount = 0.0f;
 
 	UPROPERTY()
+	float StartSnowAmount = 0.0f;
+
+	UPROPERTY()
+	float StartSnowCover = 0.0f;
+
+	/** Time to cover bare ground at full snowfall, or to thaw full cover in dry weather. */
+	UPROPERTY()
+	float CoverChangeSeconds = 60.0f;
+
+	UPROPERTY()
 	ERPGSkyWeather Target = ERPGSkyWeather::Clear;
 
 	UPROPERTY()
@@ -34,8 +45,13 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 
 	static float AmountFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Clear ? 0.0f : 1.0f; }
 	static float RainFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Rain ? 1.0f : 0.0f; }
+	static float SnowFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Snow ? 1.0f : 0.0f; }
 	float AmountAt(double ServerSeconds) const;
 	float RainAt(double ServerSeconds) const;
+	float SnowAt(double ServerSeconds) const;
+	float SnowCoverAt(double ServerSeconds) const;
+	void Retarget(ERPGSkyWeather Preset, float Seconds, double Now, float NewCoverChangeSeconds);
+	void Finish();
 	bool IsActiveAt(double ServerSeconds) const;
 
 private:

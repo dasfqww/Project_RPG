@@ -52,4 +52,37 @@ bool FRPGSkyRainTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Instant rain"), Weather.RainAt(25.0), 1.0f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSkySnowTest, "RPG.DynamicSky.SnowAccumulation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGSkySnowTest::RunTest(const FString& Parameters)
+{
+	FRPGSkyWeatherTransition Weather;
+	Weather.StartServerSeconds = 10.0;
+	Weather.Retarget(ERPGSkyWeather::Snow, 8.0f, 10.0, 20.0f);
+	TestEqual(TEXT("Bare ground before snowfall"), Weather.SnowCoverAt(9.0), 0.0f);
+	TestEqual(TEXT("Late join samples falling snow"), Weather.SnowAt(14.0), 0.5f);
+	TestEqual(TEXT("Only fallen snow contributes to cover"), Weather.SnowCoverAt(14.0), 0.0375f);
+	TestEqual(TEXT("Snow arrives under clouds"), Weather.AmountAt(18.0), 1.0f);
+	TestEqual(TEXT("Snow has no rain"), Weather.RainAt(18.0), 0.0f);
+	const float DelayedSample = Weather.SnowCoverAt(26.0);
+	Weather.Finish();
+	TestEqual(TEXT("Settlement keeps the same late-join cover"), Weather.SnowCoverAt(26.0), DelayedSample);
+	TestEqual(TEXT("Accumulation continues after skies settle"), DelayedSample, 0.6f);
+	TestEqual(TEXT("Snow saturates"), Weather.SnowCoverAt(100.0), 1.0f);
+	Weather.Retarget(ERPGSkyWeather::Rain, 8.0f, 100.0, 40.0f);
+	TestEqual(TEXT("Full cover remains when leaving snow"), Weather.SnowCoverAt(100.0), 1.0f);
+	TestEqual(TEXT("Rain and snow crossfade"), Weather.RainAt(104.0), Weather.SnowAt(104.0));
+	const float PartialThaw = Weather.SnowCoverAt(104.0);
+	TestTrue(TEXT("Thaw begins during the fading snow"), PartialThaw < 1.0f && PartialThaw > 0.9f);
+	Weather.Retarget(ERPGSkyWeather::Snow, 3.0f, 104.0, 20.0f);
+	TestEqual(TEXT("Reversal retains the partially thawed surface"), Weather.SnowCoverAt(104.0), PartialThaw);
+	TestEqual(TEXT("Reversal retains flake intensity"), Weather.SnowAt(104.0), 0.5f);
+	Weather.Retarget(ERPGSkyWeather::Overcast, 0.0f, 104.0, 40.0f);
+	TestEqual(TEXT("Instant stop only affects precipitation"), Weather.SnowCoverAt(104.0), PartialThaw);
+	TestEqual(TEXT("No flakes after instant stop"), Weather.SnowAt(104.0), 0.0f);
+	TestEqual(TEXT("Cover eventually melts completely"), Weather.SnowCoverAt(160.0), 0.0f);
+	return true;
+}
 #endif

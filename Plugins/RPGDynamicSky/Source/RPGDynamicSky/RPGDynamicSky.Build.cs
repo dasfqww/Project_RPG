@@ -6,6 +6,6 @@ public class RPGDynamicSky : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new[] { "NetCore", "Projects", "RenderCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "NetCore", "Projects", "RenderCore", "Niagara" });
 	}
 }

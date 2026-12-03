@@ -62,3 +62,18 @@ ke RPGDynamicSky SetWeather Overcast 4
 **Rain**으로 전환하면 강우량에 따라 빗소리가 커지고, **Overcast**나 **Clear**로 전환하면 비와 함께 잦아든다. 지붕 아래에서는 기본 볼륨이 실외의 30%로 줄고 높은 음이 잦아든다. 효과음 옵션으로 빗소리의 음량을 조절할 수 있다.
 
 액터의 **Rain → Audio**에서 **Rain Volume**은 실외 음량, **Sheltered Volume Multiplier**는 지붕 아래의 음량 비율을 정한다. **Rain Loop**에는 반복 재생할 사운드를 지정한다. 분할 화면에서는 첫 번째 로컬 플레이어의 오디오 리스너 위치를 기준으로 한 번만 재생한다.
+
+## 눈과 적설
+
+마을, 외곽 필드 또는 하늘 미리보기 맵의 Standalone 콘솔에서 첫 줄을 실행하면 구름이 끼면서 눈이 내린다. 지붕과 돌바닥에 눈이 쌓인 뒤 둘째 줄을 실행하면 눈발이 잦아들고 쌓인 눈이 서서히 녹는다.
+
+```text
+ke RPGDynamicSky SetWeather Snow 8
+ke RPGDynamicSky SetWeather Overcast 4
+```
+
+서버 Blueprint에서는 **Set Weather → Snow**를 사용한다. **Get Snow Amount**는 눈발의 세기, **Get Snow Cover**는 표면에 쌓인 양을 각각 0~1로 반환한다. 늦게 접속해도 서버 시간에 해당하는 적설량에서 이어진다. 처음부터 눈이 오는 레벨은 하늘 액터의 **Initial Weather**를 **Snow**로 설정한다.
+
+**Sky → Weather**의 **Snow Build Up Seconds**는 눈이 최대로 내릴 때 맨바닥이 덮이기까지의 시간(기본 60초), **Snow Melt Seconds**는 눈이 완전히 그친 뒤 가득 쌓인 눈이 녹는 시간(기본 120초)이다. 날씨 전환 시간을 0초로 지정해도 이미 쌓인 눈은 현재 양에서 이어진다.
+
+눈송이는 `NS_Snowfall`의 Niagara 스프라이트다. 적설은 위에서 내려다본 깊이와 표면 경사를 이용하는 눈 데칼로, 햇빛과 그림자를 받는다. 바닥·지붕의 머티리얼은 색상 데칼을 수신하도록 설정한다. 돌출된 처마는 불투명 또는 마스크 머티리얼로 렌더되는 형상에 맞춰 그 아래의 눈을 가린다.

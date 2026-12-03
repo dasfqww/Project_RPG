@@ -1,5 +1,6 @@
 #include "RPGDynamicSky.h"
 #include "RPGSkyRainComponent.h"
+#include "RPGSkySnowComponent.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -11,6 +12,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Misc/DateTime.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
@@ -62,6 +64,7 @@ ARPGDynamicSky::ARPGDynamicSky()
 	NightExposure->Settings.bOverride_AutoExposureBias = true;
 	NightExposure->Settings.AutoExposureBias = -3.0f;
 	Rain = CreateDefaultSubobject<URPGSkyRainComponent>(TEXT("Rain"));
+	Snow = CreateDefaultSubobject<URPGSkySnowComponent>(TEXT("Snow"));
 }
 
 void ARPGDynamicSky::OnConstruction(const FTransform& Transform)
@@ -80,11 +83,7 @@ void ARPGDynamicSky::BeginPlay()
 	{
 		const double Now = GetServerSeconds();
 		InitializeClockIfNeeded(Now);
-		if (Weather.StartServerSeconds < 0.0)
-		{
-			Weather.StartServerSeconds = Now;
-			Weather.Target = InitialWeather;
-		}
+		InitializeWeatherIfNeeded(Now);
 		ScheduleWeatherCompletion(Now);
 	}
 	Super::BeginPlay();
@@ -191,28 +190,43 @@ float ARPGDynamicSky::GetRainAmountAt(double ServerSeconds) const
 	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::RainFor(InitialWeather) : Weather.RainAt(ServerSeconds);
 }
 
+float ARPGDynamicSky::GetSnowAmount() const
+{
+	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::SnowFor(InitialWeather) : Weather.SnowAt(GetServerSeconds());
+}
+
+float ARPGDynamicSky::GetSnowCover() const
+{
+	return Weather.SnowCoverAt(GetServerSeconds());
+}
+
+void ARPGDynamicSky::InitializeWeatherIfNeeded(double Now)
+{
+	if (Weather.StartServerSeconds < 0.0)
+	{
+		Weather.StartServerSeconds = Now;
+		Weather.Target = InitialWeather;
+		Weather.CoverChangeSeconds = InitialWeather == ERPGSkyWeather::Snow ? SnowBuildUpSeconds : SnowMeltSeconds;
+	}
+}
+
 void ARPGDynamicSky::SetWeather(ERPGSkyWeather Preset, float TransitionSeconds)
 {
 	if (!HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld() || !FMath::IsFinite(TransitionSeconds) || TransitionSeconds < 0.0f ||
-		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast && Preset != ERPGSkyWeather::Rain))
+		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast && Preset != ERPGSkyWeather::Rain && Preset != ERPGSkyWeather::Snow))
 	{
 		return;
 	}
 
 	const double Now = GetServerSeconds();
-	if (Weather.StartServerSeconds >= 0.0 && Weather.Target == Preset &&
+	InitializeWeatherIfNeeded(Now);
+	if (Weather.Target == Preset &&
 		(TransitionSeconds > 0.0f || !Weather.IsActiveAt(Now)))
 	{
 		return;
 	}
 
-	Weather.StartAmount = GetOvercastAmountAt(Now);
-	Weather.StartRainAmount = GetRainAmountAt(Now);
-	Weather.Target = Preset;
-	Weather.StartServerSeconds = Now;
-	const bool bAtTarget = Weather.StartAmount == FRPGSkyWeatherTransition::AmountFor(Preset) &&
-		Weather.StartRainAmount == FRPGSkyWeatherTransition::RainFor(Preset);
-	Weather.DurationSeconds = bAtTarget ? 0.0f : TransitionSeconds;
+	Weather.Retarget(Preset, TransitionSeconds, Now, Preset == ERPGSkyWeather::Snow ? SnowBuildUpSeconds : SnowMeltSeconds);
 	ScheduleWeatherCompletion(Now);
 	ForceNetUpdate();
 	RefreshPresentation();
@@ -228,13 +242,13 @@ void ARPGDynamicSky::ScheduleWeatherCompletion(double ServerSeconds)
 	else
 	{
 		GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
-		Weather.DurationSeconds = 0.0f;
+		Weather.Finish();
 	}
 }
 
 void ARPGDynamicSky::FinishWeatherTransition()
 {
-	Weather.DurationSeconds = 0.0f;
+	Weather.Finish();
 	ForceNetUpdate();
 	RefreshPresentation();
 }
@@ -271,6 +285,9 @@ void ARPGDynamicSky::RefreshPresentation()
 	ApplyLighting(Hour, Overcast);
 	ApplyWeatherOverrides(Overcast);
 	Rain->SetRainAmount(bGameWorld ? GetRainAmountAt(Now) : 0.0f);
+	// Snow continues to accumulate or melt after the sky stops ticking.
+	Snow->SetComponentTickEnabled(bGameWorld && FApp::CanEverRender() && (Weather.Target == ERPGSkyWeather::Snow ||
+		Weather.SnowAt(Now) > 0.0f || Weather.SnowCoverAt(Now) > 0.0f || Snow->HasPresentation()));
 	// A client's server-time estimate can move backward. Keep sampling until the server confirms the endpoint.
 	SetActorTickEnabled(bGameWorld && (Clock.CycleSeconds > 0.0 || Weather.DurationSeconds > 0.0f));
 }

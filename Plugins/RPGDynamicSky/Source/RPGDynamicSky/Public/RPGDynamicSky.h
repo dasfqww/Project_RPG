@@ -12,6 +12,7 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPostProcessComponent;
 class URPGSkyRainComponent;
+class URPGSkySnowComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UVolumetricCloudComponent;
@@ -51,6 +52,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather")
 	ERPGSkyWeather InitialWeather = ERPGSkyWeather::Clear;
 
+	/** World seconds from bare ground to full cover in steady snow. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="1", Units="s"))
+	float SnowBuildUpSeconds = 60.0f;
+
+	/** World seconds for a full layer to melt after snowfall stops. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="1", Units="s"))
+	float SnowMeltSeconds = 120.0f;
+
 	/** Added to the cloud material's Cloud_GlobalCoverage at full overcast. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="0", UIMax="2"))
 	float OvercastCoverageIncrease = 1.0f;
@@ -86,6 +95,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
 	TObjectPtr<URPGSkyRainComponent> Rain;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
+	TObjectPtr<URPGSkySnowComponent> Snow;
+
 	UFUNCTION(BlueprintPure, Category="Sky|Clock")
 	double GetTimeOfDayHours() const;
 
@@ -111,6 +123,12 @@ public:
 	/** Current precipitation intensity, from dry (0) to full rainfall (1). */
 	UFUNCTION(BlueprintPure, Category="Sky|Weather")
 	float GetRainAmount() const;
+
+	UFUNCTION(BlueprintPure, Category="Sky|Weather")
+	float GetSnowAmount() const;
+
+	UFUNCTION(BlueprintPure, Category="Sky|Weather")
+	float GetSnowCover() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -149,6 +167,7 @@ private:
 	double GetServerSeconds() const;
 	float GetOvercastAmountAt(double ServerSeconds) const;
 	float GetRainAmountAt(double ServerSeconds) const;
+	void InitializeWeatherIfNeeded(double Now);
 	void ScheduleWeatherCompletion(double ServerSeconds);
 	void FinishWeatherTransition();
 	void InitializeClockIfNeeded(double ServerSeconds);

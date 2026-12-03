@@ -3,10 +3,13 @@
 	"Version": 1,
 	"VersionName": "1.0",
 	"FriendlyName": "RPG Dynamic Sky",
-	"Description": "A placeable day/night sky with synchronized cloud cover and rainfall.",
+	"Description": "A placeable day/night sky with synchronized clouds, rain, snowfall and surface snow cover.",
 	"Category": "Rendering",
 	"CanContainContent": true,
 	"EnabledByDefault": false,
+	"Plugins": [
+		{ "Name": "Niagara", "Enabled": true }
+	],
 	"Modules": [
 		{
 			"Name": "RPGDynamicSky",
