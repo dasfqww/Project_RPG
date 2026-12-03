@@ -1,0 +1,16 @@
+Field water ambience recordings
+
+SW_FieldRiver.wav
+"Small brook, stream, water sound" by SamsterBirdies
+https://freesound.org/people/SamsterBirdies/sounds/584269/
+Adapted from the field recording of a small brook near Kettle Falls, Washington.
+Edited to a mono loop, filtered and level-matched for the field.
+
+SW_FieldLakeShore.wav
+"Tiny waves lapping #2.m4a" by guyburns
+https://freesound.org/people/guyburns/sounds/464799/
+Adapted from the recording at Lake Pedder, Tasmania. Individual pebble-shore
+ripples were selected, filtered and spaced apart to suit a sheltered lake.
+
+Both source recordings were released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
