@@ -7,7 +7,11 @@
 #include "RPGJustGuardComponent.generated.h"
 
 class UAnimMontage;
+class UAudioComponent;
+class UMaterialBillboardComponent;
+class UMaterialInterface;
 class UNiagaraSystem;
+class USoundAttenuation;
 class USoundBase;
 class UTextRenderComponent;
 class APawn;
@@ -133,7 +137,7 @@ public:
 
     /** Only valid for the current, previously announced collision window/flight. */
     bool IsGuardableImpact() const;
-    void BeginProjectileWarning();
+    void BeginProjectileWarning(bool bReplicatedFlight);
     void EndProjectileWarning();
 
     UFUNCTION(BlueprintPure, Category="Combat|Just Guard")
@@ -143,10 +147,30 @@ public:
     double GetLocalInputArrivalRemaining(const APlayerController* Controller) const;
 
 private:
+    struct FLocalCastCue
+    {
+        TWeakObjectPtr<UMaterialBillboardComponent> Ring;
+        TWeakObjectPtr<UAudioComponent> Sound;
+        void Stop() const;
+    };
+    FLocalCastCue PlayCastCue(FName Threat, uint32 Serial);
+    UFUNCTION(NetMulticast, Reliable)
+    void MulticastProjectileCast(uint32 CastSerial, double EndServerTime);
     void UpdateMeleeWarning();
     void UpdateMarker();
+    void UpdateCastCue(double Now);
+    void StopCastCue();
     void ClearWarning();
 
+    /** Short burst at the caster. Configure these assets on the NPC's telegraph component. */
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Just Guard|Cast Cue") TSoftObjectPtr<UMaterialInterface> CastEffectMaterial;
+    UPROPERTY(EditDefaultsOnly, Category="Combat|Just Guard|Cast Cue") TSoftObjectPtr<USoundBase> CastSound;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInterface> LoadedCastMaterial;
+    UPROPERTY(Transient) TObjectPtr<USoundBase> LoadedCastSound;
+    UPROPERTY(Transient) TObjectPtr<USoundAttenuation> CastAttenuation;
+    TOptional<uint32> PresentedCastSerial;
+    FLocalCastCue MeleeCue;
+    uint32 NextProjectileCastSerial = 0;
     UPROPERTY(EditDefaultsOnly, Category="Combat|Just Guard") bool bAllowProjectileGuard = true;
     UPROPERTY(Replicated) FRPGJustGuardTelegraphState State;
     UPROPERTY(Transient) TObjectPtr<UTextRenderComponent> Marker;

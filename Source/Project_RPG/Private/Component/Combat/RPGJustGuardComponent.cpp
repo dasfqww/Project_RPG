@@ -12,7 +12,9 @@
 #include "Character/RPGPlayer.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "Component/RPGAbilitySystemComponent.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/MaterialBillboardComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Controller/RPGPlayerController.h"
 #include "DataAsset/Input/DataAsset_InputConfig.h"
@@ -24,6 +26,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "Net/UnrealNetwork.h"
@@ -32,6 +35,7 @@
 #include "RPGInputTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 #include "TimerManager.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGJustGuardComponent)
@@ -322,6 +326,8 @@ URPGJustGuardTelegraphComponent::URPGJustGuardTelegraphComponent()
 {
     SetIsReplicatedByDefault(true);
     PrimaryComponentTick.bCanEverTick = true;
+    CastEffectMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Effects/JustGuard/M_JustGuardCastRing.M_JustGuardCastRing")));
+    CastSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Assets/Sounds/Weapons/SW_Ding_1.SW_Ding_1")));
 }
 
 void URPGJustGuardTelegraphComponent::BeginPlay()
@@ -330,10 +336,19 @@ void URPGJustGuardTelegraphComponent::BeginPlay()
     // Only the server samples NPC poses. Clients render the replicated warning.
     if (GetNetMode() == NM_DedicatedServer && !GetOwner()->IsA<ARPGNonPlayerCharacter>())
         SetComponentTickEnabled(false);
+    if (GetNetMode() != NM_DedicatedServer && GetOwner()->IsA<ARPGNonPlayerCharacter>())
+    {
+        LoadedCastMaterial = CastEffectMaterial.LoadSynchronous();
+        LoadedCastSound = CastSound.LoadSynchronous();
+        CastAttenuation = NewObject<USoundAttenuation>(this);
+        CastAttenuation->Attenuation.AttenuationShapeExtents.X = 250.f;
+        CastAttenuation->Attenuation.FalloffDistance = 2000.f;
+    }
 }
 
 void URPGJustGuardTelegraphComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+    StopCastCue();
     if (Marker) Marker->DestroyComponent();
     Marker = nullptr;
     Super::EndPlay(Reason);
@@ -357,15 +372,24 @@ void URPGJustGuardTelegraphComponent::ClearWarning()
     LastMontagePosition = -1.f;
 }
 
-void URPGJustGuardTelegraphComponent::BeginProjectileWarning()
+void URPGJustGuardTelegraphComponent::BeginProjectileWarning(bool bReplicatedFlight)
 {
     if (!GetOwner()->HasAuthority() || !GetWorld()) return;
     const auto* Shooter = GetOwner()->GetInstigator();
-    if (!bAllowProjectileGuard || !Cast<ARPGNonPlayerCharacter>(Shooter) || IsUnblockable(Shooter)) { ClearWarning(); return; }
+    if (!bAllowProjectileGuard || !Cast<ARPGNonPlayerCharacter>(Shooter) || IsUnblockable(Shooter))
+    {
+        ClearWarning();
+        return;
+    }
     AnnouncedAt = GetWorld()->GetTimeSeconds();
     State.bActive = State.bProjectile = true;
     ++State.Serial;
     State.ImpactServerTime = State.EndServerTime = 0.;
+    if (bReplicatedFlight || GetNetMode() == NM_Standalone)
+    {
+        if (auto* Source = Shooter->FindComponentByClass<URPGJustGuardTelegraphComponent>())
+            Source->MulticastProjectileCast(++Source->NextProjectileCastSerial, ServerClock(*GetWorld()) + WarningLead);
+    }
     GetOwner()->ForceNetUpdate();
 }
 
@@ -481,17 +505,91 @@ double URPGJustGuardTelegraphComponent::GetLocalInputArrivalRemaining(const APla
         State.ImpactServerTime, ServerClock(*GetWorld()), PingMs);
 }
 
+void URPGJustGuardTelegraphComponent::FLocalCastCue::Stop() const
+{
+    if (auto* Effect = Ring.Get()) Effect->DestroyComponent();
+    if (auto* Audio = Sound.Get()) Audio->FadeOut(.04f, 0.f);
+}
+
+void URPGJustGuardTelegraphComponent::StopCastCue()
+{
+    MeleeCue.Stop();
+    MeleeCue = {};
+}
+
+void URPGJustGuardTelegraphComponent::UpdateCastCue(double Now)
+{
+    if (State.bProjectile) return;
+    if (Now >= State.ImpactServerTime)
+    {
+        StopCastCue();
+        PresentedCastSerial = State.Serial;
+        return;
+    }
+    if (PresentedCastSerial.IsSet() && PresentedCastSerial.GetValue() == State.Serial) return;
+
+    StopCastCue();
+    PresentedCastSerial = State.Serial;
+    MeleeCue = PlayCastCue(GetOwner()->GetFName(), State.Serial);
+}
+
+void URPGJustGuardTelegraphComponent::MulticastProjectileCast_Implementation(uint32 CastSerial, double EndServerTime)
+{
+    if (GetNetMode() == NM_DedicatedServer || !GetWorld() || !GetWorld()->GetGameState() || GetOwner()->IsHidden()) return;
+    const double Remaining = EndServerTime - ServerClock(*GetWorld());
+    if (Remaining <= 0.) return;
+    // The caster is already relevant. Passing a projectile reference here would delay the warning
+    // until Iris finished resolving and loading the newly spawned projectile on the client.
+    const FLocalCastCue Cue = PlayCastCue(TEXT("Projectile"), CastSerial);
+    FTimerHandle Expiry;
+    GetWorld()->GetTimerManager().SetTimer(Expiry, FTimerDelegate::CreateWeakLambda(this, [Cue]() { Cue.Stop(); }),
+        FMath::Min(Remaining, WarningLead), false);
+}
+
+URPGJustGuardTelegraphComponent::FLocalCastCue URPGJustGuardTelegraphComponent::PlayCastCue(FName Threat, uint32 Serial)
+{
+    FLocalCastCue Cue;
+    auto* Caster = Cast<ARPGNonPlayerCharacter>(GetOwner());
+    if (!Caster) return Cue;
+    const FVector Offset(0.f, 0.f, .45f * Caster->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight());
+    if (LoadedCastMaterial)
+    {
+        auto* Ring = NewObject<UMaterialBillboardComponent>(Caster, NAME_None, RF_Transient);
+        Ring->SetupAttachment(Caster->GetRootComponent());
+        Ring->SetRelativeLocation(Offset);
+        auto* Material = UMaterialInstanceDynamic::Create(LoadedCastMaterial, Ring);
+        Material->SetScalarParameterValue(TEXT("CastStartTime"), GetWorld()->GetTimeSeconds());
+        const float Size = Caster->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+        Ring->AddElement(Material, nullptr, false, Size, Size, nullptr);
+        Ring->RegisterComponent();
+        Cue.Ring = Ring;
+    }
+    if (LoadedCastSound)
+    {
+        Cue.Sound = UGameplayStatics::SpawnSoundAttached(LoadedCastSound, Caster->GetRootComponent(), NAME_None,
+            Offset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true, .8f, 1.f, 0.f, CastAttenuation);
+    }
+    UE_LOG(LogRPGJustGuard, Verbose, TEXT("JustGuardCastCue Caster=%s Threat=%s Serial=%u FX=%d Audio=%d"),
+        *GetNameSafe(Caster), *Threat.ToString(), Serial, Cue.Ring.IsValid(), Cue.Sound.IsValid() && Cue.Sound->IsPlaying());
+    return Cue;
+}
+
 void URPGJustGuardTelegraphComponent::UpdateMarker()
 {
     auto* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
     const double Now = GetWorld() ? ServerClock(*GetWorld()) : 0.;
-    const bool bShow = State.bActive && PC && PC->IsLocalController() &&
+    // Pooled projectiles acquire replication after FinishSpawning on their first launch.
+    const bool bVisibleFlight = !State.bProjectile || !GetOwner()->HasAuthority() ||
+        GetNetMode() == NM_Standalone || GetOwner()->GetIsReplicated();
+    const bool bShow = State.bActive && bVisibleFlight && PC && PC->IsLocalController() &&
         !GetOwner()->IsHidden() && (State.bProjectile || Now <= State.EndServerTime + .12);
     if (!bShow)
     {
+        StopCastCue();
         if (Marker) Marker->SetVisibility(false);
         return;
     }
+    if (GetWorld()->GetGameState()) UpdateCastCue(Now);
     if (!Marker)
     {
         Marker = NewObject<UTextRenderComponent>(GetOwner(), NAME_None, RF_Transient);

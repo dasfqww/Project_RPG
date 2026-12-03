@@ -5,6 +5,7 @@
 #include "Animation/AnimMontage.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "BrainComponent.h"
+#include "Camera/CameraActor.h"
 #include "Character/RPGNonPlayerCharacter.h"
 #include "Character/RPGPlayer.h"
 #include "Combat/RPGCombatControlTypes.h"
@@ -31,6 +32,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/PlayerState.h"
+#include "Item/RPGProjectileBase.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/CommandLine.h"
@@ -39,6 +41,8 @@
 #include "Misc/Parse.h"
 #include "Player/RPGPlayerState.h"
 #include "RPGGameplayTags.h"
+#include "Sound/AudioSettings.h"
+#include "Sound/SoundSubmix.h"
 #include "UnrealClient.h"
 
 namespace RPGJustGuardNetwork
@@ -58,6 +62,10 @@ namespace RPGJustGuardNetwork
         bool bAttackSeen = false, bOwnerControlSeen = false, bOwnerPoseSeen = false;
         uint32 CueCaptured = 0;
         int32 SuccessCaptured = 0;
+        const bool bCastFeedback = FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardCastProof"));
+        int32 Flights = 0;
+        TWeakObjectPtr<ARPGProjectileBase> FirstFlight;
+        TWeakObjectPtr<USoundSubmix> RecordedMix;
         float HP(ARPGPlayer* P) const { return P->GetRPGAbilitySystemComponent()->GetNumericAttribute(URPGAttributeSet::GetCurrentHealthAttribute()); }
 
         void Write(const FString& Name, const FString& Data) const
@@ -117,6 +125,31 @@ namespace RPGJustGuardNetwork
             return true;
         }
 
+        bool TickCastFlights(double Now)
+        {
+            if (Now < Next) return true;
+            if (Flights == 3)
+            {
+                Write(TEXT("server.result"), TEXT("PASS two melee warnings, first and reused flight, unblockable flight"));
+                Stage = 99;
+                return true;
+            }
+
+            auto* ASC = Guardian->GetRPGAbilitySystemComponent();
+            if (Flights == 2) ASC->AddLooseGameplayTag(RPGGameplayTags::NPC_Status_Unblockable);
+            auto* Class = LoadClass<ARPGProjectileBase>(nullptr,
+                TEXT("/Game/Blueprints/Character/NPC/Gruntling/Glacer/BP_Projectile_Glacer.BP_Projectile_Glacer_C"));
+            auto* Flight = ARPGProjectileBase::LaunchPooledProjectile(Class,
+                Guardian->GetActorLocation() + FVector(0, 0, 300), FRotator::ZeroRotator, Guardian.Get(), {});
+            if (Flights == 2) ASC->RemoveLooseGameplayTag(RPGGameplayTags::NPC_Status_Unblockable);
+            if (!Flight || (Flights > 0 && Flight != FirstFlight.Get())) return Fail(TEXT("CastFlightPool"));
+            FirstFlight = Flight;
+            Flight->SetLifeSpan(1.2f);
+            ++Flights;
+            Next = Now + 2.;
+            return true;
+        }
+
         bool Tick(float)
         {
             UWorld* World = nullptr;
@@ -129,7 +162,8 @@ namespace RPGJustGuardNetwork
             {
                 FParse::Value(FCommandLine::Get(), TEXT("RPGJustGuardProofDir="), Directory);
                 Role = bServer ? TEXT("server") : FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardOwner")) ? TEXT("owner") : TEXT("observer");
-                Deadline = FPlatformTime::Seconds() + 240.;
+                // The runner starts the two client processes sequentially.
+                Deadline = FPlatformTime::Seconds() + 600.;
             }
             if (FPlatformTime::Seconds() > Deadline) return Fail(TEXT("Deadline"));
             if (Stage == 99)
@@ -172,6 +206,13 @@ namespace RPGJustGuardNetwork
                 if (!Guardian->IsNPCStartUpDataReady() || !Guardian->GetPawnCombatComponent()->GetCharacterCurrentEquippedWeapon()) return true;
                 if (!FPaths::FileExists(Directory / TEXT("owner.ready")) || !FPaths::FileExists(Directory / TEXT("observer.ready"))) return true;
                 const double Now = World->GetTimeSeconds();
+                if (Stage == 1 && Phase == 0 && Next == 0.)
+                {
+                    // Let startup hitches and the initial ping samples settle before timing real inputs.
+                    Next = Now + 12.;
+                    Deadline = FPlatformTime::Seconds() + 240.;
+                }
+                if (Stage == 4) return TickCastFlights(Now);
                 if (Stage == 1)
                 {
                     if (Now < Next || RPGCombatControl::IsActionBlocked(First) || RPGCombatControl::IsActionBlocked(Second)
@@ -215,6 +256,12 @@ namespace RPGJustGuardNetwork
                     UE_LOG(LogTemp, Display, TEXT("JUST_GUARD_OBSERVATION %s"), *Observation);
                     Write(FString::Printf(TEXT("server.phase%d"), Phase), Observation);
                     if (!bAttackSeen) return Fail(TEXT("MissingWarning"));
+                    if (bCastFeedback)
+                    {
+                        Stage = Phase == 2 ? 4 : 1;
+                        Next = Now + 2.;
+                        return true;
+                    }
                     if (Phase <= 2 && (HP(First) != HPBefore[0] || G1 != Phase || bOwnerControlSeen))
                         return Fail(TEXT("OwnerGuardMismatch"));
                     if (Phase == 3 && (HP(First) >= HPBefore[0] || HP(Second) >= HPBefore[1] || G1 != 2 || G2 != 1 ||
@@ -236,8 +283,51 @@ namespace RPGJustGuardNetwork
                 auto* Subsys = PC ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()) : nullptr;
                 auto* Action = PC && PC->GetInputConfig() ? PC->GetInputConfig()->FindAbilityInputActionByTag(RPGGameplayTags::InputTag_MustBeHeld_Block) : nullptr;
                 if (!Subsys || !Action || !Subsys->GetPlayerInput() || !Subsys->QueryKeysMappedToAction(Action).Contains(EKeys::C)) return true;
-                if (Stage == 0) { Write(Role + TEXT(".ready"), TEXT("real C mapping ready")); Stage = 1; }
+                if (Stage == 0)
+                {
+                    if (!LoadObject<UAnimMontage>(nullptr, TEXT("/Game/Blueprints/Character/NPC/Gruntling/Anim/Montage/AM_Guardian_MeleeAttack.AM_Guardian_MeleeAttack")))
+                        return Fail(TEXT("GuardianAttackMontage"));
+                    Deadline = FPlatformTime::Seconds() + 240.;
+                    if (bCastFeedback && Role == TEXT("owner"))
+                    {
+                        const FVector Eye(-80, -420, 205);
+                        const FRotator View = (FVector(-80, 0, 135) - Eye).Rotation();
+                        if (auto* Camera = World->SpawnActor<ACameraActor>(Eye, View))
+                            PC->SetViewTarget(Camera);
+                        if (FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardCapture")))
+                        {
+                            RecordedMix = Cast<USoundSubmix>(GetDefault<UAudioSettings>()->MasterSubmix.TryLoad());
+                            if (!RecordedMix.IsValid()) return Fail(TEXT("NoMasterSubmix"));
+                            RecordedMix->StartRecordingOutput(World, 30.f);
+                            Write(TEXT("owner.audio-start"), FDateTime::UtcNow().ToIso8601());
+                        }
+                    }
+                    Write(Role + TEXT(".ready"), TEXT("real C mapping ready"));
+                    Stage = 1;
+                }
                 const auto* Warning = Guardian->FindComponentByClass<URPGJustGuardTelegraphComponent>();
+                if (Role == TEXT("owner") && FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardCapture")) &&
+                    Warning && Warning->HasGuardWarning() && World->GetGameState())
+                {
+                    const auto& State = Warning->GetWarning();
+                    const double Remaining = State.ImpactServerTime - World->GetGameState()->GetServerWorldTimeSeconds();
+                    if (State.Serial != CueCaptured && Remaining > .28 && Remaining <= .55)
+                    {
+                        CueCaptured = State.Serial;
+                        FScreenshotRequest::RequestScreenshot(Directory / FString::Printf(TEXT("Cue%u.png"), State.Serial), false, false);
+                    }
+                }
+                if (bCastFeedback)
+                {
+                    if (FPaths::FileExists(Directory / TEXT("server.result")))
+                    {
+                        if (RecordedMix.IsValid())
+                            RecordedMix->StopRecordingOutput(World, EAudioRecordingExportType::WavFile, TEXT("CastMix"), Directory);
+                        Write(Role + TEXT(".result"), TEXT("PASS cast sequence finished"));
+                        Stage = 99;
+                    }
+                    return true;
+                }
                 if (Warning && Warning->HasGuardWarning() && World->GetGameState())
                 {
                     const auto& State = Warning->GetWarning();
@@ -245,12 +335,6 @@ namespace RPGJustGuardNetwork
                     const double ArrivalRemaining = Warning->GetLocalInputArrivalRemaining(PC);
                     if (State.Serial == 3 && Role == TEXT("owner") && !bLateInjected)
                         LateImpactTime = State.ImpactServerTime;
-                    if (Role == TEXT("owner") && FParse::Param(FCommandLine::Get(), TEXT("RPGJustGuardCapture")) &&
-                        State.Serial != CueCaptured && Remaining > .28 && Remaining <= .55)
-                    {
-                        CueCaptured = State.Serial;
-                        FScreenshotRequest::RequestScreenshot(Directory / FString::Printf(TEXT("Cue%u.png"), State.Serial), false, false);
-                    }
                     if (State.Serial <= 2 && State.Serial != PressedSerial && ArrivalRemaining > .02 && ArrivalRemaining <= .16)
                     {
                         PressedSerial = State.Serial;

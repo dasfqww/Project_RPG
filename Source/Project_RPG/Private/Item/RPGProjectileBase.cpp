@@ -112,7 +112,7 @@ void ARPGProjectileBase::BeginPlay()
 	Super::BeginPlay();
 	if (!IsValid(this) || bImpactHandled) { return; }
 	if (HasAuthority())
-		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning();
+		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning(GetIsReplicated() || NetworkFlight.Sequence != 0);
 	if (!HasAuthority() && NetworkFlight.Sequence != 0)
 	{
 		OnRep_NetworkFlight();
@@ -181,7 +181,7 @@ void ARPGProjectileBase::Relaunch(const FVector& Location, const FRotator& Rotat
 
 	if (IsValid(this) && !bImpactHandled)
 	{
-		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning();
+		FindComponentByClass<URPGJustGuardTelegraphComponent>()->BeginProjectileWarning(GetIsReplicated() || NetworkFlight.Sequence != 0);
 		if (NetworkFlight.Sequence != 0) { ForceNetUpdate(); }
 		if (GetNetMode() != NM_DedicatedServer)
 		{
