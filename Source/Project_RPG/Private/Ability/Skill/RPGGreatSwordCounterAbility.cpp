@@ -5,6 +5,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Combat/HitQuery/RPGHitQueryTypes.h"
+#include "Component/Combat/RPGCombatReactionComponent.h"
 #include "Engine/World.h"
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "GameFramework/Pawn.h"
@@ -164,8 +165,10 @@ void URPGGreatSwordCounterAbility::HandleApplyAOEDamage(const FGameplayEventData
 	const uint64 Serial = SkillDamageActivationSerial;
 	FText Error;
 	const float Damage = ActiveSkillSpec.ScaleHitDamage(ActiveSkillSpec.BaseDamage, CommittedClassDamageMultiplier);
-	if (ApplySkillDamageToServerHit(Defender, Match->HitResult, DamageEffectClass, Damage,
-		FGameplayTag(), ActiveSkillSpec.SecurityProfile, Error) && IsActive() && Serial == SkillDamageActivationSerial)
+	if (!ApplySkillDamageToServerHit(Defender, Match->HitResult, DamageEffectClass, Damage,
+		FGameplayTag(), ActiveSkillSpec.SecurityProfile, Error)) return;
+	URPGCombatReactionComponent::PresentApprovedImpact(Defender, Match->HitResult, HitEffect);
+	if (IsActive() && Serial == SkillDamageActivationSerial)
 	{
 		if (const auto* Policy = Cast<IRPGClassSkillPolicy>(ActiveClassSkillPolicy))
 			Policy->OnClassSkillHitConfirmed(*this);
