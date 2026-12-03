@@ -1065,6 +1065,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| dynamic-sky-rain-mix-07 | 기본 빗소리 4 dB 감쇠 | Plugins/RPGDynamicSky/Content/Weather/SW_RainLoop.uasset 및 본인 행 | 독립 UE 5.8 Standalone 실외 강우량 1에서 전후 믹서 녹음 RMS −4.00 dB. Saved/BuildChecks/SkyRainMix07에 비교 음원 보존, 자기 임시 6,835,718바이트 정리 | 조정·검증·정리 완료. 본인 2경로 main index/ref·origin/main 순차 게시 예약, 이 행 포함 커밋 원격 일치 시 해제 |
 | shield-clear-03 | 두 보호막의 상시 무늬 제거 | M_ArcaneShield·M_HolyShield·M_HolySeal, ITEM_EQUIPMENT_HIT_EFFECTS.md 외형 설명 및 본인 행 | D3D11 스타일별 22프레임 재로드·렌더, 대기 프레임 차이 0 및 피격 시 변화 확인. Saved/BuildChecks/ShieldClear03에 비주얼 비교와 결과 보관. Temp 115,000,902바이트는 삭제 정책 거절로 정리 보류 | 구현·검증 완료. 본인 5경로만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 해제 |
 | holy-shield-vfx-01 | 장비별 마법·성스러운 보호막 연출 | RPGShieldComponent·RPGShieldVisuals·RPGShieldStyle, 장비 정의·능력·피해 호출·직접 회귀, Content/Effects/Shields 에셋 5개, ITEM_EQUIPMENT_HIT_EFFECTS.md 및 이 행 | UE 5.8 Editor 빌드, Chooser 활성 장비 회귀 4/4, D3D11 두 스타일 각 22프레임 확인. Saved/BuildChecks/HolyShield01에 비교 GIF·PNG와 결과 보관. Temp 17,668,814바이트는 셸 정책의 삭제 거절로 로컬 정리 보류 | 구현·검증 완료. 본인 경로와 이 행만 main index/ref·origin/main 순차 게시 예약, 원격 일치 확인 시 해제 |
 | mine-drip-formation-07 | 천장 틈에서 자라 늘어진 뒤 분리되는 낙수 | SeepPool.cpp/.h 및 본인 행 | UE 5.8 독립 모듈 링크, 폐광 입문1 D3D11 PIE. 기본 맺힘 약 0.9초·최대 높이 3.2cm, 최소 간격 0.15초·착수 파문 및 원거리 비표시 확인. Saved/BuildChecks/MineDripFormation07에 근접 GIF·결과 보관. 임시 329,232,542바이트 정리 | 구현·검증 완료, main index/ref 및 origin/main 본인 3경로 순차 게시 예약. 원격 일치 시 해제 |
