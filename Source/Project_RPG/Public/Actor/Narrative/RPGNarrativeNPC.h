@@ -31,6 +31,7 @@ public:
     UFUNCTION(BlueprintPure, Category="RPG|Narrative") bool CanInteractWith(APlayerController* PlayerController) const;
     UFUNCTION(BlueprintPure, Category="RPG|Narrative") URPGNarrativeDialogueWidget* GetOpenDialogue(APlayerController* PlayerController) const;
     bool HasEntry(const FString& DialogueId) const { return DialogueEntryIds.Contains(DialogueId); }
+    bool IsShopkeeper() const { return bShopkeeper; }
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -41,6 +42,7 @@ protected:
     UPROPERTY(EditInstanceOnly, Category="RPG|Narrative|Presentation") TObjectPtr<UAnimSequence> DialogueAnimation;
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="NPC") TObjectPtr<UTextRenderComponent> Nameplate;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative") FText DisplayName;
+    UPROPERTY(EditInstanceOnly, Category="RPG|Shop") bool bShopkeeper = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative") TArray<FString> DialogueEntryIds;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative", meta=(ClampMin="50", ClampMax="1000")) float InteractionDistance = 250.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="RPG|Narrative") bool bShowPersonalQuestMarker = true;

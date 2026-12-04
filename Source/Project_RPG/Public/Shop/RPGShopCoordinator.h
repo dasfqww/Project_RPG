@@ -7,6 +7,8 @@ struct PROJECT_RPG_API FRPGShopContext
     FString Endpoint,Account;
     FGuid Character;
     bool bAuthenticated=false,bLocalLobby=false,bEligible=false;
+    bool bAtMerchant=false;
+    bool HasShopAccess() const { return bLocalLobby || bAtMerchant; }
 };
 struct PROJECT_RPG_API FRPGShopScreenView
 {

@@ -1,4 +1,8 @@
 #include "Shop/RPGShopSubsystem.h"
+#include "Actor/Narrative/RPGNarrativeNPC.h"
+#include "GameFramework/PlayerController.h"
+#include "Manager/UIManager.h"
+#include "UI/Shop/RPGShopWidget.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Manager/HttpWebManager.h"
@@ -19,7 +23,25 @@ FRPGShopContext URPGShopSubsystem::ReadContext() const
     auto* Flow=GI->GetSubsystem<URPGDungeonSessionSubsystem>();if(Flow)FGuid::Parse(Flow->GetSelectedCharacterId(),Out.Character);
     auto* Lobby=GI->GetSubsystem<URPGOnlineLobbySubsystem>();auto* PC=GI->GetWorld()?Player->GetPlayerController(GI->GetWorld()):nullptr;
     Out.bLocalLobby=Lobby&&Lobby->IsLobbyController(PC);auto* Widget=Lobby?Lobby->GetLobbyWidget():nullptr;
-    Out.bEligible=Out.bLocalLobby&&Widget&&Widget->GetOwningLocalPlayer()==Player&&Widget->CanUseTrading();return Out;
+    Out.bAtMerchant=ActiveMerchant.IsValid() && ActiveMerchant->IsShopkeeper() && ActiveMerchant->CanInteractWith(PC)
+        && Flow && !Flow->IsRequestInFlight() && !Flow->HasUnresolvedDeparture() && !Flow->HasUnresolvedDungeonAbandonment();
+    Out.bEligible=Out.bAtMerchant || (Out.bLocalLobby&&Widget&&Widget->GetOwningLocalPlayer()==Player&&Widget->CanUseTrading());
+    return Out;
+}
+void URPGShopSubsystem::OpenMerchant(ARPGNarrativeNPC& NPC, APlayerController& Controller)
+{
+    auto* UI = UUIManager::Get(GetLocalPlayer());
+    if (!NPC.IsShopkeeper() || !NPC.CanInteractWith(&Controller) || Controller.GetLocalPlayer() != GetLocalPlayer()
+        || !UI || UI->HasUIOpen()) return;
+    ActiveMerchant = &NPC;
+    const auto Owner = GetCoordinator();
+    if (!Owner || !Owner->GetView().bAvailable) { ActiveMerchant.Reset(); return; }
+    auto* Panel = CreateWidget<URPGShopWidget>(&Controller);
+    if (!Panel) { ActiveMerchant.Reset(); return; }
+    Panel->OnClosed.AddWeakLambda(this, [this]() { ActiveMerchant.Reset(); });
+    Panel->SetShopOwner(Owner.ToSharedRef());
+    if (!UI->OpenPanel(*Panel, 150, FSimpleDelegate::CreateUObject(Panel, &URPGShopWidget::HandleEscape), ERPGPanelInput::Modal, true))
+        Panel->CloseScreen();
 }
 TSharedPtr<FRPGShopCoordinator> URPGShopSubsystem::GetCoordinator()
 {

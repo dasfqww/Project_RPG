@@ -40,7 +40,7 @@ bool FRPGShopCoordinator::Sync()
     {
         ++Generation;Transport->Cancel();bBusy=false;Scope=Incoming;Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();Receipt.Reset();Pending.Reset();PendingName=FText::GetEmpty();NextAttempt=0;Status=FText::GetEmpty();Load();
     }
-    if((Previous.bAuthenticated&&!Current.bAuthenticated)||(Previous.bLocalLobby&&!Current.bLocalLobby))
+    if((Previous.bAuthenticated&&!Current.bAuthenticated)||(Previous.HasShopAccess()&&!Current.HasShopAccess()))
     {++Generation;Transport->Cancel();bBusy=false;SaleReview.Reset();ReviewToken.Invalidate();if(Pending)bUncertain=true;}
     bContextMismatch=false;return true;
 }
@@ -52,7 +52,7 @@ void FRPGShopCoordinator::Tick()
 }
 bool FRPGShopCoordinator::BlocksTransitions(){Sync();return Pending.IsSet()||bStorageBlocked;}
 bool FRPGShopCoordinator::Ready() const
-{return !bEnding&&!bContextMismatch&&!bBusy&&!bStorageBlocked&&Current.bAuthenticated&&Current.bLocalLobby&&Current.bEligible&&Now>=NextAttempt&&Transport->CanSend();}
+{return !bEnding&&!bContextMismatch&&!bBusy&&!bStorageBlocked&&Current.bAuthenticated&&Current.HasShopAccess()&&Current.bEligible&&Now>=NextAttempt&&Transport->CanSend();}
 bool FRPGShopCoordinator::NewCommandAllowed() const
 {return Ready()&&!Pending&&Snapshot.IsSet()&&SnapshotToken.IsValid()&&Now-SnapshotAt<=60;}
 void FRPGShopCoordinator::Delay(const FRPGShopHttpResult& R)
@@ -174,7 +174,7 @@ bool FRPGShopCoordinator::RecheckStorage()
 }
 FRPGShopScreenView FRPGShopCoordinator::GetView()
 {
-    const bool Valid=Sync();FRPGShopScreenView V;V.Context=Scope;V.bAvailable=Valid&&Current.bLocalLobby;V.Status=Status;
+    const bool Valid=Sync();FRPGShopScreenView V;V.Context=Scope;V.bAvailable=Valid&&Current.HasShopAccess();V.Status=Status;
     V.bBusy=bBusy;V.bStorageBlocked=bStorageBlocked;V.bHasPending=Pending.IsSet();V.bHasSnapshot=Snapshot.IsSet();V.SnapshotToken=SnapshotToken;
     if(Snapshot)V.Snapshot=*Snapshot;
     V.bCanTrade=NewCommandAllowed();V.bCanRefresh=Ready();V.bCanRecover=Ready()&&Pending.IsSet()&&!Receipt;V.bCanRetry=V.bCanRecover;

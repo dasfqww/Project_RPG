@@ -1,4 +1,5 @@
 #include "Actor/Narrative/RPGNarrativeNPC.h"
+#include "Shop/RPGShopSubsystem.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -45,6 +46,7 @@ ARPGNarrativeNPC::ARPGNarrativeNPC()
 void ARPGNarrativeNPC::BeginPlay()
 {
     Super::BeginPlay(); InteractableData.Name = DisplayName;
+    if (bShopkeeper) InteractableData.Action = NSLOCTEXT("RPGShop", "BrowseMerchant", "거래하기");
     if (Nameplate) Nameplate->SetText(DisplayName);
     if (GetNetMode() == NM_DedicatedServer) SetActorTickEnabled(false);
     else
@@ -154,6 +156,7 @@ bool ARPGNarrativeNPC::CanInteractWith(APlayerController* Controller) const
 }
 FGuid ARPGNarrativeNPC::GetRidingLocalInteractionIdentity() const
 {
+    if (bShopkeeper) return MakeRidingLocalInteractionIdentity(TEXT("Town.Shop"));
     return HasValidEntries() ? MakeRidingLocalInteractionIdentity(FString::Join(DialogueEntryIds, TEXT("|"))) : FGuid{};
 }
 bool ARPGNarrativeNPC::CanApproveRidingLocalInteraction(APlayerController* Controller) const
@@ -162,7 +165,7 @@ bool ARPGNarrativeNPC::CanApproveRidingLocalInteraction(APlayerController* Contr
     return !IsActorBeingDestroyed() && GetWorld() && !GetWorld()->bIsTearingDown
         && IsValid(Controller) && !Controller->IsActorBeingDestroyed()
         && IsValid(Pawn) && !Pawn->IsActorBeingDestroyed() && Controller->GetWorld() == GetWorld()
-        && Pawn->GetWorld() == GetWorld() && HasValidEntries() && FMath::IsFinite(InteractionDistance)
+        && Pawn->GetWorld() == GetWorld() && (bShopkeeper || HasValidEntries()) && FMath::IsFinite(InteractionDistance)
         && !GetActorLocation().ContainsNaN() && !Pawn->GetActorLocation().ContainsNaN()
         && FVector::DistSquared(GetActorLocation(), Pawn->GetActorLocation()) <= FMath::Square(FMath::Clamp(InteractionDistance, 50.f, 1000.f));
 }
@@ -174,7 +177,7 @@ URPGNarrativeDialogueWidget* ARPGNarrativeNPC::GetOpenDialogue(APlayerController
 }
 void ARPGNarrativeNPC::Interact(APlayerController* Controller)
 {
-    if (!CanOpenDialogue(Controller)) return;
+    if (bShopkeeper ? !CanInteractWith(Controller) : !CanOpenDialogue(Controller)) return;
     if (URPGRidingLocalInteractionComponent::NeedsApproval(Controller))
     {
         if (auto* Gate = Controller->FindComponentByClass<URPGRidingLocalInteractionComponent>())
@@ -182,11 +185,16 @@ void ARPGNarrativeNPC::Interact(APlayerController* Controller)
                 { if (Self.IsValid() && Owner.IsValid()) Self->Interact(Owner.Get()); });
         return;
     }
-    OpenDialogue(Controller);
+    if (bShopkeeper)
+    {
+        if (auto* Shop = Controller->GetLocalPlayer()->GetSubsystem<URPGShopSubsystem>())
+            Shop->OpenMerchant(*this, *Controller);
+    }
+    else OpenDialogue(Controller);
 }
 bool ARPGNarrativeNPC::CanOpenDialogue(APlayerController* Controller) const
 {
-    if (!CanInteractWith(Controller) || !Controller->GetLocalPlayer()) return false;
+    if (bShopkeeper || !CanInteractWith(Controller) || !Controller->GetLocalPlayer()) return false;
     auto* Player = Controller->GetLocalPlayer();
     if (GetOpenDialogue(Controller)) return true;
     auto* UI = UUIManager::Get(Player);

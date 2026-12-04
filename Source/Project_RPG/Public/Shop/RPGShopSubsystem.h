@@ -6,6 +6,8 @@
 #include "Progression/RPGEquipmentMutationSubsystem.h"
 #include "RPGShopSubsystem.generated.h"
 
+class ARPGNarrativeNPC;
+
 UCLASS()
 class PROJECT_RPG_API URPGShopSubsystem final : public ULocalPlayerSubsystem
 {
@@ -15,7 +17,9 @@ public:
     virtual void Deinitialize() override;
     TSharedPtr<FRPGShopCoordinator> GetCoordinator();
     bool BlocksTransitions();
+    void OpenMerchant(ARPGNarrativeNPC& NPC, APlayerController& Controller);
 private:
+    TWeakObjectPtr<ARPGNarrativeNPC> ActiveMerchant;
     FRPGShopContext ReadContext() const;
     bool TickShop(float);
     TSharedPtr<FRPGShopCoordinator> Coordinator;
