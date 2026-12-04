@@ -24,9 +24,8 @@ struct FRPGCombatStatusVFXTestAccess
 		// The marker lifecycle can be observed in an isolated game world without
 		// particle rendering or waiting on the asynchronous asset preload.
 		if (V.AssetLoad) { V.AssetLoad->CancelHandle(); V.AssetLoad.Reset(); }
-		V.StaggerImpact.Reset(); V.KnockbackImpact.Reset(); V.AirborneImpact.Reset(); V.LandingImpact.Reset();
 		V.BurnBody.Reset(); V.DefenseBreak.Reset(); V.VulnerabilityImpact.Reset();
-		V.OptionalColdAura.Reset(); V.OptionalUppercut.Reset();
+		V.OptionalColdAura.Reset();
 		const bool bLoaded = V.MarkerMesh.LoadSynchronous() && V.MarkerMaterial.LoadSynchronous();
 		V.bAssetsReady = true;
 		V.Refresh();
@@ -38,7 +37,7 @@ struct FRPGCombatStatusVFXTestAccess
 	static void Refresh(URPGCombatStatusVFXComponent& V) { V.Refresh(); }
 };
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGStatusVFXClockTest, "ProjectRPG.Combat.StatusVFX.ClockAndEventDedup",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGStatusVFXClockTest, "ProjectRPG.Combat.StatusVFX.Clock",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FRPGStatusVFXClockTest::RunTest(const FString&)
 {
@@ -47,14 +46,6 @@ bool FRPGStatusVFXClockTest::RunTest(const FString&)
 	TestFalse(TEXT("Expired"), IsCurrent(true, 2, 2, 5., 5.));
 	TestFalse(TEXT("Inactive"), IsCurrent(false, 2, 2, 10., 5.));
 	TestFalse(TEXT("Old recovery"), IsCurrent(true, 1, 2, 10., 5.));
-	FImpactCursor Cursor;
-	TestFalse(TEXT("No execution"), Cursor.Consume(0, 1, 1., 1.));
-	TestTrue(TEXT("Recent hit"), Cursor.Consume(1, 1, 10., 10.2));
-	TestFalse(TEXT("Duplicate packet"), Cursor.Consume(1, 1, 10., 10.3));
-	TestFalse(TEXT("Historical hit on late join"), Cursor.Consume(2, 1, 10., 12.));
-	TestFalse(TEXT("Historical hit stays consumed"), Cursor.Consume(2, 1, 12., 12.1));
-	TestTrue(TEXT("New execution"), Cursor.Consume(3, 1, 12., 12.4));
-	TestTrue(TEXT("Execution identity includes recovery"), Cursor.Consume(3, 2, 13., 13.2));
 	return true;
 }
 
@@ -103,6 +94,9 @@ bool FRPGStatusVFXMarkersTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("Native shared character VFX component"), V)) return false;
 	if (!TestTrue(TEXT("Marker assets load"), FRPGCombatStatusVFXTestAccess::Ready(*V))) return false;
 	auto* C = Target->GetCombatControlComponent();
+	TestFalse(TEXT("Hit-reaction stagger is not observed"), C->OnStaggerStateChanged.GetAllObjects().Contains(V));
+	TestFalse(TEXT("Hit-reaction knockback is not observed"), C->OnKnockbackStateChanged.GetAllObjects().Contains(V));
+	TestFalse(TEXT("Hit-reaction airborne is not observed"), C->OnAirborneStateChanged.GetAllObjects().Contains(V));
 	const FHitResult Hit(Target, nullptr, Target->GetActorLocation(), FVector::ForwardVector);
 	FRPGDefenseReductionSettings D; D.Percent = 20.f; D.Duration = 5.f;
 	FRPGDamageTakenIncreaseSettings A; A.Percent = 25.f; A.Duration = 5.f;

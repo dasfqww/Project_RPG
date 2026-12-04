@@ -7,14 +7,13 @@ subobject of `ARPGBaseCharacter`. The existing GAS/CombatControl component owns
 all approved hits, effects, durations, immunity, damage and movement. The
 new component observes replicated snapshots and tags; it never grants effects,
 changes gameplay attributes, sends RPCs, or spawns effects on a dedicated server.
-The existing stun Niagara presentation remains unchanged.
+The existing stun Niagara presentation remains unchanged. Stagger, knockback
+and airborne are separate hit reactions and are deliberately outside the
+debuff/CC visual component. Their existing gameplay and presentation are unchanged.
 
 | Status | Presentation | Source |
 | --- | --- | --- |
 | Stun | Existing head-mounted stars | `NS_Status_Stun` |
-| Stagger | One small body impact per execution | `NS_TrollImpact` |
-| Knockback | Directional floor impact per execution | `NS_Warrior_HeavyImpact` |
-| Airborne / ground fall | Launch impact, then separate landing rocks | Optional `P_Crunch_Uppercut_Impact`; `NS_Warrior_EarthSlam` fallback; `NS_GroundBurstRocks` |
 | Slow | Cyan low-profile foot mark, optional restrained cold aura | `M_StatusDebuffMark`, optional `P_AuraCircle_Ice_Base_01` |
 | Burn | Attached skeletal-mesh flame effect, one per status group | `NS_SampleSKFire` |
 | Defense reduction | Break burst, persistent purple segmented mark | `NS_HolyShieldShards`, `M_StatusDebuffMark` |
@@ -27,9 +26,6 @@ overlaps, navigation and shadows disabled.
 
 ## Lifetime and network behavior
 
-* Existing Stagger/Knockback/Airborne execution ids and recovery revisions
-  deduplicate one-shot impacts; only snapshots within a 0.65-second freshness
-  window can trigger the impact. Old snapshots do not replay on late join.
 * Slow and burn consume the existing replicated presentation states and server
   clock. Defense and vulnerability consume active GAS tags, including Minimal
   replication on NPCs. Stack count changes do not allocate additional persistent
@@ -40,8 +36,8 @@ overlaps, navigation and shadows disabled.
   explicitly retired after 1.5 seconds if they have not self-destroyed.
 * Expiry, cleanse, death, avatar reuse, recovery revision and EndPlay clear
   owned visual components; other effects and gameplay state are not touched.
-* Assets are asynchronously requested from the existing packs. The two local
-  Fab packages remain optional: their absence uses the shipped fallback and
+* Assets are asynchronously requested from the existing packs. The local
+  Fab cold aura remains optional: its absence uses the shipped fallback and
   does not cause a hard load dependency. See
   [the local Fab import manifest](../ContentAuthoring/DebuffVFX/Manifest.json).
   Do not publish the licensed raw packages in the public repository.
@@ -49,9 +45,9 @@ overlaps, navigation and shadows disabled.
 
 ## Verification boundary
 
-UE 5.8.4 private UHT, seven compile actions and link succeeded. The native
-`ProjectRPG.Combat.StatusVFX` tests cover current/stale clocks and execution
-deduplication, authoritative defense/slow/vulnerability grants, overlapping
+The initial UE 5.8.4 implementation passed private UHT, compile and link. The native
+`ProjectRPG.Combat.StatusVFX` tests cover current/stale clocks, hit-reaction subscription exclusion,
+authoritative defense/slow/vulnerability grants, overlapping
 stacks, cleanse and death teardown. A separate actual BP_Player/BP_RaidSwordMan
 dedicated-server plus two-client Iris fixture (80-160 ms lag, 5% packet loss)
 passed 14 observations per role. The late observer saw both stat marks; each

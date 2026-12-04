@@ -53,17 +53,12 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickInterval = .05f;
-	StaggerImpact = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/Impact/NS_TrollImpact.NS_TrollImpact"));
-	KnockbackImpact = Asset<UNiagaraSystem>(TEXT("/Game/RPGEffects/ParticlesNiagara/Warrior/HeavyImpact/NS_Warrior_HeavyImpact.NS_Warrior_HeavyImpact"));
-	AirborneImpact = Asset<UNiagaraSystem>(TEXT("/Game/RPGEffects/ParticlesNiagara/Warrior/EarthSlam/NS_Warrior_EarthSlam.NS_Warrior_EarthSlam"));
-	LandingImpact = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/GroundRocks/NS_GroundBurstRocks.NS_GroundBurstRocks"));
 	BurnBody = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/Rage/NS_SampleSKFire.NS_SampleSKFire"));
 	DefenseBreak = Asset<UNiagaraSystem>(TEXT("/Game/Effects/Shields/NS_HolyShieldShards.NS_HolyShieldShards"));
 	VulnerabilityImpact = Asset<UNiagaraSystem>(TEXT("/Game/MixedVFX/Particles/Projectiles/Hits/NS_CursedArrow_Hit.NS_CursedArrow_Hit"));
 	MarkerMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	MarkerMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatusDebuffMark.M_StatusDebuffMark"));
 	OptionalColdAura = Asset<UParticleSystem>(TEXT("/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01.P_AuraCircle_Ice_Base_01"));
-	OptionalUppercut = Asset<UParticleSystem>(TEXT("/Game/ParagonCrunch/FX/Particles/Abilities/Uppercut/FX/P_Crunch_Uppercut_Impact.P_Crunch_Uppercut_Impact"));
 }
 
 void URPGCombatStatusVFXComponent::BeginPlay()
@@ -72,9 +67,7 @@ void URPGCombatStatusVFXComponent::BeginPlay()
 	if (GetNetMode() == NM_DedicatedServer) return;
 	Control = GetOwner()->FindComponentByClass<URPGCombatControlComponent>();
 	if (!Control.IsValid()) return;
-	Control->OnStaggerStateChanged.AddUniqueDynamic(this, &ThisClass::OnStaggerChanged);
-	Control->OnKnockbackStateChanged.AddUniqueDynamic(this, &ThisClass::OnKnockbackChanged);
-	Control->OnAirborneStateChanged.AddUniqueDynamic(this, &ThisClass::OnAirborneChanged);
+
 	Control->OnSlowStateChanged.AddUniqueDynamic(this, &ThisClass::OnSlowChanged);
 	Control->OnBurnStateChanged.AddUniqueDynamic(this, &ThisClass::OnBurnChanged);
 	LoadAssets();
@@ -87,10 +80,8 @@ void URPGCombatStatusVFXComponent::LoadAssets()
 {
 	TArray<FSoftObjectPath> Paths;
 	auto Add = [&Paths](const auto& Ref) { if (!Ref.IsNull()) Paths.AddUnique(Ref.ToSoftObjectPath()); };
-	Add(StaggerImpact); Add(KnockbackImpact); Add(AirborneImpact); Add(LandingImpact);
 	Add(BurnBody); Add(DefenseBreak); Add(VulnerabilityImpact); Add(MarkerMesh); Add(MarkerMaterial);
 	if (FPackageName::DoesPackageExist(OptionalColdAura.ToSoftObjectPath().GetLongPackageName())) Add(OptionalColdAura);
-	if (FPackageName::DoesPackageExist(OptionalUppercut.ToSoftObjectPath().GetLongPackageName())) Add(OptionalUppercut);
 	AssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
 		FStreamableDelegate::CreateUObject(this, &ThisClass::OnAssetsLoaded));
 	if (!AssetLoad.IsValid()) OnAssetsLoaded();
@@ -158,9 +149,7 @@ void URPGCombatStatusVFXComponent::EndPlay(const EEndPlayReason::Type Reason)
 	if (AssetLoad) { AssetLoad->CancelHandle(); AssetLoad.Reset(); }
 	if (auto* C = Control.Get())
 	{
-		C->OnStaggerStateChanged.RemoveDynamic(this, &ThisClass::OnStaggerChanged);
-		C->OnKnockbackStateChanged.RemoveDynamic(this, &ThisClass::OnKnockbackChanged);
-		C->OnAirborneStateChanged.RemoveDynamic(this, &ThisClass::OnAirborneChanged);
+
 		C->OnSlowStateChanged.RemoveDynamic(this, &ThisClass::OnSlowChanged);
 		C->OnBurnStateChanged.RemoveDynamic(this, &ThisClass::OnBurnChanged);
 	}
@@ -171,9 +160,6 @@ void URPGCombatStatusVFXComponent::EndPlay(const EEndPlayReason::Type Reason)
 
 void URPGCombatStatusVFXComponent::OnTagChanged(FGameplayTag, int32) { Refresh(); }
 void URPGCombatStatusVFXComponent::OnHealthChanged(const FOnAttributeChangeData&) { Refresh(); }
-void URPGCombatStatusVFXComponent::OnStaggerChanged(const FRPGStaggerState&) { Refresh(); }
-void URPGCombatStatusVFXComponent::OnKnockbackChanged(const FRPGKnockbackState&) { Refresh(); }
-void URPGCombatStatusVFXComponent::OnAirborneChanged(const FRPGAirborneState&) { Refresh(); }
 void URPGCombatStatusVFXComponent::OnSlowChanged(const FRPGSlowPresentationState&) { Refresh(); }
 void URPGCombatStatusVFXComponent::OnBurnChanged(const FRPGBurnPresentationState&) { Refresh(); }
 
@@ -243,7 +229,6 @@ void URPGCombatStatusVFXComponent::Refresh()
 	SetMarker(VulnerabilityMarker, bVulnerability, FLinearColor(1.f, .09f, .16f), 2.f, 1.48f);
 
 	const float Size = RadiusScale(*Character);
-	const FVector Floor = Feet(*Character);
 	const FRotator Facing(0., Character->GetActorRotation().Yaw, 0.);
 	if (bHaveStatObservation && bDefense && !bDefenseObserved)
 		PlayImpact(DefenseBreak.Get(), Character->GetActorLocation(), Facing, Size * .65f);
@@ -253,28 +238,6 @@ void URPGCombatStatusVFXComponent::Refresh()
 	bDefenseObserved = bDefense;
 	bVulnerabilityObserved = bVulnerability;
 
-	const auto Stagger = C->GetStaggerState();
-	if (Stagger.RecoveryRevision == Recovery && StaggerCursor.Consume(Stagger.ExecutionId, Recovery, Stagger.StartServerTime, Now))
-		PlayImpact(StaggerImpact.Get(), Character->GetActorLocation(), Facing, Size * .40f);
-
-	const auto Knock = C->GetKnockbackState();
-	if (Knock.RecoveryRevision == Recovery && KnockbackCursor.Consume(Knock.ExecutionId, Recovery, Knock.StartServerTime, Now))
-	{
-		FRotator Rotation = Facing;
-		if (!Knock.Velocity.IsNearlyZero() && !Knock.Velocity.ContainsNaN()) Rotation = FRotator(0., Knock.Velocity.Rotation().Yaw, 0.);
-		PlayImpact(KnockbackImpact.Get(), Floor, Rotation, Size * .45f);
-	}
-
-	const auto Air = C->GetAirborneState();
-	if (Air.RecoveryRevision == Recovery)
-	{
-		if ((Air.Phase == ERPGAirbornePhase::Airborne || Air.Phase == ERPGAirbornePhase::GroundFall)
-			&& LaunchCursor.Consume(Air.ExecutionId, Recovery, Air.StartServerTime, Now))
-			PlayOptionalUppercut(Floor, Facing, Size * .45f);
-		if (Air.Phase == ERPGAirbornePhase::Downed
-			&& LandingCursor.Consume(Air.ExecutionId, Recovery, Air.PhaseStartServerTime, Now))
-			PlayImpact(LandingImpact.Get(), Floor, Facing, Size * .5f);
-	}
 	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability || !TransientEffects.IsEmpty());
 }
 
@@ -347,12 +310,4 @@ void URPGCombatStatusVFXComponent::PlayImpact(UNiagaraSystem* System, const FVec
 	if (!System) return;
 	TrackImpact(UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, System, Location, Rotation,
 		FVector(Scale), true, true, ENCPoolMethod::None, true));
-}
-
-void URPGCombatStatusVFXComponent::PlayOptionalUppercut(const FVector& Location, const FRotator& Rotation, float Scale)
-{
-	if (auto* System = OptionalUppercut.Get())
-		TrackImpact(UGameplayStatics::SpawnEmitterAtLocation(this, System, Location, Rotation, FVector(Scale)));
-	else
-		PlayImpact(AirborneImpact.Get(), Location, Rotation, Scale);
 }
