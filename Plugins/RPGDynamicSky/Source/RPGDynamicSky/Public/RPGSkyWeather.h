@@ -30,9 +30,15 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 	UPROPERTY()
 	float StartSnowCover = 0.0f;
 
-	/** Time to cover bare ground at full snowfall, or to thaw full cover in dry weather. */
 	UPROPERTY()
-	float CoverChangeSeconds = 60.0f;
+	float BuildUpSeconds = 60.0f;
+
+	UPROPERTY()
+	float MeltSeconds = 120.0f;
+
+	/** Fraction of full snowfall for the Snow preset. */
+	UPROPERTY()
+	float SnowIntensity = 1.0f;
 
 	UPROPERTY()
 	ERPGSkyWeather Target = ERPGSkyWeather::Clear;
@@ -45,12 +51,15 @@ struct RPGDYNAMICSKY_API FRPGSkyWeatherTransition
 
 	static float AmountFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Clear ? 0.0f : 1.0f; }
 	static float RainFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Rain ? 1.0f : 0.0f; }
-	static float SnowFor(ERPGSkyWeather Preset) { return Preset == ERPGSkyWeather::Snow ? 1.0f : 0.0f; }
+	static float SnowFor(ERPGSkyWeather Preset, float Intensity = 1.0f)
+	{
+		return Preset == ERPGSkyWeather::Snow && FMath::IsFinite(Intensity) ? FMath::Clamp(Intensity, 0.0f, 1.0f) : 0.0f;
+	}
 	float AmountAt(double ServerSeconds) const;
 	float RainAt(double ServerSeconds) const;
 	float SnowAt(double ServerSeconds) const;
 	float SnowCoverAt(double ServerSeconds) const;
-	void Retarget(ERPGSkyWeather Preset, float Seconds, double Now, float NewCoverChangeSeconds);
+	void Retarget(ERPGSkyWeather Preset, float Seconds, double Now, float NewCoverChangeSeconds, float NewSnowIntensity = 1.0f);
 	void Finish();
 	bool IsActiveAt(double ServerSeconds) const;
 

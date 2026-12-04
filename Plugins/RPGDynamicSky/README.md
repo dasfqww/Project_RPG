@@ -72,7 +72,9 @@ ke RPGDynamicSky SetWeather Snow 8
 ke RPGDynamicSky SetWeather Overcast 4
 ```
 
-서버 Blueprint에서는 **Set Weather → Snow**를 사용한다. **Get Snow Amount**는 눈발의 세기, **Get Snow Cover**는 표면에 쌓인 양을 각각 0~1로 반환한다. 늦게 접속해도 서버 시간에 해당하는 적설량에서 이어진다. 처음부터 눈이 오는 레벨은 하늘 액터의 **Initial Weather**를 **Snow**로 설정한다.
+서버 Blueprint의 **Set Snowfall Intensity**에서 눈의 세기(0~1)와 전환 시간(초)을 지정한다. Standalone 콘솔에서 `ke RPGDynamicSky SetSnowfallIntensity 0.25 4`를 실행하면 4초에 걸쳐 25% 강도로 바뀐다. 같은 방식으로 `1`은 최대 강설, `0`은 눈이 그친 흐린 날이다. **Set Weather → Snow**와 **Initial Weather → Snow**는 하늘 액터의 **Default Snowfall Intensity**(기본 1)를 사용한다.
+
+눈송이 발생 수와 초당 적설량은 현재 강설 강도에 비례한다. 예를 들어 기본 설정에서 맨바닥에 30초 동안 일정하게 눈이 내리면 강도 25%·50%·100%에서 적설량은 각각 12.5%·25%·50%가 된다. 날씨를 바꿔도 이미 쌓인 양을 유지하며, 마지막 눈발이 그친 뒤부터 녹는다. **Get Snow Amount**는 현재 강도, **Get Snow Cover**는 누적량을 각각 0~1로 반환한다. 늦게 접속해도 서버 시간에 맞춰 같은 양에서 이어진다.
 
 **Sky → Weather**의 **Snow Build Up Seconds**는 눈이 최대로 내릴 때 맨바닥이 덮이기까지의 시간(기본 60초), **Snow Melt Seconds**는 눈이 완전히 그친 뒤 가득 쌓인 눈이 녹는 시간(기본 120초)이다. 날씨 전환 시간을 0초로 지정해도 이미 쌓인 눈은 현재 양에서 이어진다.
 

@@ -50,6 +50,7 @@ private:
 	TMap<FIntVector, TObjectPtr<UNiagaraComponent>> FlakeCells;
 
 	double LastCaptureTime = -1.0;
+	float LastSnowAmount = -1.0f;
 
 	void CreatePresentation();
 	void ReleasePresentation();

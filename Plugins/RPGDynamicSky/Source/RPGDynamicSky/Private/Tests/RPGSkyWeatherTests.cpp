@@ -74,15 +74,49 @@ bool FRPGSkySnowTest::RunTest(const FString& Parameters)
 	Weather.Retarget(ERPGSkyWeather::Rain, 8.0f, 100.0, 40.0f);
 	TestEqual(TEXT("Full cover remains when leaving snow"), Weather.SnowCoverAt(100.0), 1.0f);
 	TestEqual(TEXT("Rain and snow crossfade"), Weather.RainAt(104.0), Weather.SnowAt(104.0));
-	const float PartialThaw = Weather.SnowCoverAt(104.0);
-	TestTrue(TEXT("Thaw begins during the fading snow"), PartialThaw < 1.0f && PartialThaw > 0.9f);
+	const float CoverAtReversal = Weather.SnowCoverAt(104.0);
+	TestEqual(TEXT("A full layer stays capped while the last snow falls"), CoverAtReversal, 1.0f);
+	TestEqual(TEXT("Surplus snow does not delay the thaw"), Weather.SnowCoverAt(112.0), 0.9f);
 	Weather.Retarget(ERPGSkyWeather::Snow, 3.0f, 104.0, 20.0f);
-	TestEqual(TEXT("Reversal retains the partially thawed surface"), Weather.SnowCoverAt(104.0), PartialThaw);
+	TestEqual(TEXT("Reversal retains the surface"), Weather.SnowCoverAt(104.0), CoverAtReversal);
 	TestEqual(TEXT("Reversal retains flake intensity"), Weather.SnowAt(104.0), 0.5f);
 	Weather.Retarget(ERPGSkyWeather::Overcast, 0.0f, 104.0, 40.0f);
-	TestEqual(TEXT("Instant stop only affects precipitation"), Weather.SnowCoverAt(104.0), PartialThaw);
+	TestEqual(TEXT("Instant stop only affects precipitation"), Weather.SnowCoverAt(104.0), CoverAtReversal);
 	TestEqual(TEXT("No flakes after instant stop"), Weather.SnowAt(104.0), 0.0f);
 	TestEqual(TEXT("Cover eventually melts completely"), Weather.SnowCoverAt(160.0), 0.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSnowIntensityTest, "RPG.DynamicSky.ProportionalSnowfall",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGSnowIntensityTest::RunTest(const FString& Parameters)
+{
+	for (float Intensity : {0.25f, 0.5f, 1.0f})
+	{
+		FRPGSkyWeatherTransition Snow;
+		Snow.Retarget(ERPGSkyWeather::Snow, 0.0f, 0.0, 60.0f, Intensity);
+		TestEqual(TEXT("Steady intensity sets the accumulation rate"), Snow.SnowCoverAt(30.0), 0.5f * Intensity);
+	}
+
+	FRPGSkyWeatherTransition Snow;
+	Snow.Retarget(ERPGSkyWeather::Snow, 0.0f, 0.0, 64.0f, 0.25f);
+	Snow.Retarget(ERPGSkyWeather::Snow, 8.0f, 16.0, 64.0f, 0.75f);
+	TestEqual(TEXT("Changing strength keeps old deposits"), Snow.SnowCoverAt(16.0), 0.0625f);
+	TestEqual(TEXT("Light to heavy passes through half strength"), Snow.SnowAt(20.0), 0.5f);
+	TestEqual(TEXT("Late join includes the partial ramp"), Snow.SnowCoverAt(20.0), 0.083984375f);
+	Snow.Finish();
+	TestEqual(TEXT("New steady rate continues after the transition"), Snow.SnowCoverAt(40.0), 0.3125f);
+	Snow.Retarget(ERPGSkyWeather::Snow, 0.0f, 40.0, 64.0f, 0.25f);
+	TestEqual(TEXT("Lighter snow still accumulates"), Snow.SnowCoverAt(48.0), 0.34375f);
+	Snow.Retarget(ERPGSkyWeather::Overcast, 8.0f, 48.0, 128.0f);
+	TestEqual(TEXT("Last falling flakes contribute before thaw"), Snow.SnowCoverAt(56.0), 0.359375f);
+	const float LateThaw = Snow.SnowCoverAt(64.0);
+	Snow.Finish();
+	TestEqual(TEXT("Late join after stopping keeps the same cover"), Snow.SnowCoverAt(64.0), LateThaw);
+	TestEqual(TEXT("Thaw uses the dry-weather rate"), LateThaw, 0.296875f);
+	Snow.Retarget(ERPGSkyWeather::Clear, 8.0f, 64.0, 128.0f);
+	TestEqual(TEXT("Dry cloud transitions continue melting"), Snow.SnowCoverAt(68.0), 0.265625f);
 	return true;
 }
 #endif

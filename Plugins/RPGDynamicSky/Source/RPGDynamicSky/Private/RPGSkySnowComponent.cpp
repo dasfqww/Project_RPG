@@ -124,10 +124,20 @@ void URPGSkySnowComponent::UpdateDepthCapture(const FBox& Views)
 
 void URPGSkySnowComponent::UpdateFlakeCells(const TArray<FVector>& Views, float SnowAmount)
 {
+	static const FNiagaraVariableBase SpawnRateParameter(FNiagaraTypeDefinition::GetFloatDef(), TEXT("User.SnowSpawnRate"));
+	UNiagaraSystem* System = SnowAmount > 0.0f && FlakeInstance ? FlakeSystem.LoadSynchronous() : nullptr;
+	const bool bRateChanged = LastSnowAmount != SnowAmount;
+	LastSnowAmount = SnowAmount;
+	float SpawnRate = 0.0f;
 	TSet<FIntVector> Needed;
-	if (SnowAmount > 0.0f && FlakeInstance)
+	if (System)
 	{
-		FlakeInstance->SetScalarParameterValue(TEXT("SnowAmount"), SnowAmount);
+		SpawnRate = System->GetExposedParameters().GetParameterValue<float>(SpawnRateParameter) * SnowAmount;
+		if (bRateChanged)
+		{
+			// Individual flakes stay visible in light snow. Fade the last few as cells shut down.
+			FlakeInstance->SetScalarParameterValue(TEXT("SnowAmount"), FMath::Min(1.0f, SnowAmount / 0.05f));
+		}
 		for (const FVector& View : Views)
 		{
 			const FIntVector Min = SnowCellAt(View - FVector(CellMargin));
@@ -152,26 +162,24 @@ void URPGSkySnowComponent::UpdateFlakeCells(const TArray<FVector>& Views, float 
 			It.Value()->DestroyComponent();
 			It.RemoveCurrent();
 		}
-	}
-	if (Needed.IsEmpty())
-	{
-		return;
+		else if (bRateChanged)
+		{
+			It.Value()->SetVariableFloat(SpawnRateParameter.GetName(), SpawnRate);
+		}
 	}
 
-	if (UNiagaraSystem* System = FlakeSystem.LoadSynchronous())
+	for (const FIntVector& Cell : Needed)
 	{
-		for (const FIntVector& Cell : Needed)
-		{
-			UNiagaraComponent* Flakes = NewObject<UNiagaraComponent>(GetOwner());
-			Flakes->SetAutoActivate(false);
-			Flakes->SetAsset(System);
-			Flakes->SetRandomSeedOffset(static_cast<int32>(GetTypeHash(Cell)));
-			Flakes->SetVariableMaterial(TEXT("User.SnowMaterial"), FlakeInstance);
-			Flakes->SetWorldLocation((FVector(Cell) + FVector(0.5)) * CellSize + FVector(0.0, 0.0, 230.0));
-			Flakes->RegisterComponent();
-			Flakes->Activate();
-			FlakeCells.Add(Cell, Flakes);
-		}
+		UNiagaraComponent* Flakes = NewObject<UNiagaraComponent>(GetOwner());
+		Flakes->SetAutoActivate(false);
+		Flakes->SetAsset(System);
+		Flakes->SetRandomSeedOffset(static_cast<int32>(GetTypeHash(Cell)));
+		Flakes->SetVariableMaterial(TEXT("User.SnowMaterial"), FlakeInstance);
+		Flakes->SetVariableFloat(SpawnRateParameter.GetName(), SpawnRate);
+		Flakes->SetWorldLocation((FVector(Cell) + FVector(0.5)) * CellSize + FVector(0.0, 0.0, 230.0));
+		Flakes->RegisterComponent();
+		Flakes->Activate();
+		FlakeCells.Add(Cell, Flakes);
 	}
 }
 
@@ -242,6 +250,7 @@ void URPGSkySnowComponent::ReleasePresentation()
 	CoverInstance = nullptr;
 	FlakeInstance = nullptr;
 	LastCaptureTime = -1.0;
+	LastSnowAmount = -1.0f;
 }
 
 void URPGSkySnowComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

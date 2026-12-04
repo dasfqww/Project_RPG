@@ -52,7 +52,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather")
 	ERPGSkyWeather InitialWeather = ERPGSkyWeather::Clear;
 
-	/** World seconds from bare ground to full cover in steady snow. */
+	/** Snow intensity used by Initial Weather and Set Weather (Snow). Zero selects dry overcast. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="0", ClampMax="1"))
+	float DefaultSnowfallIntensity = 1.0f;
+
+	/** World seconds from bare ground to full cover at maximum snowfall. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Sky|Weather", meta=(ClampMin="1", Units="s"))
 	float SnowBuildUpSeconds = 60.0f;
 
@@ -116,6 +120,10 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
 	void SetWeather(ERPGSkyWeather Preset, float TransitionSeconds = 8.0f);
 
+	/** Change snowfall and deposition together (0..1). Zero stops snowfall under overcast skies. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
+	void SetSnowfallIntensity(UPARAM(meta=(ClampMin="0", ClampMax="1")) float Intensity, float TransitionSeconds = 8.0f);
+
 	/** Current weather blend, from clear (0) to overcast (1). */
 	UFUNCTION(BlueprintPure, Category="Sky|Weather")
 	float GetOvercastAmount() const;
@@ -168,6 +176,7 @@ private:
 	float GetOvercastAmountAt(double ServerSeconds) const;
 	float GetRainAmountAt(double ServerSeconds) const;
 	void InitializeWeatherIfNeeded(double Now);
+	void SetWeatherTarget(ERPGSkyWeather Preset, float TransitionSeconds, float SnowIntensity);
 	void ScheduleWeatherCompletion(double ServerSeconds);
 	void FinishWeatherTransition();
 	void InitializeClockIfNeeded(double ServerSeconds);

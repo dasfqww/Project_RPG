@@ -192,7 +192,7 @@ float ARPGDynamicSky::GetRainAmountAt(double ServerSeconds) const
 
 float ARPGDynamicSky::GetSnowAmount() const
 {
-	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::SnowFor(InitialWeather) : Weather.SnowAt(GetServerSeconds());
+	return Weather.StartServerSeconds < 0.0 ? FRPGSkyWeatherTransition::SnowFor(InitialWeather, DefaultSnowfallIntensity) : Weather.SnowAt(GetServerSeconds());
 }
 
 float ARPGDynamicSky::GetSnowCover() const
@@ -205,28 +205,45 @@ void ARPGDynamicSky::InitializeWeatherIfNeeded(double Now)
 	if (Weather.StartServerSeconds < 0.0)
 	{
 		Weather.StartServerSeconds = Now;
-		Weather.Target = InitialWeather;
-		Weather.CoverChangeSeconds = InitialWeather == ERPGSkyWeather::Snow ? SnowBuildUpSeconds : SnowMeltSeconds;
+		Weather.SnowIntensity = FRPGSkyWeatherTransition::SnowFor(InitialWeather, DefaultSnowfallIntensity);
+		Weather.Target = InitialWeather == ERPGSkyWeather::Snow && Weather.SnowIntensity == 0.0f ? ERPGSkyWeather::Overcast : InitialWeather;
+		Weather.BuildUpSeconds = SnowBuildUpSeconds;
+		Weather.MeltSeconds = SnowMeltSeconds;
 	}
 }
 
 void ARPGDynamicSky::SetWeather(ERPGSkyWeather Preset, float TransitionSeconds)
 {
-	if (!HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld() || !FMath::IsFinite(TransitionSeconds) || TransitionSeconds < 0.0f ||
+	SetWeatherTarget(Preset, TransitionSeconds, Preset == ERPGSkyWeather::Snow ? DefaultSnowfallIntensity : 0.0f);
+}
+
+void ARPGDynamicSky::SetSnowfallIntensity(float Intensity, float TransitionSeconds)
+{
+	SetWeatherTarget(ERPGSkyWeather::Snow, TransitionSeconds, Intensity);
+}
+
+void ARPGDynamicSky::SetWeatherTarget(ERPGSkyWeather Preset, float TransitionSeconds, float SnowIntensity)
+{
+	if (!HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld() || !FMath::IsFinite(TransitionSeconds) || TransitionSeconds < 0.0f || !FMath::IsFinite(SnowIntensity) ||
 		(Preset != ERPGSkyWeather::Clear && Preset != ERPGSkyWeather::Overcast && Preset != ERPGSkyWeather::Rain && Preset != ERPGSkyWeather::Snow))
 	{
 		return;
 	}
 
+	SnowIntensity = FMath::Clamp(SnowIntensity, 0.0f, 1.0f);
+	if (Preset == ERPGSkyWeather::Snow && SnowIntensity == 0.0f)
+	{
+		Preset = ERPGSkyWeather::Overcast;
+	}
 	const double Now = GetServerSeconds();
 	InitializeWeatherIfNeeded(Now);
-	if (Weather.Target == Preset &&
+	if (Weather.Target == Preset && (Preset != ERPGSkyWeather::Snow || Weather.SnowIntensity == SnowIntensity) &&
 		(TransitionSeconds > 0.0f || !Weather.IsActiveAt(Now)))
 	{
 		return;
 	}
 
-	Weather.Retarget(Preset, TransitionSeconds, Now, Preset == ERPGSkyWeather::Snow ? SnowBuildUpSeconds : SnowMeltSeconds);
+	Weather.Retarget(Preset, TransitionSeconds, Now, Preset == ERPGSkyWeather::Snow ? SnowBuildUpSeconds : SnowMeltSeconds, SnowIntensity);
 	ScheduleWeatherCompletion(Now);
 	ForceNetUpdate();
 	RefreshPresentation();
