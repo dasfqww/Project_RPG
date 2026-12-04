@@ -5,6 +5,7 @@
 #include "Project_RPGEditorUtilities.generated.h"
 
 class UBlueprint;
+class UEdGraphNode;
 
 UCLASS()
 class UProject_RPGEditorUtilities : public UBlueprintFunctionLibrary
@@ -23,4 +24,8 @@ public:
 	/** Upgrade the audited NPC melee success branch without removing its other hit effects. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor")
 	static bool ConfigureNPCMeleeHitReactionBranch(UBlueprint* Blueprint);
+
+	/** Use the AnimGraph editor's supported pin-visibility/reconstruction path. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool ExposeAnimationNodeInput(UEdGraphNode* Node, FName PropertyName);
 };

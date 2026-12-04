@@ -2,6 +2,7 @@
 
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
 #include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
+#include "Animation/BlendSpace1D.h"
 #include "AbilitySystemComponent.h"
 #include "Async/Async.h"
 #include "Character/RPGPlayer.h"
@@ -27,11 +28,22 @@ bool FRPGAnimInstanceStateTest::RunTest(const FString&)
 	auto* Player = World->SpawnActor<ARPGPlayer>();
 	if (!TestNotNull(TEXT("Player"), Player)) return false;
 	auto* Anim = NewObject<URPGPlayerAnimInstance>(Player->GetMesh());
+	// Optional pack is not a hard dependency of the shared animation graph.
+	auto* FallbackBlend = NewObject<UBlendSpace1D>(Anim);
+	Anim->DefaultUnarmedLocomotion = FallbackBlend;
+	Anim->OptionalUnarmedLocomotionPath = TEXT("/Game/MissingLocalPack/BS_UnarmedPack.BS_UnarmedPack");
+	TestEqual(TEXT("Absent local profile returns fallback"),
+		URPGPlayerAnimInstance::SelectUnarmedLocomotion(FallbackBlend, nullptr), static_cast<UBlendSpace*>(FallbackBlend));
+	TestEqual(TEXT("Incomplete profile returns fallback"),
+		URPGPlayerAnimInstance::SelectUnarmedLocomotion(FallbackBlend, NewObject<UBlendSpace1D>(Anim)),
+		static_cast<UBlendSpace*>(FallbackBlend));
 	auto* ASC = Player->GetRPGAbilitySystemComponent();
 	ASC->InitAbilityActorInfo(Player, Player);
 	const FGameplayTag Rage = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Rage.Active"));
 	const FGameplayTag RageParent = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Rage"));
 	Anim->NativeInitializeAnimation();
+	TestEqual(TEXT("Missing local package resolves fallback at initialization"),
+		Anim->UnarmedLocomotionBlendSpace.Get(), static_cast<UBlendSpace*>(FallbackBlend));
 	ASC->AddLooseGameplayTag(Rage);
 	Player->GetCharacterMovement()->Velocity = FVector(300.f, 400.f, 200.f);
 	Player->SetActorRotation(FRotator::ZeroRotator);
@@ -67,6 +79,7 @@ bool FRPGAnimInstanceStateTest::RunTest(const FString&)
 	Anim->NativeUpdateAnimation(0.f);
 	Anim->NativeThreadSafeUpdateAnimation(6.f);
 	Anim->NativeUninitializeAnimation();
+	TestNull(TEXT("Uninitialize clears resolved animation profile"), Anim->UnarmedLocomotionBlendSpace.Get());
 	TestNull(TEXT("Uninitialize clears character"), Anim->OwningCharacter.Get());
 	TestNull(TEXT("Uninitialize clears movement component"), Anim->OwningMovementComponent.Get());
 	TestNull(TEXT("Uninitialize clears player"), Anim->OwningPlayerCharacter.Get());

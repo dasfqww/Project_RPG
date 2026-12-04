@@ -9,6 +9,22 @@
 #include "K2Node_CallFunction.h"
 #include "K2Node_IfThenElse.h"
 #include "Kismet2/BlueprintEditorUtils.h"
+#include "AnimGraphNode_Base.h"
+
+bool UProject_RPGEditorUtilities::ExposeAnimationNodeInput(UEdGraphNode* Node, FName PropertyName)
+{
+	UAnimGraphNode_Base* AnimNode = Cast<UAnimGraphNode_Base>(Node);
+	if (!AnimNode || PropertyName.IsNone()) return false;
+	if (AnimNode->FindPin(PropertyName, EGPD_Input)) return true;
+	const int32 Index = AnimNode->ShowPinForProperties.IndexOfByPredicate([PropertyName](const FOptionalPinFromProperty& Option)
+	{
+		return Option.PropertyName == PropertyName && Option.bCanToggleVisibility;
+	});
+	if (Index == INDEX_NONE) return false;
+	AnimNode->Modify();
+	AnimNode->SetPinVisibility(true, Index);
+	return AnimNode->FindPin(PropertyName, EGPD_Input) != nullptr;
+}
 
 void UProject_RPGEditorUtilities::CompileAllBlueprintsInPath(FString Path)
 {

@@ -9,6 +9,7 @@
 #include "RPGPlayerAnimInstance.generated.h"
 
 class ARPGPlayer;
+class UBlendSpace;
 
 /**
  * 
@@ -24,6 +25,18 @@ public:
 	virtual void NativeUninitializeAnimation() override;
 
 protected:
+	/** Required fallback assigned by the shared AnimBP; clean checkouts need only this asset. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "AnimData|LocomotionData")
+		TObjectPtr<UBlendSpace> DefaultUnarmedLocomotion;
+
+	/** Optional local licensed content, deliberately not a hard/soft cook dependency. */
+	UPROPERTY(EditDefaultsOnly, Category = "AnimData|LocomotionData")
+		FString OptionalUnarmedLocomotionPath = TEXT("/Game/LocalRPGAnimations/Common/BS_UnarmedPack.BS_UnarmedPack");
+
+	/** Resolved on the game thread during initialization; read by the common locomotion graph. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
+		TObjectPtr<UBlendSpace> UnarmedLocomotionBlendSpace;
+
 	/** Read by the authored Riding graph; captured without changing weapon AnimLayers or mesh attachment. */
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Transient, Category = "AnimData|Riding")
 		FRPGRidingAnimFrame RidingFrame;
@@ -55,4 +68,6 @@ private:
 	friend class FRPGAnimWeaponPresentationTest;
 	void ResetRelaxState();
 	void ResetWeaponState();
+	void ResolveUnarmedLocomotion();
+	static UBlendSpace* SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate);
 };

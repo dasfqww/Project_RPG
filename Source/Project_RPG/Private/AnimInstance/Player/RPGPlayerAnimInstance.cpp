@@ -1,7 +1,10 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace.h"
 #include "Character/RPGPlayer.h"
+#include "Misc/PackageName.h"
 
 void URPGPlayerAnimInstance::NativeInitializeAnimation()
 {
@@ -11,6 +14,38 @@ void URPGPlayerAnimInstance::NativeInitializeAnimation()
 	ResetRelaxState();
 	ResetWeaponState();
 	RidingFrame = {};
+	ResolveUnarmedLocomotion();
+}
+
+UBlendSpace* URPGPlayerAnimInstance::SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate)
+{
+	if (!IsValid(Fallback) || !IsValid(Candidate) || !Fallback->GetSkeleton()
+		|| Candidate->GetSkeleton() != Fallback->GetSkeleton()
+		|| Candidate->GetClass() != Fallback->GetClass())
+	{
+		return Fallback;
+	}
+	const auto& Samples = Candidate->GetBlendSamples();
+	if (Samples.Num() < 3) return Fallback;
+	for (const FBlendSample& Sample : Samples)
+	{
+		if (!IsValid(Sample.Animation) || Sample.Animation->GetSkeleton() != Candidate->GetSkeleton()
+			|| Sample.Animation->HasRootMotion())
+		{
+			return Fallback;
+		}
+	}
+	return Candidate;
+}
+
+void URPGPlayerAnimInstance::ResolveUnarmedLocomotion()
+{
+	UnarmedLocomotionBlendSpace = DefaultUnarmedLocomotion;
+	if (!DefaultUnarmedLocomotion || OptionalUnarmedLocomotionPath.IsEmpty()) return;
+	const FSoftObjectPath Path(OptionalUnarmedLocomotionPath);
+	if (!Path.IsValid() || !FPackageName::DoesPackageExist(Path.GetLongPackageName())) return;
+	UnarmedLocomotionBlendSpace = SelectUnarmedLocomotion(DefaultUnarmedLocomotion,
+		Cast<UBlendSpace>(Path.TryLoad()));
 }
 
 void URPGPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -44,6 +79,7 @@ void URPGPlayerAnimInstance::ResetRelaxState()
 
 void URPGPlayerAnimInstance::NativeUninitializeAnimation()
 {
+	UnarmedLocomotionBlendSpace = nullptr;
 	RidingFrame = {};
 	OwningPlayerCharacter = nullptr;
 	ResetRelaxState();
