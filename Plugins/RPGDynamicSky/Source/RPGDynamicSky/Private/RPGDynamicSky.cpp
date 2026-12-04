@@ -64,6 +64,7 @@ ARPGDynamicSky::ARPGDynamicSky()
 	NightExposure->Settings.bOverride_AutoExposureBias = true;
 	NightExposure->Settings.AutoExposureBias = -3.0f;
 	Rain = CreateDefaultSubobject<URPGSkyRainComponent>(TEXT("Rain"));
+	Lightning = CreateDefaultSubobject<URPGSkyLightningComponent>(TEXT("Lightning"));
 	Snow = CreateDefaultSubobject<URPGSkySnowComponent>(TEXT("Snow"));
 }
 
@@ -87,6 +88,10 @@ void ARPGDynamicSky::BeginPlay()
 		ScheduleWeatherCompletion(Now);
 	}
 	Super::BeginPlay();
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		Lightning->ReceiveStrikes(RecentLightning, GetServerSeconds());
+	}
 	// BeginPlay registers the actor tick. Apply the clock and weather after registration.
 	RefreshPresentation();
 }
@@ -94,6 +99,7 @@ void ARPGDynamicSky::BeginPlay()
 void ARPGDynamicSky::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
+	GetWorldTimerManager().ClearTimer(LightningTimer);
 	ApplyWeatherOverrides(0.0f);
 	Rain->SetRainAmount(0.0f);
 	Super::EndPlay(EndPlayReason);
@@ -261,13 +267,72 @@ void ARPGDynamicSky::ScheduleWeatherCompletion(double ServerSeconds)
 		GetWorldTimerManager().ClearTimer(WeatherCompletionTimer);
 		Weather.Finish();
 	}
+	UpdateLightningSchedule();
 }
 
 void ARPGDynamicSky::FinishWeatherTransition()
 {
 	Weather.Finish();
+	UpdateLightningSchedule();
 	ForceNetUpdate();
 	RefreshPresentation();
+}
+
+void ARPGDynamicSky::UpdateLightningSchedule()
+{
+	if (Weather.Target != ERPGSkyWeather::Rain && GetRainAmount() <= 0.0f)
+	{
+		GetWorldTimerManager().ClearTimer(LightningTimer);
+	}
+	else if (!GetWorldTimerManager().TimerExists(LightningTimer))
+	{
+		const float MinSeconds = FMath::Max(1.0f, Lightning->StrikeInterval.Min);
+		const float MaxSeconds = FMath::Max(MinSeconds, Lightning->StrikeInterval.Max);
+		GetWorldTimerManager().SetTimer(LightningTimer, this, &ARPGDynamicSky::TryRainLightning, FMath::FRandRange(MinSeconds, MaxSeconds), false);
+	}
+}
+
+void ARPGDynamicSky::TryRainLightning()
+{
+	// Release this one-shot's handle before arming the next opportunity from inside its callback.
+	GetWorldTimerManager().ClearTimer(LightningTimer);
+	const float RainAmount = GetRainAmount();
+	if (RainAmount > 0.0f && (RainAmount >= 1.0f || FMath::FRand() < RainAmount))
+	{
+		const double Azimuth = FMath::FRand() * UE_TWO_PI;
+		const float Range = FMath::FRandRange(55000.0f, 125000.0f);
+		const FVector Offset(Range * FMath::Cos(Azimuth), Range * FMath::Sin(Azimuth), FMath::FRandRange(27000.0f, 45000.0f));
+		TriggerLightningAtLocation(GetActorLocation() + Offset, FMath::FRand() < 0.7f);
+	}
+	UpdateLightningSchedule();
+}
+
+void ARPGDynamicSky::TriggerLightningAtLocation(FVector CloudLocation, bool bShowBolt)
+{
+	if (!HasAuthority() || !HasActorBegunPlay() || CloudLocation.ContainsNaN())
+	{
+		return;
+	}
+	// Give replication a short head start. A client arriving later samples only the remaining presentation.
+	const double Now = GetServerSeconds();
+	const double When = Now + 0.45;
+	if (!RecentLightning.IsEmpty() && When - RecentLightning.Last().ServerSeconds < 1.0)
+	{
+		return;
+	}
+	RecentLightning.RemoveAll([Now](const FRPGSkyLightningStrike& Old)
+	{
+		return Now - Old.ServerSeconds >= FRPGSkyLightningStrike::Lifetime;
+	});
+	FRPGSkyLightningStrike& Strike = RecentLightning.AddDefaulted_GetRef();
+	Strike.ServerSeconds = When;
+	Strike.Offset = CloudLocation - GetActorLocation();
+	Strike.Pattern = static_cast<uint8>(FMath::RandHelper(8));
+	Strike.bShowBolt = bShowBolt;
+	UE_LOG(LogRPGSkyLightning, Verbose, TEXT("Issued strike %.3f offset=%s pattern=%u bolt=%d"),
+		When, *Strike.Offset.ToCompactString(), Strike.Pattern, Strike.bShowBolt);
+	ForceNetUpdate();
+	OnRep_Lightning();
 }
 
 void ARPGDynamicSky::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -275,6 +340,7 @@ void ARPGDynamicSky::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ARPGDynamicSky, Clock);
 	DOREPLIFETIME(ARPGDynamicSky, Weather);
+	DOREPLIFETIME(ARPGDynamicSky, RecentLightning);
 }
 
 void ARPGDynamicSky::OnRep_Clock()
@@ -285,6 +351,15 @@ void ARPGDynamicSky::OnRep_Clock()
 void ARPGDynamicSky::OnRep_Weather()
 {
 	RefreshPresentation();
+}
+
+void ARPGDynamicSky::OnRep_Lightning()
+{
+	if (HasActorBegunPlay() && GetNetMode() != NM_DedicatedServer)
+	{
+		Lightning->ReceiveStrikes(RecentLightning, GetServerSeconds());
+		RefreshPresentation();
+	}
 }
 
 void ARPGDynamicSky::RefreshPresentation()
@@ -299,14 +374,14 @@ void ARPGDynamicSky::RefreshPresentation()
 	const bool bGameWorld = GetWorld() && GetWorld()->IsGameWorld();
 	const float Overcast = bGameWorld ? GetOvercastAmountAt(Now) : 0.0f;
 	const double Hour = Clock.AnchorServerSeconds >= 0.0 ? Clock.HourAt(Now) : FRPGSkyClock::WrapHours(InitialHour);
-	ApplyLighting(Hour, Overcast);
+	ApplyLighting(Hour, Overcast, bGameWorld ? Lightning->UpdatePresentation(Now) : 0.0f);
 	ApplyWeatherOverrides(Overcast);
 	Rain->SetRainAmount(bGameWorld ? GetRainAmountAt(Now) : 0.0f);
 	// Snow continues to accumulate or melt after the sky stops ticking.
 	Snow->SetComponentTickEnabled(bGameWorld && FApp::CanEverRender() && (Weather.Target == ERPGSkyWeather::Snow ||
 		Weather.SnowAt(Now) > 0.0f || Weather.SnowCoverAt(Now) > 0.0f || Snow->HasPresentation()));
 	// A client's server-time estimate can move backward. Keep sampling until the server confirms the endpoint.
-	SetActorTickEnabled(bGameWorld && (Clock.CycleSeconds > 0.0 || Weather.DurationSeconds > 0.0f));
+	SetActorTickEnabled(bGameWorld && (Clock.CycleSeconds > 0.0 || Weather.DurationSeconds > 0.0f || Lightning->HasPendingStrike()));
 }
 
 void ARPGDynamicSky::Tick(float DeltaSeconds)
@@ -315,7 +390,7 @@ void ARPGDynamicSky::Tick(float DeltaSeconds)
 	RefreshPresentation();
 }
 
-void ARPGDynamicSky::ApplyLighting(double Hour, float Overcast)
+void ARPGDynamicSky::ApplyLighting(double Hour, float Overcast, float Flash)
 {
 	// Light rays point down at noon. Using the same angle through midnight keeps the orbit continuous.
 	const double Angle = (Hour - 6.0) * 15.0;
@@ -327,12 +402,13 @@ void ARPGDynamicSky::ApplyLighting(double Hour, float Overcast)
 	const float SunWeight = FMath::SmoothStep(-0.12f, 0.16f, Height);
 	const float MoonWeight = FMath::SmoothStep(-0.08f, 0.16f, -Height);
 	const float DirectLightScale = FMath::Lerp(1.0f, OvercastDirectLightScale, Overcast);
-	Sun->SetIntensity(SunIntensity * SunWeight * DirectLightScale);
-	Moon->SetIntensity(MoonIntensity * MoonWeight * DirectLightScale);
+	const float Daylight = FMath::SmoothStep(-0.15f, 0.25f, Height);
+	const float FlashLux = Flash * FMath::Lerp(2.7f, 9.0f, Daylight);
+	Sun->SetIntensity((SunIntensity * DirectLightScale + FlashLux) * SunWeight);
+	Moon->SetIntensity((MoonIntensity * DirectLightScale + FlashLux) * MoonWeight);
 	Sun->SetForwardShadingPriority(Height >= 0.0f ? 1 : 0);
 	Moon->SetForwardShadingPriority(Height < 0.0f ? 1 : 0);
 
-	const float Daylight = FMath::SmoothStep(-0.15f, 0.25f, Height);
 	NightExposure->BlendWeight = 1.0f - Daylight;
 	const FLinearColor NightFog(0.008f, 0.013f, 0.03f);
 	const FLinearColor DayFog(0.45f, 0.58f, 0.72f);

@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "RPGSkyClock.h"
+#include "RPGSkyLightningComponent.h"
 #include "RPGSkyWeather.h"
 #include "RPGDynamicSky.generated.h"
 
@@ -100,6 +101,9 @@ public:
 	TObjectPtr<URPGSkyRainComponent> Rain;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
+	TObjectPtr<URPGSkyLightningComponent> Lightning;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Sky|Components")
 	TObjectPtr<URPGSkySnowComponent> Snow;
 
 	UFUNCTION(BlueprintPure, Category="Sky|Clock")
@@ -119,6 +123,10 @@ public:
 	/** Start or reverse a transition in world-time seconds. Zero applies the preset immediately. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
 	void SetWeather(ERPGSkyWeather Preset, float TransitionSeconds = 8.0f);
+
+	/** Trigger a weather flash at a world-space cloud position, followed by thunder at the listener. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
+	void TriggerLightningAtLocation(FVector CloudLocation, bool bShowBolt = true);
 
 	/** Change snowfall and deposition together (0..1). Zero stops snowfall under overcast skies. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Sky|Weather")
@@ -153,6 +161,9 @@ private:
 	UPROPERTY(Transient, ReplicatedUsing=OnRep_Weather)
 	FRPGSkyWeatherTransition Weather;
 
+	UPROPERTY(Transient, ReplicatedUsing=OnRep_Lightning)
+	TArray<FRPGSkyLightningStrike> RecentLightning;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> ClearCloudMaterial;
 
@@ -165,12 +176,16 @@ private:
 	float ClearMoonShadowAmount = 1.0f;
 	float LastAppliedOvercast = 0.0f;
 	FTimerHandle WeatherCompletionTimer;
+	FTimerHandle LightningTimer;
 
 	UFUNCTION()
 	void OnRep_Clock();
 
 	UFUNCTION()
 	void OnRep_Weather();
+
+	UFUNCTION()
+	void OnRep_Lightning();
 
 	double GetServerSeconds() const;
 	float GetOvercastAmountAt(double ServerSeconds) const;
@@ -179,9 +194,11 @@ private:
 	void SetWeatherTarget(ERPGSkyWeather Preset, float TransitionSeconds, float SnowIntensity);
 	void ScheduleWeatherCompletion(double ServerSeconds);
 	void FinishWeatherTransition();
+	void UpdateLightningSchedule();
+	void TryRainLightning();
 	void InitializeClockIfNeeded(double ServerSeconds);
 	void SetClock(double Hour, double ServerSeconds, double CycleSeconds);
 	void RefreshPresentation();
-	void ApplyLighting(double Hour, float Overcast);
+	void ApplyLighting(double Hour, float Overcast, float Flash = 0.0f);
 	void ApplyWeatherOverrides(float Overcast);
 };
