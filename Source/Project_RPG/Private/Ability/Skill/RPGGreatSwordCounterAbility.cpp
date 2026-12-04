@@ -5,12 +5,16 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Combat/HitQuery/RPGHitQueryTypes.h"
+#include "Component/Combat/PawnCombatComponent.h"
 #include "Component/Combat/RPGCombatReactionComponent.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "GameFramework/Pawn.h"
+#include "Item/Weapon/RPGWeaponBase.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "NativeGameplayTags.h"
 #include "RPGGameplayTags.h"
 #include "Skill/RPGClassSkillPolicy.h"
 #include "TimerManager.h"
@@ -20,6 +24,25 @@
 namespace
 {
 	constexpr float SecondInputWaitSeconds = 1.35f;
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(ParryContactCue, "GameplayCue.GreatSword.ParryContact");
+
+	const UBoxComponent* GetWeaponBox(const APawn& Pawn)
+	{
+		const auto* Combat = Pawn.FindComponentByClass<UPawnCombatComponent>();
+		const auto* Weapon = Combat ? Combat->GetCharacterCurrentEquippedWeapon() : nullptr;
+		return IsValid(Weapon) ? Weapon->GetWeaponCollisionBox() : nullptr;
+	}
+
+	FVector GetParryContact(const APawn& Defender, const APawn& Attacker)
+	{
+		const auto* Blade = GetWeaponBox(Defender);
+		if (!Blade) return Defender.GetPawnViewLocation() + Defender.GetActorForwardVector() * 40.f;
+		const FVector Center = Blade->GetComponentLocation();
+		const auto* Incoming = GetWeaponBox(Attacker);
+		if (!Incoming) return Center;
+		const FVector HalfBlade = Blade->GetUpVector() * Blade->GetScaledBoxExtent().Z;
+		return FMath::ClosestPointOnSegment(Incoming->GetComponentLocation(), Center - HalfBlade, Center + HalfBlade);
+	}
 
 	bool IsDoubleParryPrototypeEnabled(const UWorld* World)
 	{
@@ -64,6 +87,11 @@ bool URPGGreatSwordCounterAbility::TryInterceptWeaponHit(APawn& Attacker, APawn&
 
 	GuardStage = bSecondGuard ? EGuardStage::SecondParry : EGuardStage::FirstParry;
 	CounterTarget = &Attacker;
+	FGameplayCueParameters Cue;
+	Cue.Instigator = &Attacker;
+	Cue.Location = GetParryContact(Defender, Attacker);
+	Cue.Normal = ToAttacker.GetSafeNormal2D();
+	ASC->ExecuteGameplayCue(ParryContactCue, Cue);
 	return true;
 }
 
