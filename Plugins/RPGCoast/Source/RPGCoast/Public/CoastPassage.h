@@ -5,7 +5,7 @@
 #include "GameFramework/PhysicsVolume.h"
 #include "CoastPassage.generated.h"
 
-class ACharacter;
+class UCharacterMovementComponent;
 class UStaticMeshComponent;
 
 UCLASS()
@@ -15,17 +15,13 @@ class RPGCOAST_API ACoastSeaVolume : public APhysicsVolume
 
 public:
     ACoastSeaVolume();
-    virtual void ActorEnteredVolume(AActor* Other) override;
-    virtual void ActorLeavingVolume(AActor* Other) override;
-    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void PostInitializeComponents() override;
 
-private:
-    struct FSwimSettings
-    {
-        bool bCanSwim;
-        float Buoyancy;
-    };
-    TMap<TWeakObjectPtr<ACharacter>, FSwimSettings> PriorSettings;
+    // The volume's top is the still-water surface. The standing capsule's
+    // half-height approximates the player's waist above the supporting floor.
+    // Use on the authority and autonomous prediction before swept translation.
+    static FVector ConstrainWadingDelta(const UCharacterMovementComponent& Movement,
+        const FVector& Start, const FVector& Delta);
 };
 
 UCLASS()

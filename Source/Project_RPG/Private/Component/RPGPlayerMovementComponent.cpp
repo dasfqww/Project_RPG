@@ -1,6 +1,7 @@
 #include "Component/RPGPlayerMovementComponent.h"
 
 #include "GameFramework/Character.h"
+#include "CoastPassage.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Riding/RPGRidingComponent.h"
 #include "Riding/RPGRidingDashRootMotion.h"
@@ -40,6 +41,14 @@ bool URPGPlayerMovementComponent::MoveUpdatedComponentImpl(const FVector& Delta,
         }
     if (CharacterOwner && !CharacterOwner->HasAuthority() && OriginalRiding && UpdatedComponent)
         AllowedDelta *= OriginalRiding->ConstrainPredictedDashMovement(OriginalStart, OriginalStart + AllowedDelta);
+    // The coast boundary applies to voluntary motion in server simulation and
+    // autonomous saved-move replay, not network corrections or ferry carriage.
+    if (bSweep && Teleport == ETeleportType::None && CharacterOwner && UpdatedComponent
+        && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy
+        && (MoveComponentFlags & MOVECOMP_IgnoreBases) == 0)
+    {
+        AllowedDelta = ACoastSeaVolume::ConstrainWadingDelta(*this, OriginalStart, AllowedDelta);
+    }
     const bool Moved = Super::MoveUpdatedComponentImpl(AllowedDelta, NewRotation, bSweep, OutHit, Teleport);
     if (IsValid(OriginalRiding) && UpdatedComponent)
     {
