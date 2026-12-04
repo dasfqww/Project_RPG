@@ -86,6 +86,8 @@ private:
 	void ReleaseAbilities();
 	void RetireStartupResources();
 	void RestoreStartupVisibility();
+	void BindBladeHeat(ARPGPlayerWeapon* Weapon);
+	void OnBerserkChanged(FGameplayTag Tag, int32 Count);
 	void ReleasePresentation();
 	void ApplyInputContext(UEnhancedInputLocalPlayerSubsystem* Subsystem, UInputMappingContext* Context);
 	void ReleaseInputContext();
@@ -130,4 +132,7 @@ private:
 	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> RetiredStartupInputSubsystem;
 	bool bRefreshing = false;
 	bool bRefreshingPresentation = false;
+	TWeakObjectPtr<URPGAbilitySystemComponent> BladeHeatASC;
+	TWeakObjectPtr<class UNiagaraComponent> BladeHeat;
+	FDelegateHandle BerserkChangedHandle;
 };

@@ -19,6 +19,8 @@
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "InputMappingContext.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraComponent.h"
+#include "RPGAbilityTags.h"
 #include "RPGGameplayTags.h"
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
@@ -343,6 +345,7 @@ void URPGPlayerWeaponLoadoutComponent::ReleaseInputContext()
 
 void URPGPlayerWeaponLoadoutComponent::ReleasePresentation()
 {
+	BindBladeHeat(nullptr);
 	ReleaseInputContext();
 	if (auto* Mesh = LinkedMesh.Get())
 		if (LinkedLayer && Mesh->GetAnimInstance()) Mesh->UnlinkAnimClassLayers(LinkedLayer);
@@ -351,6 +354,38 @@ void URPGPlayerWeaponLoadoutComponent::ReleasePresentation()
 	LinkedLayer = nullptr;
 	RetiredStartupAnimInstance.Reset();
 	RetiredStartupInputSubsystem.Reset();
+}
+
+void URPGPlayerWeaponLoadoutComponent::BindBladeHeat(ARPGPlayerWeapon* Weapon)
+{
+	static const FName HeatTag(TEXT("BerserkBladeHeat"));
+	UNiagaraComponent* Next = IsValid(Weapon) && HasBegunPlay() && GetNetMode() != NM_DedicatedServer
+		? Weapon->FindComponentByTag<UNiagaraComponent>(HeatTag) : nullptr;
+	auto* ASC = Next ? GetOwner()->FindComponentByClass<URPGAbilitySystemComponent>() : nullptr;
+	if (BladeHeat.Get() == Next && BladeHeatASC.Get() == ASC) return;
+
+	const FGameplayTag Berserk = RPGGameplayTags::Player_Status_Identity_GreatSword_Ready;
+	if (auto* Previous = BladeHeatASC.Get())
+		Previous->RegisterGameplayTagEvent(Berserk).Remove(BerserkChangedHandle);
+	if (auto* Previous = BladeHeat.Get()) Previous->DeactivateImmediate();
+	BladeHeat = Next;
+	BladeHeatASC = ASC;
+	BerserkChangedHandle.Reset();
+	if (ASC)
+	{
+		BerserkChangedHandle = ASC->RegisterGameplayTagEvent(Berserk).AddUObject(this, &ThisClass::OnBerserkChanged);
+		// The tag can arrive before the replicated weapon on a joining client.
+		OnBerserkChanged(Berserk, ASC->GetTagCount(Berserk));
+	}
+}
+
+void URPGPlayerWeaponLoadoutComponent::OnBerserkChanged(FGameplayTag, int32 Count)
+{
+	if (auto* Effect = BladeHeat.Get())
+	{
+		if (Count > 0) Effect->Activate();
+		else Effect->DeactivateImmediate();
+	}
 }
 
 void URPGPlayerWeaponLoadoutComponent::RetireStartupPresentation()
@@ -383,6 +418,7 @@ void URPGPlayerWeaponLoadoutComponent::RefreshPresentation()
 	TGuardValue<bool> Guard(bRefreshingPresentation, true);
 	BindAnimation();
 	if (!Presentation.bNativeManaged && !Presentation.ActiveWeapon) { ReleasePresentation(); return; }
+	BindBladeHeat(Presentation.ActiveWeapon.Get());
 	if (Presentation.bNativeManaged) RetireStartupPresentation(); // Retry on possession/animation initialization.
 	const auto* Character = Cast<ACharacter>(GetOwner());
 	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
