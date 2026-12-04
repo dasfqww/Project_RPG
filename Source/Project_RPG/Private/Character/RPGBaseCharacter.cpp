@@ -5,6 +5,7 @@
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Combat/RPGCombatReactionComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
+#include "Component/Combat/RPGCombatStatusVFXComponent.h"
 #include "Component/RPGCharacterMovementComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Component/Equipment/RPGEquipComponent.h"
@@ -34,6 +35,7 @@ ARPGBaseCharacter::ARPGBaseCharacter(const FObjectInitializer& ObjectInitializer
 
 	CombatReactionComponent = CreateDefaultSubobject<URPGCombatReactionComponent>(TEXT("CombatReactionComponent"));
 	CombatControlComponent = CreateDefaultSubobject<URPGCombatControlComponent>(TEXT("CombatControlComponent"));
+	CreateDefaultSubobject<URPGCombatStatusVFXComponent>(TEXT("CombatStatusVFXComponent"));
 
 	EquipComponent = CreateDefaultSubobject<URPGEquipComponent>(TEXT("EquipComponent"));
 

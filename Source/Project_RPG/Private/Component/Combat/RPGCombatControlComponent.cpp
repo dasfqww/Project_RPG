@@ -1,4 +1,5 @@
 #include "Component/Combat/RPGCombatControlComponent.h"
+#include "Component/Combat/RPGCombatStatusVFXComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
 #include "Riding/RPGRidingDamageScope.h"
 #include "Skill/RPGClassSkillPolicy.h"
@@ -117,6 +118,7 @@ void URPGCombatControlComponent::InitializeWithAbilitySystem(UAbilitySystemCompo
 		HealthHandle = ASC.GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).AddUObject(this, &ThisClass::HandleHealthChanged);
 	}
 	RefreshControl();
+	if (auto* VFX = GetOwner()->FindComponentByClass<URPGCombatStatusVFXComponent>()) VFX->InitializeWithAbilitySystem(ASC);
 }
 
 bool URPGCombatControlComponent::HasUncancellableCombatAbility() const
@@ -236,6 +238,11 @@ void URPGCombatControlComponent::ResetForAvatarReuse()
 	ClearAbilityImmunities();
 	BoundRecoveryRevision = RecoveryRevision();
 	RefreshControl();
+	if (auto* VFX = GetOwner()->FindComponentByClass<URPGCombatStatusVFXComponent>())
+	{
+		VFX->ResetPresentation();
+		if (BoundASC.IsValid()) VFX->InitializeWithAbilitySystem(*BoundASC);
+	}
 }
 
 void URPGCombatControlComponent::HandleStunRemoved(const FGameplayEffectRemovalInfo& Info)
