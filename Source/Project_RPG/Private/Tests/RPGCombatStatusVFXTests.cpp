@@ -14,6 +14,7 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/WorldSettings.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/AutomationTest.h"
 #include "UObject/Package.h"
 
@@ -24,9 +25,10 @@ struct FRPGCombatStatusVFXTestAccess
 		// The marker lifecycle can be observed in an isolated game world without
 		// particle rendering or waiting on the asynchronous asset preload.
 		if (V.AssetLoad) { V.AssetLoad->CancelHandle(); V.AssetLoad.Reset(); }
-		V.BurnBody.Reset(); V.DefenseBreak.Reset(); V.VulnerabilityImpact.Reset();
+		V.BurnBody.Reset();
 		V.OptionalColdAura.Reset();
-		const bool bLoaded = V.MarkerMesh.LoadSynchronous() && V.MarkerMaterial.LoadSynchronous();
+		const bool bLoaded = V.MarkerMesh.LoadSynchronous() && V.MarkerMaterial.LoadSynchronous()
+			&& V.BodyMesh.LoadSynchronous() && V.BodyMaterial.LoadSynchronous();
 		V.bAssetsReady = true;
 		V.Refresh();
 		return bLoaded;
@@ -112,7 +114,15 @@ bool FRPGStatusVFXMarkersTest::RunTest(const FString&)
 	TestTrue(TEXT("Remaining stack keeps marker"), Marker == FRPGCombatStatusVFXTestAccess::Defense(*V));
 	const auto Taken = C->ApplyApprovedDamageTakenIncrease(Source, Hit, FGuid::NewGuid(), A);
 	TestTrue(TEXT("Vulnerability GE approved"), Taken.IsValid());
-	TestNotNull(TEXT("Separate red marker"), FRPGCombatStatusVFXTestAccess::Vulnerability(*V));
+	auto* Curse = FRPGCombatStatusVFXTestAccess::Vulnerability(*V);
+	if (!TestNotNull(TEXT("Separate red marker"), Curse) || !Marker) return false;
+	TestTrue(TEXT("Curse occupies a higher band than shield"), Curse->Bounds.Origin.Z > Marker->Bounds.Origin.Z);
+	TestTrue(TEXT("Shield orbits outside the curse"), Marker->Bounds.BoxExtent.X > Curse->Bounds.BoxExtent.X);
+	auto* ShieldMat = Cast<UMaterialInstanceDynamic>(Marker->GetMaterial(0));
+	auto* CurseMat = Cast<UMaterialInstanceDynamic>(Curse->GetMaterial(0));
+	if (!TestNotNull(TEXT("Shield material instance"), ShieldMat) || !TestNotNull(TEXT("Curse material instance"), CurseMat)) return false;
+	TestEqual(TEXT("Fractured shield silhouette"), ShieldMat->K2_GetScalarParameterValue(TEXT("Vulnerability")), 0.f);
+	TestEqual(TEXT("Inward curse silhouette"), CurseMat->K2_GetScalarParameterValue(TEXT("Vulnerability")), 1.f);
 	const auto Slow = C->ApplyApprovedDamageSlow(Source, Hit, FGuid::NewGuid(), S);
 	TestTrue(TEXT("Slow GE approved"), Slow.IsValid());
 	TestNotNull(TEXT("Separate cyan marker"), FRPGCombatStatusVFXTestAccess::Slow(*V));

@@ -16,24 +16,27 @@ debuff/CC visual component. Their existing gameplay and presentation are unchang
 | Stun | Existing head-mounted stars | `NS_Status_Stun` |
 | Slow | Cyan low-profile foot mark, optional restrained cold aura | `M_StatusDebuffMark`, optional `P_AuraCircle_Ice_Base_01` |
 | Burn | Attached skeletal-mesh flame effect, one per status group | `NS_SampleSKFire` |
-| Defense reduction | Break burst, persistent purple segmented mark | `NS_HolyShieldShards`, `M_StatusDebuffMark` |
-| Damage taken increase | Curse burst, persistent red angular mark | `NS_CursedArrow_Hit`, `M_StatusDebuffMark` |
+| Defense reduction | Three violet shields fracture along a bright seam and orbit the waist, with detached fragments along the rim | `M_StatDebuffBody` on the engine cylinder |
+| Damage taken increase | Red barbs close around ruby-shaped cores at chest height, then pulse inward for the duration | `M_StatDebuffBody` on the engine cylinder |
 
-The marker is an original, unlit additive plane material; `StatusTint` and
-`Pattern` distinguish the three persistent marks. Separate small radii minimize
-overlap with combat telegraphs. The plane is visual only, with collisions,
-overlaps, navigation and shadows disabled.
+Both body marks follow the capsule. The shields occupy a wider, lower band than
+the curse. Each uses an unlit translucent material with a dark fill and bright
+edges so the silhouette reads against light ground and dark armor. Local
+position drives the animation around the cylinder from every viewing angle.
+Slow uses its separate additive foot plane. All three meshes disable
+collisions, overlaps, navigation and shadows.
 
 ## Lifetime and network behavior
 
 * Slow and burn consume the existing replicated presentation states and server
   clock. Defense and vulnerability consume active GAS tags, including Minimal
   replication on NPCs. Stack count changes do not allocate additional persistent
-  components. A rising stat-tag edge may play a short application burst; initial
-  active observation only builds the persistent mark.
+  components. The first locally observed application plays a 0.56-second
+  opening motion in the persistent material. A tag already present at initial
+  observation enters the sustained pose.
 * The local component refreshes from state/tag/health callbacks and ticks only
-  when a visual or pending initialization needs it. One-shot components are
-  explicitly retired after 1.5 seconds if they have not self-destroyed.
+  when a visual or pending initialization needs it. Both body patterns animate
+  on the GPU using game time.
 * Expiry, cleanse, death, avatar reuse, recovery revision and EndPlay clear
   owned visual components; other effects and gameplay state are not touched.
 * Assets are asynchronously requested from the existing packs. The local
@@ -52,5 +55,8 @@ stacks, cleanse and death teardown. A separate actual BP_Player/BP_RaidSwordMan
 dedicated-server plus two-client Iris fixture (80-160 ms lag, 5% packet loss)
 passed 14 observations per role. The late observer saw both stat marks; each
 role observed removal and boss reset, while no dedicated-server marks existed.
-These are component/lifetime checks with NullRHI, not a final GPU art review,
-all-CC natural attack replay, or Shipping/cook proof.
+The body-mark revision also checks the relative height, orbit radius and
+material pattern for the two simultaneous effects. A D3D11 quarter-view
+showcase applies each effect through CombatControl to an animated character,
+shows both together, then exercises cleanse and death. The separate native
+tests verify marker teardown.

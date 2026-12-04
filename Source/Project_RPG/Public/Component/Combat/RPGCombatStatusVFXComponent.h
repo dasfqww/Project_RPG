@@ -8,7 +8,6 @@
 
 class UAbilitySystemComponent;
 class URPGCombatControlComponent;
-class UFXSystemComponent;
 class UNiagaraSystem;
 class UNiagaraComponent;
 class UParticleSystem;
@@ -49,8 +48,8 @@ public:
 
 private:
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UNiagaraSystem> BurnBody;
-	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UNiagaraSystem> DefenseBreak;
-	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UNiagaraSystem> VulnerabilityImpact;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UStaticMesh> BodyMesh;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> BodyMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UStaticMesh> MarkerMesh;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> MarkerMaterial;
 
@@ -66,31 +65,23 @@ private:
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
 	FDelegateHandle DefenseTagHandle, VulnerabilityTagHandle, DeathTagHandle, HealthHandle;
 	TSharedPtr<FStreamableHandle> AssetLoad;
-	struct FTransientEffect
-	{
-		TWeakObjectPtr<UFXSystemComponent> Component;
-		double DestroyAt = 0.;
-	};
-	TArray<FTransientEffect> TransientEffects;
 	uint32 PresentationRecovery = 0;
 	bool bHaveRecovery = false;
 	bool bAssetsReady = false;
 	bool bEnding = false;
 	bool bRefreshing = false;
 	bool bHaveStatObservation = false;
-	bool bDefenseObserved = false;
-	bool bVulnerabilityObserved = false;
 	friend struct FRPGCombatStatusVFXTestAccess;
 	void LoadAssets();
 	void OnAssetsLoaded();
 	void UnbindASC();
 	void Refresh();
 	void ClearEffects();
-	void SetMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bShow, FLinearColor Color, float Pattern, float RadiusMultiplier);
+	enum class EBodyMark { FracturedShield, Vulnerability };
+	UStaticMeshComponent* CreateMarker(UStaticMesh& Mesh, UMaterialInterface& Material, FVector Scale, float HeightOffset, bool bAbsoluteRotation);
+	void SetBodyMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bActive, EBodyMark Kind);
 	void SetSlow(bool bShow);
 	void SetBurn(bool bShow);
-	void PlayImpact(UNiagaraSystem* System, const FVector& Location, const FRotator& Rotation, float Scale);
-	void TrackImpact(UFXSystemComponent* Effect);
 	void OnTagChanged(FGameplayTag Tag, int32 Count);
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
 	UFUNCTION() void OnSlowChanged(const FRPGSlowPresentationState& State);
