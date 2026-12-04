@@ -6,15 +6,23 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
-FHttpRequestPtr UHttpWebManager::CreateTownAdmissionRequest(FGuid Character, TFunction<void(int32, FString, FString)> Complete, bool bEnterBellmarket)
+FHttpRequestPtr UHttpWebManager::CreateTownAdmissionRequest(FGuid Character, TFunction<void(int32, FString, FString)> Complete, ERPGTownDestination Destination)
 {
 	FString Endpoint, Account;
 	if (!Character.IsValid() || !GetPlayerEquipmentContext(Endpoint, Account)) return {};
 	const FString Authorization = PlayerAuth.Authorization(FPlatformTime::Seconds());
 	if (Authorization.IsEmpty()) return {};
+	const TCHAR* Route = TEXT("town");
+	switch (Destination)
+	{
+	case ERPGTownDestination::Town: break;
+	case ERPGTownDestination::Bellmarket: Route = TEXT("town?destination=bellmarket"); break;
+	case ERPGTownDestination::Crownward: Route = TEXT("town?destination=crownward"); break;
+	default: return {};
+	}
 	auto Request = FHttpModule::Get().CreateRequest();
 	Request->SetURL(Endpoint / TEXT("characters") / Character.ToString(EGuidFormats::DigitsWithHyphensLower) /
-		(bEnterBellmarket ? TEXT("town?destination=bellmarket") : TEXT("town")));
+		Route);
 	Request->SetVerb(TEXT("POST"));
 	Request->SetHeader(TEXT("Authorization"), Authorization);
 	// A new channel can take up to 120 seconds to listen before the backend replies.
@@ -72,7 +80,7 @@ void URPGOnlineLobbyWidget::EnterTown()
 			Self->UIError = Status == 409 ? TEXT("이미 지역에 입장 중이거나 접속한 캐릭터입니다.") :
 				TEXT("선택한 지역에 입장할 수 없습니다. 잠시 후 다시 시도해 주세요.");
 			Self->RefreshPresentation();
-		}, Destination && Destination->GetSelectedIndex() == 1);
+		}, Destination ? static_cast<ERPGTownDestination>(Destination->GetSelectedIndex()) : ERPGTownDestination::Town);
 	auto Request = TownAdmissionRequest;
 	if (!Request || !Request->ProcessRequest())
 	{

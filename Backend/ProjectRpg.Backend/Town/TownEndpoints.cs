@@ -19,6 +19,7 @@ internal static class TownEndpoints
             {
                 null or "town" => TownChannelPool.Region.Town,
                 "bellmarket" => TownChannelPool.Region.Bellmarket,
+                "crownward" => TownChannelPool.Region.Crownward,
                 _ => (TownChannelPool.Region?)null
             };
             if (region == null) return Results.BadRequest();

@@ -22,7 +22,7 @@ internal sealed record TownAdmission(int Channel, string Address, Guid Ticket);
 // the same OS account. Renaming pending to active competes atomically with expiry.
 internal sealed class TownChannelPool : BackgroundService
 {
-    internal enum Region { Town, Field, Bellmarket }
+    internal enum Region { Town, Field, Bellmarket, Crownward }
 
     private sealed class Worker(int port, int number, string world, Region region, string directory, Process process)
     {
@@ -162,6 +162,7 @@ internal sealed class TownChannelPool : BackgroundService
                 Region.Town => "/Game/Maps/RegionTravel/L_Town",
                 Region.Field => "/Game/Maps/RegionTravel/L_PortalField",
                 Region.Bellmarket => "/Game/Maps/L_Bellmarket",
+                Region.Crownward => "/Game/Maps/L_Crownward",
                 _ => throw new ArgumentOutOfRangeException(nameof(region))
             };
             start.ArgumentList.Add($"{map}?MaxPlayers={options.Capacity}");
@@ -258,7 +259,7 @@ internal sealed class TownChannelPool : BackgroundService
             if (transfer == null)
             {
                 if (File.Exists(reply)) continue;
-                if (source.Region == Region.Bellmarket)
+                if (source.Region is Region.Bellmarket or Region.Crownward)
                 {
                     WriteReply(reply, "unavailable");
                     continue;

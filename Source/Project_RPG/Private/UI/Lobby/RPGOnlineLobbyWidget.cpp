@@ -274,6 +274,7 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 			auto* Destination = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("TownDestination"));
 			Destination->AddOption(NSLOCTEXT("RPGOnlineLobby", "TownDestination", "마을").ToString());
 			Destination->AddOption(NSLOCTEXT("RPGOnlineLobby", "BellmarketDestination", "벨마켓").ToString());
+			Destination->AddOption(NSLOCTEXT("RPGOnlineLobby", "CrownwardDestination", "왕도").ToString());
 			Destination->SetSelectedIndex(0);
 			Rows->AddChildToVerticalBox(Destination);
 			AddAction(TEXT("EnterTownButton"), NSLOCTEXT("RPGOnlineLobby", "EnterRegion", "선택한 지역 입장"));
