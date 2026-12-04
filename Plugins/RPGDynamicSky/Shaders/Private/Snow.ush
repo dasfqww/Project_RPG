@@ -22,17 +22,34 @@ float RPGSnowNoise(float2 p)
 		lerp(RPGSnowHash(cell + float2(0, 1)), RPGSnowHash(cell + 1.0), f.x), f.y);
 }
 
-float4 RPGSnowCover(float3 world, float3 toEye, float4 projection, float topDepth, float cover)
+float RPGSnowExposure(float3 world, float3 normal, float4 projection, Texture2D skyDepth, SamplerState depthSampler)
+{
+	float2 uv = RPGSnowDepthUV(world, projection);
+	uint width, height;
+	skyDepth.GetDimensions(width, height);
+	float2 size = float2(width, height);
+	float2 f = frac(uv * size - 0.5);
+	// Gather in row-major order: upper left, upper right, lower left, lower right.
+	float4 top = skyDepth.GatherRed(depthSampler, uv).wzxy;
+	float4 weights = float4(1.0 - f.x, f.x, 1.0 - f.x, f.x) * float4(1.0 - f.y, 1.0 - f.y, f.y, f.y);
+
+	// Predict the depth of this roof or prop at each texel center using its local plane.
+	float2 stepDepth = float2(normal.y, -normal.x) / (max(normal.z, 0.42) * max(projection.w, 1e-8) * size);
+	float firstDepth = projection.z - world.z - dot(f, stepDepth);
+	float4 delta = firstDepth + float4(0.0, stepDepth.x, stepDepth.y, stepDepth.x + stepDepth.y) - top;
+	float4 visible = 1.0 - smoothstep(2.5, 5.5, delta);
+	// A lower neighbour is open sky for a lid's edge. Require a matching sample as well
+	// so actors omitted from the depth capture do not pick up the snow beneath them.
+	float4 match = (1.0 - smoothstep(2.5, 5.5, abs(delta))) * saturate(weights * 12.0);
+	return dot(weights, visible) * max(max(match.x, match.y), max(match.z, match.w));
+}
+
+float4 RPGSnowCover(float3 world, float3 toEye, float4 projection, Texture2D skyDepth, SamplerState depthSampler, float cover)
 {
 	float3 n = cross(ddx(world), ddy(world));
-	n *= rsqrt(max(dot(n, n), 1e-12));
-	float up = n.z * sign(dot(n, toEye));
-	float slope = smoothstep(0.42, 0.82, up);
-	// Compare both ways so moving characters above the captured surface also stay clear.
-	float texel = 1.0 / max(1024.0 * projection.w, 1e-6);
-	float tolerance = 2.5 + texel * sqrt(saturate(1.0 - up * up)) / max(0.4, up);
-	float separation = abs((projection.z - world.z) - topDepth);
-	float exposed = 1.0 - smoothstep(tolerance, tolerance + 3.0, separation);
+	n *= sign(dot(n, toEye)) * rsqrt(max(dot(n, n), 1e-12));
+	float slope = smoothstep(0.42, 0.82, n.z);
+	float exposed = RPGSnowExposure(world, n, projection, skyDepth, depthSampler);
 	float2 uv = abs(RPGSnowDepthUV(world, projection) - 0.5);
 	float border = 1.0 - smoothstep(0.43, 0.50, max(uv.x, uv.y));
 
