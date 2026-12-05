@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "AnimInstance/RPGCharacterAnimInstance.h"
 #include "AnimInstance/Player/RPGUnarmedTransitionState.h"
+#include "AnimInstance/Player/RPGUnarmedJumpState.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Riding/RPGRidingAnimFrame.h"
 #include "RPGPlayerAnimInstance.generated.h"
@@ -39,7 +40,7 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
 		TObjectPtr<UBlendSpace> UnarmedLocomotionBlendSpace;
 
-	/** Optional visual transition clips. These are independent of combat montages. */
+	/** Optional cosmetic ground/jump pose snapshot, independent of combat montages. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
 		TObjectPtr<UAnimSequence> UnarmedTransitionAnimation;
 
@@ -89,4 +90,10 @@ private:
 	TArray<TObjectPtr<UAnimSequence>> UnarmedTransitionClips;
 	FRPGUnarmedTransitionState UnarmedTransitionState;
 	float UnarmedTransitionDurations[FRPGUnarmedTransitionState::Count] = {};
+	void ResolveUnarmedJump();
+	bool UpdateUnarmedJump(float DeltaSeconds);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> UnarmedJumpClips;
+	FRPGUnarmedJumpState UnarmedJumpState;
+	float UnarmedJumpDurations[FRPGUnarmedJumpState::Count] = {};
 };

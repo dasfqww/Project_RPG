@@ -4,6 +4,7 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace.h"
 #include "Character/RPGPlayer.h"
+#include "Combat/RPGCombatControlTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/PackageName.h"
 #include "RPGGameplayTags.h"
@@ -18,6 +19,7 @@ void URPGPlayerAnimInstance::NativeInitializeAnimation()
 	RidingFrame = {};
 	ResolveUnarmedLocomotion();
 	ResolveUnarmedTransitions();
+	ResolveUnarmedJump();
 }
 
 UBlendSpace* URPGPlayerAnimInstance::SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate)
@@ -118,6 +120,84 @@ void URPGPlayerAnimInstance::UpdateUnarmedTransitions(float DeltaSeconds)
 	}
 }
 
+void URPGPlayerAnimInstance::ResolveUnarmedJump()
+{
+	UnarmedJumpState.Reset();
+	UnarmedJumpClips.Reset();
+	if (!DefaultUnarmedLocomotion || !UnarmedLocomotionBlendSpace
+		|| UnarmedLocomotionBlendSpace == DefaultUnarmedLocomotion) return;
+	using Phase = ERPGUnarmedJumpPhase;
+	static const TCHAR* Names[] = { TEXT("A_CommonJumpStart"), TEXT("A_CommonJumpStartMoving"),
+		TEXT("A_CommonJumpAir"), TEXT("A_CommonLandIdle"), TEXT("A_CommonLandWalk"), TEXT("A_CommonLandRun") };
+	static_assert(UE_ARRAY_COUNT(Names) == FRPGUnarmedJumpState::Count);
+	for (const TCHAR* Name : Names)
+	{
+		const FSoftObjectPath Path(FString::Printf(TEXT("/Game/LocalRPGAnimations/Common/Jump/%s.%s"), Name, Name));
+		if (!FPackageName::DoesPackageExist(Path.GetLongPackageName())) { UnarmedJumpClips.Reset(); return; }
+		auto* Sequence = Cast<UAnimSequence>(Path.TryLoad());
+		if (!Sequence || Sequence->GetSkeleton() != DefaultUnarmedLocomotion->GetSkeleton()
+			|| Sequence->HasRootMotion() || !Sequence->bForceRootLock || !FMath::IsFinite(Sequence->GetPlayLength())
+			|| Sequence->GetPlayLength() <= .1f)
+		{
+			UnarmedJumpClips.Reset();
+			return;
+		}
+		const int32 Index = UnarmedJumpClips.Num();
+		const Phase ClipPhase = static_cast<Phase>(Index);
+		const float Length = Sequence->GetPlayLength();
+		// Fit takeoff into the rising part of the physical jump. Landing plays at
+		// authored cadence then blends back to locomotion rather than accelerating
+		// the entire multi-step recovery animation.
+		UnarmedJumpDurations[Index] = ClipPhase == Phase::AirLoop ? Length : FMath::Min(Length,
+			(ClipPhase == Phase::TakeoffIdle || ClipPhase == Phase::TakeoffMoving) ? .28f :
+			(ClipPhase == Phase::LandIdle ? .65f : .45f));
+		UnarmedJumpClips.Add(Sequence);
+	}
+}
+
+bool URPGPlayerAnimInstance::UpdateUnarmedJump(float DeltaSeconds)
+{
+	const bool bEligible = UnarmedJumpClips.Num() == FRPGUnarmedJumpState::Count
+		&& IsValid(OwningPlayerCharacter) && IsValid(OwningMovementComponent) && LocomotionFrame.bValid
+		&& !OwningPlayerCharacter->bIsCrouched && !bUseArmedLocomotion && !RidingFrame.bHasAnchor
+		&& !IsAnyMontagePlaying() && !RPGCombatControl::IsActionBlocked(OwningPlayerCharacter)
+		&& !DoesOwnerHaveTag(RPGGameplayTags::Shared_Status_Death)
+		&& !DoesOwnerHaveTag(FGameplayTag::RequestGameplayTag(TEXT("Player.Status.TargetLock")));
+	const bool bOnGround = bEligible && OwningMovementComponent->IsMovingOnGround();
+	const bool bFalling = bEligible && OwningMovementComponent->IsFalling();
+	const auto Previous = UnarmedJumpState.Phase;
+	UnarmedJumpState.Update(LocomotionFrame.Velocity, DeltaSeconds, bEligible, bOnGround, bFalling, UnarmedJumpDurations);
+	using Phase = ERPGUnarmedJumpPhase;
+	const Phase Current = UnarmedJumpState.Phase;
+	if (UnarmedJumpState.IsActive())
+	{
+		// Both optional features share the already-authored unarmed evaluator.
+		// Reset ground history throughout flight and landing so neither a stop nor
+		// a new start can steal the landing pose or replay on its completion.
+		ResetUnarmedTransitions();
+		const int32 Index = static_cast<int32>(Current);
+		UnarmedTransitionAnimation = UnarmedJumpClips[Index];
+		UnarmedTransitionTime = UnarmedJumpState.Elapsed;
+		if (Current == Phase::TakeoffIdle || Current == Phase::TakeoffMoving)
+		{
+			UnarmedTransitionTime = FMath::Clamp(UnarmedJumpState.Elapsed / UnarmedJumpDurations[Index], 0.f, 1.f)
+				* UnarmedTransitionAnimation->GetPlayLength();
+		}
+		bUseUnarmedTransitionPose = true;
+		return true;
+	}
+	if (Previous != Phase::None)
+	{
+		ResetUnarmedTransitions();
+		if (bOnGround && UnarmedJumpState.bInitialized && Previous >= Phase::LandIdle && Previous <= Phase::LandRun)
+		{
+			UnarmedTransitionTime = UnarmedJumpDurations[static_cast<int32>(Previous)];
+		}
+		return true; // Preserve blend-out and let ground locomotion seed fresh history next update.
+	}
+	return false;
+}
+
 void URPGPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
@@ -132,7 +212,7 @@ void URPGPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		WeaponCarryState = Loadout->GetCarryState();
 		bUseArmedLocomotion = bHasActiveWeapon && WeaponCarryState != ERPGWeaponCarryState::Stowed;
 	}
-	UpdateUnarmedTransitions(DeltaSeconds);
+	if (!UpdateUnarmedJump(DeltaSeconds)) UpdateUnarmedTransitions(DeltaSeconds);
 }
 
 void URPGPlayerAnimInstance::ResetWeaponState()
@@ -151,6 +231,8 @@ void URPGPlayerAnimInstance::ResetRelaxState()
 void URPGPlayerAnimInstance::NativeUninitializeAnimation()
 {
 	ResetUnarmedTransitions();
+	UnarmedJumpState.Reset();
+	UnarmedJumpClips.Reset();
 	UnarmedTransitionClips.Reset();
 	UnarmedTransitionAnimation = nullptr;
 	UnarmedTransitionTime = 0.f;

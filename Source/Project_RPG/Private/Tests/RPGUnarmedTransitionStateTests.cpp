@@ -125,7 +125,7 @@ bool FRPGUnarmedTransitionRuntimeTest::RunTest(const FString&)
 		TestTrue(TEXT("Actual animation instance chooses stop"), IsActive() && IsClip(TEXT("A_CommonStop")));
 		Movement->SetMovementMode(MOVE_Falling);
 		Update(FVector(300.f, 0.f, 20.f), .05f);
-		TestFalse(TEXT("Airborne animation excludes ground transition"), IsActive());
+		TestTrue(TEXT("Airborne animation excludes ground transition"), !IsActive() || IsClip(TEXT("A_CommonJumpStartMoving")) || IsClip(TEXT("A_CommonJumpAir")));
 		AddInfo(TEXT("Local transition assets present; evaluated actual selected clips and phase time."));
 	}
 	else
