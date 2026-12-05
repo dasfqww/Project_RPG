@@ -4,12 +4,14 @@
 
 #include "CoreMinimal.h"
 #include "AnimInstance/RPGCharacterAnimInstance.h"
+#include "AnimInstance/Player/RPGUnarmedTransitionState.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Riding/RPGRidingAnimFrame.h"
 #include "RPGPlayerAnimInstance.generated.h"
 
 class ARPGPlayer;
 class UBlendSpace;
+class UAnimSequence;
 
 /**
  * 
@@ -36,6 +38,16 @@ protected:
 	/** Resolved on the game thread during initialization; read by the common locomotion graph. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
 		TObjectPtr<UBlendSpace> UnarmedLocomotionBlendSpace;
+
+	/** Optional visual transition clips. These are independent of combat montages. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
+		TObjectPtr<UAnimSequence> UnarmedTransitionAnimation;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
+		float UnarmedTransitionTime = 0.f;
+
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|LocomotionData")
+		bool bUseUnarmedTransitionPose = false;
 
 	/** Read by the authored Riding graph; captured without changing weapon AnimLayers or mesh attachment. */
 	UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Transient, Category = "AnimData|Riding")
@@ -70,4 +82,11 @@ private:
 	void ResetWeaponState();
 	void ResolveUnarmedLocomotion();
 	static UBlendSpace* SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate);
+	void ResolveUnarmedTransitions();
+	void UpdateUnarmedTransitions(float DeltaSeconds);
+	void ResetUnarmedTransitions();
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> UnarmedTransitionClips;
+	FRPGUnarmedTransitionState UnarmedTransitionState;
+	float UnarmedTransitionDurations[FRPGUnarmedTransitionState::Count] = {};
 };

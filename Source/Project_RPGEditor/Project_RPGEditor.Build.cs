@@ -32,7 +32,7 @@ public class Project_RPGEditor : ModuleRules
 				"Blutility", // Editor Utility Widgets를 위해 필요
 				"UMG",
 				"UMGEditor",
-				"GameFeatures", "DataValidation", "EnhancedInput", "AssetRegistry", "DeveloperToolSettings", "BlueprintGraph", "AnimGraph"
+				"GameFeatures", "DataValidation", "EnhancedInput", "AssetRegistry", "DeveloperToolSettings", "BlueprintGraph", "AnimGraph", "AnimGraphRuntime"
 			}
 		);
 	}

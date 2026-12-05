@@ -6,6 +6,7 @@
 
 class UBlueprint;
 class UEdGraphNode;
+class UAnimSequence;
 
 UCLASS()
 class UProject_RPGEditorUtilities : public UBlueprintFunctionLibrary
@@ -28,4 +29,8 @@ public:
 	/** Use the AnimGraph editor's supported pin-visibility/reconstruction path. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool ExposeAnimationNodeInput(UEdGraphNode* Node, FName PropertyName);
+
+	/** Insert a cosmetic transition evaluator only on the existing unarmed pose branch. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback);
 };

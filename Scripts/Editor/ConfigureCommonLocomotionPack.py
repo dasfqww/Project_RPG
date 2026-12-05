@@ -102,7 +102,8 @@ def make_rig(mesh):
     return rig
 
 
-def retarget_sequences():
+def retarget_sequences(sources=None, destination=DEST):
+    sources = SOURCES if sources is None else sources
     source, target = load(PACK + "Model/SKM_Manny"), load(PLAYER + "Manny/SKM_PlayerManny")
     source_rig, target_rig = make_rig(source), make_rig(target)
     retargeter = ue.new_object(ue.IKRetargeter)
@@ -112,7 +113,7 @@ def retarget_sequences():
     controller.add_default_ops()
     controller.auto_map_chains(ue.AutoMapChainType.EXACT, True)
     result = {}
-    for name, relative in SOURCES.items():
+    for name, relative in sources.items():
         src = BASE + relative
         inputs = ue.IKRetargetBatchOperationInputs()
         inputs.set_editor_property("assets_to_retarget", [ASSETS.find_asset_data(src)])
@@ -121,11 +122,11 @@ def retarget_sequences():
         inputs.set_editor_property("ik_retarget_asset", retargeter)
         inputs.set_editor_property("search", src.rsplit("/", 1)[1])
         inputs.set_editor_property("replace", name)
-        inputs.set_editor_property("target_path", DEST)
+        inputs.set_editor_property("target_path", destination)
         inputs.set_editor_property("include_referenced_assets", False)
         require(len(ue.IKRetargetBatchOperation.run_batch_retarget(inputs)) == 1,
                 "Retarget failed: " + name)
-        seq = load(DEST + "/" + name)
+        seq = load(destination + "/" + name)
         require(prop(seq, "skeleton") == prop(target, "skeleton"), "Wrong destination skeleton")
         seq.set_editor_property("enable_root_motion", False)
         seq.set_editor_property("force_root_lock", True)

@@ -10,6 +10,64 @@
 #include "K2Node_IfThenElse.h"
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "AnimGraphNode_Base.h"
+#include "AnimGraphNode_BlendListByBool.h"
+#include "AnimGraphNode_SequenceEvaluator.h"
+#include "Animation/AnimSequence.h"
+#include "EdGraph/EdGraphPin.h"
+
+bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback)
+{
+	if (!Blueprint || !Fallback) return false;
+	TArray<UEdGraph*> Graphs;
+	Blueprint->GetAllGraphs(Graphs);
+	UEdGraph* Graph = nullptr;
+	for (UEdGraph* Candidate : Graphs)
+	{
+		if (Candidate && Candidate->GetFName() == TEXT("AnimGraph"))
+		{
+			if (Graph) return false;
+			Graph = Candidate;
+		}
+	}
+	if (!Graph || !Graph->GetSchema()) return false;
+	UEdGraphNode* ArmedSelect = nullptr;
+	for (UEdGraphNode* Node : Graph->Nodes)
+	{
+		if (Node && Node->GetFName() == TEXT("AnimGraphNode_BlendListByBool_0")) ArmedSelect = Node;
+	}
+	if (!Cast<UAnimGraphNode_BlendListByBool>(ArmedSelect)) return false;
+	UEdGraphPin* Input = ArmedSelect->FindPin(TEXT("BlendPose_1"), EGPD_Input);
+	if (!Input || Input->LinkedTo.Num() != 1) return false;
+	UEdGraphPin* OriginalPose = Input->LinkedTo[0];
+	if (OriginalPose->GetOwningNode()->GetFName() != TEXT("AnimGraphNode_StateMachine_0")) return false;
+
+	Graph->Modify();
+	Blueprint->Modify();
+	FGraphNodeCreator<UAnimGraphNode_BlendListByBool> BlendCreator(*Graph);
+	UAnimGraphNode_BlendListByBool* Blend = BlendCreator.CreateNode(false);
+	Blend->NodePosX = ArmedSelect->NodePosX - 350;
+	Blend->NodePosY = ArmedSelect->NodePosY + 250;
+	BlendCreator.Finalize();
+	FGraphNodeCreator<UAnimGraphNode_SequenceEvaluator> EvalCreator(*Graph);
+	UAnimGraphNode_SequenceEvaluator* Eval = EvalCreator.CreateNode(false);
+	Eval->NodePosX = Blend->NodePosX - 360;
+	Eval->NodePosY = Blend->NodePosY + 220;
+	static_cast<UAnimGraphNode_AssetPlayerBase*>(Eval)->SetAnimationAsset(Fallback);
+	EvalCreator.Finalize();
+	if (!ExposeAnimationNodeInput(Eval, TEXT("Sequence")) || !ExposeAnimationNodeInput(Eval, TEXT("ExplicitTime"))) return false;
+	UEdGraphPin* TransitionPose = Eval->FindPin(TEXT("Pose"), EGPD_Output);
+	UEdGraphPin* BlendPose = Blend->FindPin(TEXT("Pose"), EGPD_Output);
+	UEdGraphPin* TruePose = Blend->FindPin(TEXT("BlendPose_0"), EGPD_Input);
+	UEdGraphPin* FalsePose = Blend->FindPin(TEXT("BlendPose_1"), EGPD_Input);
+	if (!TransitionPose || !BlendPose || !TruePose || !FalsePose) return false;
+	Input->BreakAllPinLinks();
+	const UEdGraphSchema* Schema = Graph->GetSchema();
+	const bool bConnected = Schema->TryCreateConnection(OriginalPose, FalsePose)
+		&& Schema->TryCreateConnection(TransitionPose, TruePose)
+		&& Schema->TryCreateConnection(BlendPose, Input);
+	if (bConnected) FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+	return bConnected;
+}
 
 bool UProject_RPGEditorUtilities::ExposeAnimationNodeInput(UEdGraphNode* Node, FName PropertyName)
 {
