@@ -7,6 +7,7 @@
 #include "RPGPlayerLinkedAnimLayer.generated.h"
 
 class URPGPlayerAnimInstance;
+class UBlendSpace;
 
 /**
  * 
@@ -23,7 +24,23 @@ public:
 	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
 		URPGPlayerAnimInstance* GetPlayerAnimInstance() const;
 
+	/** The family graph supplies its original configured fallback. This never
+	 *  loads content on the animation evaluation thread. */
+	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
+	UBlendSpace* GetArmedNormalLocomotion(UBlendSpace* Fallback) const;
+
+protected:
+	/** Optional per-weapon local content path; empty in unrelated layer families. */
+	UPROPERTY(EditDefaultsOnly, Category = "AnimData|LocomotionData")
+	FString OptionalArmedNormalLocomotionPath;
+
 private:
+	friend class FRPGGreatSwordLocomotionTest;
+	void ResolveArmedNormalLocomotion();
+	static bool IsValidArmedNormalProfile(const UBlendSpace* Candidate);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UBlendSpace> ResolvedArmedNormalLocomotion;
 	void RefreshPlayerAnimInstance();
 	UPROPERTY(Transient)
 	TObjectPtr<URPGPlayerAnimInstance> CachedPlayerAnimInstance;

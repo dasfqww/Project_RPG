@@ -48,7 +48,7 @@
   `SetPinVisibility`를 사용하는 에디터 유틸리티가 숨겨진 입력을 노출한다.
 
 출발/정지와 이동 중 방향 전환, 점프/착지, 전력 질주 표현은 아래의 별도 선택형
-프로필로 확장한다. 제자리 회전은 5단계에서 별도 기능으로 연결한다. 웅크리기와 무기별 이동은 보류한다.
+프로필로 확장한다. 제자리 회전은 5단계에서 별도 기능으로 연결한다. 웅크리기는 보류하고 무기별 이동은 6단계 대검 일반 무장 프로필부터 연결한다.
 
 ## 2026-12-05 검증
 
@@ -281,3 +281,59 @@ Project_RPGEditor 13작업 빌드가 성공했고 1,591개 Source/Config/project
 ActorInfo 미초기화 방어 결함은 공용 전투 API 담당에게 인계하며, 이 기능에서
 공용 전투 API나 그 예약 파일을 수정하지 않는다. 로컬 증거:
 `Saved/BuildChecks/CommonLocomotionTurnInPlace05/Completion.json`.
+
+## 무기별 이동: 대검 일반 무장 프로필 (6단계)
+
+현재 실제 장착되는 대검의 `AnimLayer_GreatSword` 및 전용 부모
+`MasterAnimLayer_GreatSword`를 유지한다. 기존 `ArmedLocomotionState`의 일반
+`BS_DefaultLocomotion` 입력에만 native 선택 함수를 연결한다. 타깃 고정은 기존
+`BS_DirectionalLocomotion_GreatSword`, 그 외 폭주 중에는 기존
+`BS_RageLocomotion`을 사용한다. 두 태그가 함께 있으면 타깃 고정 우선, 기존
+0.1초 레이어 블렌딩·무장/수납 전환·무기 부착 소켓·스킬 몽타주를 유지한다.
+공용 부모, ABP_Player, ALI_Player, 무기 BP 및 다른 무기 가족은 변경하지 않는다.
+
+`URPGPlayerLinkedAnimLayer`의 `OptionalArmedNormalLocomotionPath`는 기본 빈 문자열이며
+대검 자식 레이어에서만 로컬 경로를 지정한다. 초기화 시 유효한 4샘플 1D 프로필을
+게임 스레드에서 한 번 읽어 캐시하고, 기존 노드가 제공하는 폴백의 클래스/스켈레톤과
+일치할 때만 교체한다. 불완전하거나 누락된 프로필은 기존 에셋을 반환한다.
+BlueprintThreadSafe 순수 함수는 캐시된 포인터와 폴백만 읽고, 매 프레임 에셋 로드·
+복제 상태 및 무기 소유권 변경은 하지 않는다. 초기화 종료 시 캐시를 비운다.
+
+대검의 기존 손 자세와 팩의 TwoHand_Base/TwoHand_Up 후보를 본 이름 기반으로
+비교했다. 기존 대검 Idle의 오른손 기준 왼손 평균 위치에 대해 TwoHand_Base
+리타게팅 4개 클립의 네 시점 최대 오차 3.56cm 이하로 확인하여 해당 계열을 선택했다.
+이는 기존 그립 위치에 대한 기하학적 비교이며, 실제 무기 메시와 손의 화면 접촉
+및 보폭 감각은 후속 시각 검증 범위다.
+
+| 대검 로컬 시퀀스 | 기준 속도(cm/s) | 재생률 |
+|---|---:|---:|
+| `A_GreatSwordIdle` | 0 | 1.0 |
+| `A_GreatSwordWalk` | 164.45 | 1.0 |
+| `A_GreatSwordRun` | 400 | 0.81174 |
+| `A_GreatSwordSprint` | 560 | 0.83039 |
+
+`/Game/LocalRPGAnimations/GreatSword/BS_GreatSwordNormalPack`은 기존 1D GroundSpeed
+축을 확장한다. 원본 이동량으로 측정한 걷기/달리기/질주 속도는 164.45/492.77/674.38cm/s이며,
+기존 이동 속도 한도 400~560cm/s에 재생률을 맞춘다. 실제 이동 규칙은 불변이다.
+네 시퀀스는 InPlace/Root Lock, 이동 시퀀스 3개는 양발 기존 표면 발소리 노티파이를 적용한다.
+UE의 런타임 1D 보간 캐시를 재계산하여 400~560 구간에서 달리기/질주를 연속 보간한다.
+
+`ConfigureGreatSwordLocomotionPack.py`는 기존 이름 기반 리타게팅과 샘플 재계산
+유틸리티를 재사용한다. 기본 `verify`는 읽기 전용, 명시적인 물리 독립 프로젝트와
+`RPG_PACK_STAGE=author`에서만 신규 파일을 생성한다(`clips`, `profile` 분할 저작도 지원).
+`BindGreatSwordLocomotionProfile.py`는 기본 읽기 전용이며 `RPG_PACK_BIND=1`의
+물리 사본에서만 대검 전용 레이어 2개를 변경한다. 기존 구조 회귀 검사는 이 새 resolver
+하나만 정규화하여 이전 레이어 분리 계약과 타깃 고정/폭주 우선순위를 계속 확인한다.
+공용 레이어에는 로컬 팩 하드/소프트 참조를 만들지 않으며, 팩 원본과 파생 모션은
+이전과 동일하게 로컬 Git 추적 제외한다.
+2026-12-06: 독립 사본에서 4개 모션/1D 프로필과 전용 레이어 2개를 저작한 뒤
+새 UE 프로세스에서 프로필 JSON 동일, 기존 5개 Blueprint 정상 컴파일 및
+일반 resolver 외 그래프 정규화 일치·공용 의존성 없음 확인. 정상 UE5.8.4
+Project_RPGEditor UHT 및 12작업 빌드 성공, 1,593개 소스/설정 입력 불변.
+실제 바닥·플레이어 메시·대검 BP/연결 AnimBP를 사용하는 native 검사는 일반
+가이트 노드의 재생 시간 진행, 타깃 고정/폭주 우선순위, 발도/수납 소켓,
+400/480/560cm/s 보간 및 양발 노티파이를 확인했다. 독립 후보, 프로필 하나
+제외한 폴백, 원본 설치 DLL에서 각각 Animation 11/11(검사 실패·경고 0) 통과.
+원본 전용 BP 2개·로컬 에셋 5개 SHA 설치 일치 및 기존 공통·팩·ABP 관련
+32개 파일 SHA 불변. 실제 GPU 화면/다인 이동/패키지 쿠킹은 별도 검증이다.
+로컬 증거: `Saved/BuildChecks/GreatSwordLocomotionPack06/Completion.json`.

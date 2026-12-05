@@ -90,6 +90,41 @@ def compile_bp(bp):
             "Blueprint compilation failed or warned: " + bp.get_path_name() + " " + str(status))
 
 
+def collapse_optional_normal(nodes, blueprint=None):
+    """Ignore only the optional normal-profile resolver for the original
+    layer-family topology comparison. The directional and rage branches
+    must still have precisely their original connections."""
+    result = copy.deepcopy(nodes)
+    player = "AnimGraphNode_BlendSpacePlayer_2"
+    getter = "K2Node_VariableGet_0"
+    link = result[player]["pins"]["BlendSpace"]["links"]
+    direct = getter + ":" + NORMAL
+    if link == [direct]:
+        return result
+    require(len(link) == 1 and link[0].endswith(":ReturnValue"), "Unexpected normal locomotion input")
+    resolver = link[0].split(":", 1)[0]
+    node = result.get(resolver, {})
+    require(node.get("class") == "K2Node_CallFunction", "Normal locomotion must use the native resolver")
+    pins = node["pins"]
+    require(pins["Fallback"]["links"] == [direct]
+            and pins["ReturnValue"]["links"] == [player + ":BlendSpace"]
+            and not pins.get("self", {}).get("links", []), "Unexpected normal resolver wiring")
+    require(result[getter]["pins"][NORMAL]["links"] == [resolver + ":Fallback"], "Original fallback changed")
+    if blueprint:
+        calls = [n for n in layer_editor(blueprint).list_all_nodes() if n.get_name() == resolver]
+        require(len(calls) == 1 and "GetArmedNormalLocomotion" in str(calls[0].get_node_title()).replace(" ", ""),
+                "Incorrect native normal locomotion function")
+    for other in result.values():
+        for p in other["pins"].values():
+            if other is not node:
+                require(all(x.split(":")[0] != resolver or x in (resolver + ":Fallback", resolver + ":ReturnValue")
+                            for x in p["links"]), "Resolver has unrelated wiring")
+    del result[resolver]
+    result[player]["pins"]["BlendSpace"]["links"] = [direct]
+    result[getter]["pins"][NORMAL]["links"] = [player + ":BlendSpace"]
+    return result
+
+
 def generic_graph(original):
     result = copy.deepcopy(original)
     require(len(result) == 14 and REMOVED <= result.keys(), "Unexpected legacy graph shape")
@@ -154,7 +189,8 @@ def validate():
     require(weapon_data.get_editor_property("weapon_anim_layer_to_link") == child.generated_class(),
             "Existing weapon no longer resolves the GreatSword layer")
     shared, dedicated = graph(common), graph(special)
-    require(shared == generic_graph(dedicated), "Common graph differs beyond the rage removal")
+    dedicated_original = collapse_optional_normal(dedicated, special)
+    require(shared == generic_graph(dedicated_original), "Common graph differs beyond the rage removal")
     require(defaults(child) == DEFAULTS, "GreatSword BlendSpace overrides changed")
     require(defaults(common, (NORMAL, DIRECTIONAL)) == {NORMAL: None, DIRECTIONAL: None},
             "Common parent defaults changed")
@@ -169,7 +205,7 @@ def validate():
     cases = []
     for lock in (False, True):
         for rage in (False, True):
-            chosen = evaluate(dedicated, lock, rage)
+            chosen = evaluate(dedicated_original, lock, rage)
             generic = evaluate(shared, lock, rage)
             require(chosen == (DIRECTIONAL if lock else RAGE if rage else NORMAL),
                     "GreatSword branch priority changed")

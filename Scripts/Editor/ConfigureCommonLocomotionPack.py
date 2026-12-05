@@ -133,7 +133,7 @@ def make_rig(mesh):
     return rig
 
 
-def retarget_sequences(sources=None, destination=DEST):
+def retarget_sequences(sources=None, destination=DEST, source_root=BASE):
     sources = SOURCES if sources is None else sources
     source, target = load(PACK + "Model/SKM_Manny"), load(PLAYER + "Manny/SKM_PlayerManny")
     source_rig, target_rig = make_rig(source), make_rig(target)
@@ -145,7 +145,7 @@ def retarget_sequences(sources=None, destination=DEST):
     controller.auto_map_chains(ue.AutoMapChainType.EXACT, True)
     result = {}
     for name, relative in sources.items():
-        src = BASE + relative
+        src = source_root + relative
         inputs = ue.IKRetargetBatchOperationInputs()
         inputs.set_editor_property("assets_to_retarget", [ASSETS.find_asset_data(src)])
         inputs.set_editor_property("source_mesh", source)
@@ -174,8 +174,8 @@ def get_position(pose, bone):
     return ue.AnimPoseExtensions.get_bone_pose(pose, bone, ue.AnimPoseSpaces.WORLD).translation
 
 
-def gait_speed(relative):
-    moving = load(BASE + relative)
+def gait_speed(relative, source_root=BASE):
+    moving = load(source_root + relative)
     length = moving.get_play_length()
     delta = get_position(sample_pose(moving, length), "root") - get_position(sample_pose(moving, 0), "root")
     speed = math.hypot(delta.x, delta.y) / length
