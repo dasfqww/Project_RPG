@@ -59,7 +59,7 @@ bool URPGCombatControlComponent::RemoveOwnedDefenseReduction(FActiveGameplayEffe
 		&& BoundASC->RemoveActiveGameplayEffect(Handle);
 }
 
-void URPGCombatControlComponent::CleanseDefenseReductions() { ClearOwnedDefenseReductions(); }
+void URPGCombatControlComponent::CleanseDefenseReductions() { CleanseDebuff(ERPGCombatEffectKind::DefenseReduction); }
 
 void URPGCombatControlComponent::ClearOwnedDefenseReductions()
 {

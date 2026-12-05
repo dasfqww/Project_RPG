@@ -12,6 +12,10 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameplayEffect/RPGStunEffect.h"
+#include "GameplayEffect/RPGSlowEffect.h"
+#include "GameplayEffect/RPGBurnEffect.h"
+#include "GameplayEffect/RPGDefenseReductionEffect.h"
+#include "GameplayEffect/RPGDamageTakenIncreaseEffect.h"
 #include "AIController.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -198,6 +202,89 @@ bool URPGCombatControlComponent::RemoveOwnedStun(FActiveGameplayEffectHandle Han
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !BoundASC.IsValid() || !OwnedStuns.Contains(Handle)) return false;
 	return BoundASC->RemoveActiveGameplayEffect(Handle);
+}
+
+namespace
+{
+	TOptional<ERPGCombatEffectKind> OwnedDebuffKind(const FGameplayEffectSpec& Spec)
+	{
+		using Kind = ERPGCombatEffectKind;
+		if (Spec.Def == GetDefault<URPGStunEffect>()) return Kind::Stun;
+		if (Spec.Def == GetDefault<URPGSlowEffect>()) return Kind::Slow;
+		if (Spec.Def == GetDefault<URPGBurnEffect>()) return Kind::Burn;
+		if (Spec.Def == GetDefault<URPGDefenseReductionEffect>()) return Kind::DefenseReduction;
+		if (Spec.Def == GetDefault<URPGDamageTakenIncreaseEffect>()) return Kind::DamageTakenIncrease;
+		if (Spec.Def == GetDefault<URPGAdditionalDebuffEffect>())
+			for (const auto Candidate : RPGAdditionalDebuff::Kinds)
+				if (Spec.DynamicGrantedTags.HasTagExact(RPGAdditionalDebuff::StatusTag(Candidate))) return Candidate;
+		return {};
+	}
+}
+
+int32 URPGCombatControlComponent::CleanseDebuffs()
+{
+	return CleanseOwnedDebuffs({});
+}
+
+int32 URPGCombatControlComponent::CleanseDebuff(ERPGCombatEffectKind Kind)
+{
+	return CleanseOwnedDebuffs(Kind);
+}
+
+int32 URPGCombatControlComponent::CleanseOwnedDebuffs(TOptional<ERPGCombatEffectKind> Requested)
+{
+	using Kind = ERPGCombatEffectKind;
+	auto* Owner = GetOwner();
+	auto* ASC = BoundASC.Get();
+	if (bEnding || !IsValid(Owner) || !Owner->HasAuthority() || !ASC || !ASC->AbilityActorInfo.IsValid() || ASC->GetAvatarActor() != Owner) return 0;
+	const auto Includes = [&Requested](Kind Value) { return !Requested.IsSet() || Requested.GetValue() == Value; };
+	const bool bOuter = !bCleanseInProgress;
+	TGuardValue<bool> Transaction(bCleanseInProgress, true);
+	if (bOuter) bCleanseRemoved = false;
+	const uint32 Epoch = LifetimeEpoch;
+	const uint32 Recovery = RecoveryRevision();
+	const auto IsCurrent = [&]() { return !bEnding && BoundASC.Get() == ASC && IsValid(ASC) && ASC->AbilityActorInfo.IsValid() && ASC->GetAvatarActor() == Owner
+		&& LifetimeEpoch == Epoch && RecoveryRevision() == Recovery; };
+
+	TArray<FActiveGameplayEffectHandle> Before;
+	for (auto Handle : ASC->GetActiveEffects(FGameplayEffectQuery()))
+	{
+		const auto* Effect = ASC->GetActiveGameplayEffect(Handle);
+		if (!Effect || Effect->Spec.GetContext().GetSourceObject() != this) continue;
+		const auto EffectKind = OwnedDebuffKind(Effect->Spec);
+		if (EffectKind.IsSet() && Includes(EffectKind.GetValue())) Before.Add(Handle);
+	}
+	// Reuse each status's exact ownership and pending-application cleanup.
+	// Death, rebind and reset callbacks may invalidate the rest of the transaction.
+	if (Includes(Kind::Stun) && IsCurrent()) ClearOwnedStuns();
+	if (Includes(Kind::Slow) && IsCurrent()) ClearOwnedSlows();
+	if (Includes(Kind::Burn) && IsCurrent()) ClearOwnedBurns();
+	if (Includes(Kind::DefenseReduction) && IsCurrent()) ClearOwnedDefenseReductions();
+	if (Includes(Kind::DamageTakenIncrease) && IsCurrent()) ClearOwnedDamageTakenIncreases();
+	if (IsCurrent())
+	{
+		if (!Requested.IsSet()) ClearOwnedAdditionalDebuffs();
+		else if (RPGAdditionalDebuff::StatusTag(Requested.GetValue()).IsValid()) ClearTimedStatus(Requested.GetValue(), false);
+	}
+	int32 Removed = 0;
+	if (IsValid(ASC)) for (auto Handle : Before) if (!ASC->GetActiveGameplayEffect(Handle)) ++Removed;
+	bCleanseRemoved |= Removed > 0;
+	if (IsCurrent()) RefreshControl();
+	if (bOuter && bCleanseRemoved && IsCurrent() && IsLivingAvatar(Owner) && GetWorld())
+	{
+		const auto* Clock = GetWorld()->GetGameState();
+		MulticastCleanseVisual(Recovery, Clock ? Clock->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds());
+	}
+	return Removed;
+}
+
+void URPGCombatControlComponent::MulticastCleanseVisual_Implementation(uint32 Recovery, double ServerTimestamp)
+{
+	if (GetNetMode() == NM_DedicatedServer || RecoveryRevision() != Recovery) return;
+	const auto* ASC = BoundASC.Get();
+	if (!ASC || !ASC->AbilityActorInfo.IsValid() || !IsLivingAvatar(GetOwner())) return;
+	if (auto* VFX = GetOwner()->FindComponentByClass<URPGCombatStatusVFXComponent>())
+		VFX->PlayCleanseBurst(Recovery, ServerTimestamp);
 }
 
 void URPGCombatControlComponent::ClearOwnedStuns()

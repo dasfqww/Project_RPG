@@ -56,7 +56,7 @@ bool URPGCombatControlComponent::RemoveOwnedDamageTakenIncrease(FActiveGameplayE
 		&& BoundASC->RemoveActiveGameplayEffect(Handle);
 }
 
-void URPGCombatControlComponent::CleanseDamageTakenIncreases() { ClearOwnedDamageTakenIncreases(); }
+void URPGCombatControlComponent::CleanseDamageTakenIncreases() { CleanseDebuff(ERPGCombatEffectKind::DamageTakenIncrease); }
 
 void URPGCombatControlComponent::ClearOwnedDamageTakenIncreases()
 {

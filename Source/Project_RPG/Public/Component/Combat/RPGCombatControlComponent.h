@@ -104,6 +104,11 @@ public:
 		const FGuid& ApprovedHitId, ERPGCombatEffectKind Kind, const FRPGAdditionalDebuffSettings& Settings);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
 	void CleanseAdditionalDebuff(ERPGCombatEffectKind Kind);
+	/** Removes receiver-owned debuffs/CC and emits one cleanse presentation on success. */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
+	int32 CleanseDebuffs();
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
+	int32 CleanseDebuff(ERPGCombatEffectKind Kind);
 	/** Presentation sequence of real damage tick attempts, used by the bleed VFX. */
 	uint32 GetBleedPulse() const { return BleedPulse; }
 	UFUNCTION(BlueprintPure, Category="Combat|Status")
@@ -168,6 +173,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Control|Presentation")
 	TSoftObjectPtr<UNiagaraSystem> StunVisual;
 private:
+	int32 CleanseOwnedDebuffs(TOptional<ERPGCombatEffectKind> Kind);
+	bool bCleanseInProgress = false;
+	bool bCleanseRemoved = false;
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastCleanseVisual(uint32 Recovery, double ServerTimestamp);
 	TMap<FActiveGameplayEffectHandle, int32> OwnedDamageTakenIncreases;
 	TArray<FGuid> RecentDamageTakenIncreaseHits;
 	bool bApplyingDamageTakenIncrease = false, bClearingDamageTakenIncreases = false;

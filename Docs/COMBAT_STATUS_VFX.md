@@ -74,6 +74,21 @@ and are retired immediately at cleanse, expiry or death.
   stun duration bound (0.05–10 seconds, zero disables).
 * The HUD projects all four new duration GEs. Freeze remains a future status.
 
+## Cleanse action and burst
+
+Authority-only `URPGCombatControlComponent::CleanseDebuffs()` removes all nine
+receiver-owned debuff/CC kinds. `CleanseDebuff(Kind)` removes a single kind;
+the existing burn, additional-debuff and stat-specific cleanse APIs use the
+same path. The return value counts removed active effects, not status types.
+External effects, hit reactions, immunity grants and unrelated buffs are not
+removed. A successful cleanse coalesces its removals into one short target-local
+presentation via a reliable multicast: `NS_Priest_Heal_Burst` and the shipped
+`M_CleanseBurst` white-gold expanding wave and rising spark layer. The flash
+vanishes in about one second; the optional Niagara layer is bounded to 1.8 s.
+No burst is emitted for a no-op, natural expiry, death/reset or historical state on a late
+join. Recovery revision and event age guard against stale presentation.
+An authored skill may call these Blueprint authority APIs on the target;
+this change does not assign a new hotbar ability, resource cost or cooldown.
 ## Verification boundary
 
 The initial UE 5.8.4 implementation passed private UHT, compile and link. The native
@@ -96,3 +111,11 @@ route on BP_Player and BP_RaidSwordMan. All three roles passed eight stages
 with Iris, 80–160 ms simulated lag and 5% packet loss, including late observation,
 per-status cleanse, immunity, expiry, bleed pulse replication and encounter
 reset. The D3D11 showcase records the four effects and the brief bleed spray.
+
+The shared cleanse and ActorInfo readiness guard passed the normal UE 5.8.4
+Editor build (13 actions), all 37 combat and 10 animation native regressions,
+and the actual BP_Player/BP_RaidSwordMan server/two-client Iris fixture with
+80-160 ms lag and 5% packet loss. Five phases per role verified the two
+successful target bursts, cleanup/no-op and dedicated-server exclusion. The
+D3D11 showcase records the three simultaneous debuffs, successful white-gold
+burst and clean character; the preloaded Niagara layer adds healing-style particles.

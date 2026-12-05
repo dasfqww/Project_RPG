@@ -55,6 +55,8 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickInterval = .05f;
 	BurnBody = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/Rage/NS_SampleSKFire.NS_SampleSKFire"));
+	CleanseVisual = Asset<UNiagaraSystem>(TEXT("/Game/RPGEffects/ParticlesNiagara/Priest/HealBurst/NS_Priest_Heal_Burst.NS_Priest_Heal_Burst"));
+	CleanseMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_CleanseBurst.M_CleanseBurst"));
 	BodyMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	BodyMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatDebuffBody.M_StatDebuffBody"));
 	MarkerMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
@@ -82,6 +84,12 @@ void URPGCombatStatusVFXComponent::BeginPlay()
 
 void URPGCombatStatusVFXComponent::LoadAssets()
 {
+	TArray<FSoftObjectPath> CleansePaths;
+	for (const auto& Path : { CleanseVisual.ToSoftObjectPath(), CleanseMaterial.ToSoftObjectPath(), MarkerMesh.ToSoftObjectPath() })
+		if (Path.IsValid()) CleansePaths.AddUnique(Path);
+	if (!CleansePaths.IsEmpty())
+		CleanseAssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(CleansePaths,
+			FStreamableDelegate::CreateUObject(this, &ThisClass::Refresh));
 	TArray<FSoftObjectPath> Paths;
 	auto Add = [&Paths](const auto& Ref) { if (!Ref.IsNull()) Paths.AddUnique(Ref.ToSoftObjectPath()); };
 	Add(MarkerMesh); Add(PoisonCloudMaterial);
@@ -153,6 +161,11 @@ void URPGCombatStatusVFXComponent::ResetPresentation()
 void URPGCombatStatusVFXComponent::ClearEffects()
 {
 	DestroyVisual(BurnInstance);
+	DestroyVisual(CleanseInstance);
+	DestroyVisual(CleanseGround);
+	DestroyVisual(CleanseSparks);
+	PendingCleanseTime = -1.;
+	CleanseStopTime = 0.;
 	DestroyVisual(ColdInstance);
 	DestroyVisual(SlowMarker);
 	DestroyVisual(DefenseMarker);
@@ -172,6 +185,7 @@ void URPGCombatStatusVFXComponent::EndPlay(const EEndPlayReason::Type Reason)
 	bEnding = true;
 	if (AssetLoad) { AssetLoad->CancelHandle(); AssetLoad.Reset(); }
 	if (PoisonAssetLoad) { PoisonAssetLoad->CancelHandle(); PoisonAssetLoad.Reset(); }
+	if (CleanseAssetLoad) { CleanseAssetLoad->CancelHandle(); CleanseAssetLoad.Reset(); }
 	if (AdditionalAssetLoad) { AdditionalAssetLoad->CancelHandle(); AdditionalAssetLoad.Reset(); }
 	if (auto* C = Control.Get())
 	{
@@ -234,6 +248,7 @@ void URPGCombatStatusVFXComponent::Refresh()
 	}
 
 	SetPoison(ASC->HasMatchingGameplayTag(RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Poison)));
+	const bool bCleanse = UpdateCleanse(Now, LocalTime, Recovery);
 	if (!bAssetsReady)
 	{
 		SetComponentTickEnabled(true);
@@ -255,7 +270,87 @@ void URPGCombatStatusVFXComponent::Refresh()
 	bHaveStatObservation = true;
 
 	const bool bAdditional = RefreshAdditionalMarks(*ASC, *C);
-	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability || bAdditional);
+	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability || bAdditional || bCleanse);
+}
+
+void URPGCombatStatusVFXComponent::PlayCleanseBurst(uint32 Recovery, double ServerTimestamp)
+{
+	if (bEnding || !HasBegunPlay() || GetNetMode() == NM_DedicatedServer
+		|| !FMath::IsFinite(ServerTimestamp) || ServerTimestamp < 0.) return;
+	const auto* Character = Cast<ARPGBaseCharacter>(GetOwner());
+	if (!Character || Character->GetCombatPresentationRevision() != Recovery) return;
+	Refresh();
+	PendingCleanseTime = ServerTimestamp;
+	PendingCleanseRecovery = Recovery;
+	SetComponentTickEnabled(true);
+	Refresh();
+}
+
+bool URPGCombatStatusVFXComponent::UpdateCleanse(double ServerNow, double LocalNow, uint32 Recovery)
+{
+	if (CleanseInstance && (!IsValid(CleanseInstance.Get()) || LocalNow >= CleanseStopTime))
+		DestroyVisual(CleanseInstance);
+	if (LocalNow >= CleanseStopTime - .65)
+	{
+		DestroyVisual(CleanseGround);
+		DestroyVisual(CleanseSparks);
+	}
+	if (PendingCleanseTime >= 0.)
+	{
+		// A delayed packet or asset load must never replay an old cleanse.
+		if (PendingCleanseRecovery != Recovery || !FMath::IsFinite(ServerNow) || ServerNow - PendingCleanseTime > 1.)
+			PendingCleanseTime = -1.;
+		else if ((CleanseMaterial.Get() && MarkerMesh.Get()) ||
+			(CleanseVisual.Get() && (!CleanseAssetLoad || CleanseAssetLoad->HasLoadCompleted())))
+		{
+			auto* Character = Cast<ACharacter>(GetOwner());
+			PendingCleanseTime = -1.;
+			if (Character && Character->GetRootComponent())
+			{
+				DestroyVisual(CleanseInstance);
+				DestroyVisual(CleanseGround);
+				DestroyVisual(CleanseSparks);
+				const FVector Relative = Character->GetActorTransform().InverseTransformPosition(Feet(*Character));
+				if (CleanseVisual.Get())
+					CleanseInstance = UNiagaraFunctionLibrary::SpawnSystemAttached(CleanseVisual.Get(), Character->GetRootComponent(),
+						NAME_None, Relative, FRotator::ZeroRotator, FVector(RadiusScale(*Character) * .78f),
+						EAttachLocation::KeepRelativeOffset, true, ENCPoolMethod::None, true, false);
+				CleanseStopTime = LocalNow + 1.8;
+				// Explicit one-shot flash supplements the healing pack's particles. Never
+				// leave a persistent ground circle or conceal the character's silhouette.
+				if (MarkerMesh.Get() && CleanseMaterial.Get())
+				{
+					const auto* Capsule = Character->GetCapsuleComponent();
+					const float R = Capsule->GetScaledCapsuleRadius();
+					const float H = Capsule->GetScaledCapsuleHalfHeight();
+					CleanseGround = CreateMarker(*MarkerMesh.Get(), *CleanseMaterial.Get(),
+						FVector(R * 6.8f, R * 6.8f, 100.f) / 100.f, -H + 6.f, true);
+					CleanseSparks = CreateMarker(*MarkerMesh.Get(), *CleanseMaterial.Get(),
+						FVector(R * 5.2f, H * 2.9f, 100.f) / 100.f, H * .13f, true);
+					auto SetPulse = [LocalNow](UStaticMeshComponent* Component, float Layer)
+					{
+						if (Component)
+							if (auto* Mat = Component->CreateDynamicMaterialInstance(0))
+							{
+								Mat->SetScalarParameterValue(TEXT("Layer"), Layer);
+								Mat->SetScalarParameterValue(TEXT("PulseTime"), float(LocalNow));
+							}
+					};
+					SetPulse(CleanseGround, 0.f);
+					SetPulse(CleanseSparks, 1.f);
+				}
+			}
+		}
+	}
+	if (IsValid(CleanseSparks.Get()))
+		if (auto* PC = GetWorld()->GetFirstPlayerController())
+		{
+			FVector Eye; FRotator ViewRotation;
+			PC->GetPlayerViewPoint(Eye, ViewRotation);
+			const FVector Normal = (Eye - CleanseSparks->GetComponentLocation()).GetSafeNormal();
+			if (!Normal.IsNearlyZero()) CleanseSparks->SetWorldRotation(FRotationMatrix::MakeFromZY(Normal, FVector::UpVector).Rotator());
+		}
+	return PendingCleanseTime >= 0. || IsValid(CleanseInstance.Get()) || IsValid(CleanseGround.Get()) || IsValid(CleanseSparks.Get());
 }
 
 void URPGCombatStatusVFXComponent::SetAdditionalMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bShow, int32 Pattern)

@@ -92,7 +92,7 @@ bool URPGCombatControlComponent::RemoveOwnedBurn(FActiveGameplayEffectHandle Han
 	return GetOwner() && GetOwner()->HasAuthority() && BoundASC.IsValid() && OwnedBurns.Contains(Handle)
 		&& BoundASC->RemoveActiveGameplayEffect(Handle);
 }
-void URPGCombatControlComponent::CleanseBurns() { ClearOwnedBurns(); RefreshControl(); }
+void URPGCombatControlComponent::CleanseBurns() { CleanseDebuff(ERPGCombatEffectKind::Burn); }
 void URPGCombatControlComponent::ClearOwnedBurns()
 {
 	ClearTimedStatus(ERPGCombatEffectKind::Burn, false);
@@ -104,8 +104,7 @@ void URPGCombatControlComponent::ClearOwnedAdditionalDebuffs()
 void URPGCombatControlComponent::CleanseAdditionalDebuff(ERPGCombatEffectKind Kind)
 {
 	if (!RPGAdditionalDebuff::StatusTag(Kind).IsValid()) return;
-	ClearTimedStatus(Kind, false);
-	RefreshControl();
+	CleanseDebuff(Kind);
 }
 void URPGCombatControlComponent::ClearTimedStatus(ERPGCombatEffectKind Kind, bool bAllAdditional)
 {
