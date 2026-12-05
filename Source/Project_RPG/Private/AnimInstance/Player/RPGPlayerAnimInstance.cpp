@@ -3,6 +3,7 @@
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace.h"
+#include "Animation/BlendSpace1D.h"
 #include "Character/RPGPlayer.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -43,6 +44,50 @@ UBlendSpace* URPGPlayerAnimInstance::SelectUnarmedLocomotion(UBlendSpace* Fallba
 	return Candidate;
 }
 
+UBlendSpace* URPGPlayerAnimInstance::SelectUnarmedSprintLocomotion(UBlendSpace* Base, UBlendSpace* Candidate)
+{
+	if (!IsValid(Base) || !Base->IsA<UBlendSpace1D>() || !IsValid(Candidate) || Base == Candidate
+		|| SelectUnarmedLocomotion(Base, Candidate) != Candidate) return Base;
+	const auto& BaseSamples = Base->GetBlendSamples();
+	const auto& ExtendedSamples = Candidate->GetBlendSamples();
+	if (BaseSamples.Num() != 3 || ExtendedSamples.Num() != BaseSamples.Num() + 1) return Base;
+	const FBlendParameter& BaseAxis = Base->GetBlendParameter(0);
+	const FBlendParameter& ExtendedAxis = Candidate->GetBlendParameter(0);
+	if (!FMath::IsFinite(ExtendedAxis.Min) || !FMath::IsFinite(ExtendedAxis.Max)
+		|| !FMath::IsNearlyEqual(ExtendedAxis.Min, BaseAxis.Min) || ExtendedAxis.Max <= BaseAxis.Max
+		|| BaseAxis.bWrapInput || ExtendedAxis.bWrapInput) return Base;
+
+	// The new profile may extend the speed range, but must leave every existing
+	// gait sample (including its rate/mirroring/frame settings) exactly intact.
+	TSet<int32> Preserved;
+	for (const FBlendSample& Original : BaseSamples)
+	{
+		const int32 Index = ExtendedSamples.IndexOfByPredicate([&](const FBlendSample& Sample)
+		{
+			return Original.Animation == Sample.Animation && Original.SampleValue.Equals(Sample.SampleValue, .01f)
+				&& FMath::IsNearlyEqual(Original.RateScale, Sample.RateScale)
+				&& Original.bMirror == Sample.bMirror && Original.bUseSingleFrameForBlending == Sample.bUseSingleFrameForBlending
+				&& Original.FrameIndexToSample == Sample.FrameIndexToSample;
+		});
+		if (Index == INDEX_NONE || Preserved.Contains(Index)) return Base;
+		Preserved.Add(Index);
+	}
+	for (int32 Index = 0; Index < ExtendedSamples.Num(); ++Index)
+	{
+		if (Preserved.Contains(Index)) continue;
+		const FBlendSample& Sprint = ExtendedSamples[Index];
+		if (Sprint.SampleValue.ContainsNaN() || !FMath::IsFinite(Sprint.RateScale) || Sprint.RateScale <= 0.f
+			|| Sprint.SampleValue.X <= BaseAxis.Max || !FMath::IsNearlyEqual(Sprint.SampleValue.X, ExtendedAxis.Max, .01f)
+			|| !FMath::IsNearlyZero(Sprint.SampleValue.Y) || !FMath::IsNearlyZero(Sprint.SampleValue.Z)
+			|| Sprint.bUseSingleFrameForBlending || Sprint.bMirror || !Sprint.Animation->bForceRootLock
+			|| BaseSamples.ContainsByPredicate([&](const FBlendSample& Original) { return Original.Animation == Sprint.Animation; }))
+		{
+			return Base;
+		}
+	}
+	return Candidate;
+}
+
 void URPGPlayerAnimInstance::ResolveUnarmedLocomotion()
 {
 	UnarmedLocomotionBlendSpace = DefaultUnarmedLocomotion;
@@ -51,6 +96,14 @@ void URPGPlayerAnimInstance::ResolveUnarmedLocomotion()
 	if (!Path.IsValid() || !FPackageName::DoesPackageExist(Path.GetLongPackageName())) return;
 	UnarmedLocomotionBlendSpace = SelectUnarmedLocomotion(DefaultUnarmedLocomotion,
 		Cast<UBlendSpace>(Path.TryLoad()));
+	if (UnarmedLocomotionBlendSpace == DefaultUnarmedLocomotion) return;
+	// Like the base pack, this is a one-time local optional lookup, not a BP/cook dependency.
+	const FSoftObjectPath SprintPath(TEXT("/Game/LocalRPGAnimations/Common/Sprint/BS_UnarmedPackSprint.BS_UnarmedPackSprint"));
+	if (FPackageName::DoesPackageExist(SprintPath.GetLongPackageName()))
+	{
+		UnarmedLocomotionBlendSpace = SelectUnarmedSprintLocomotion(UnarmedLocomotionBlendSpace,
+			Cast<UBlendSpace>(SprintPath.TryLoad()));
+	}
 }
 
 void URPGPlayerAnimInstance::ResetUnarmedTransitions()

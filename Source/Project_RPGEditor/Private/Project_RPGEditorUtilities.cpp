@@ -13,7 +13,49 @@
 #include "AnimGraphNode_BlendListByBool.h"
 #include "AnimGraphNode_SequenceEvaluator.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace1D.h"
 #include "EdGraph/EdGraphPin.h"
+
+namespace
+{
+	bool IsLocalCommonLocomotionBlendSpace(const UBlendSpace* Profile)
+	{
+		if (!IsValid(Profile) || !Profile->IsA<UBlendSpace1D>()) return false;
+		const FString Package = Profile->GetOutermost()->GetName();
+		return (Package == TEXT("/Game/LocalRPGAnimations/Common/BS_UnarmedPack") && Profile->GetBlendSamples().Num() == 3)
+			|| (Package == TEXT("/Game/LocalRPGAnimations/Common/Sprint/BS_UnarmedPackSprint") && Profile->GetBlendSamples().Num() == 4);
+	}
+}
+
+bool UProject_RPGEditorUtilities::VerifyCommonLocomotionBlendSpace(UBlendSpace* Profile)
+{
+	if (!IsLocalCommonLocomotionBlendSpace(Profile)) return false;
+	const auto& Samples = Profile->GetBlendSamples();
+	for (int32 Index = 0; Index < Samples.Num(); ++Index)
+	{
+		const FBlendSample& Sample = Samples[Index];
+		if (!IsValid(Sample.Animation) || Sample.SampleValue.ContainsNaN()) return false;
+		TArray<FBlendSampleData> Weights;
+		int32 Cache = INDEX_NONE;
+		if (!Profile->GetSamplesFromBlendInput(Sample.SampleValue, Weights, Cache, false)) return false;
+		float ExpectedWeight = 0.f;
+		for (const FBlendSampleData& Weight : Weights)
+		{
+			if (Weight.SampleDataIndex == Index) ExpectedWeight += Weight.GetClampedWeight();
+		}
+		if (!FMath::IsNearlyEqual(ExpectedWeight, 1.f, .01f)) return false;
+	}
+	return true;
+}
+
+bool UProject_RPGEditorUtilities::RebuildCommonLocomotionBlendSpace(UBlendSpace* Profile)
+{
+	if (!IsLocalCommonLocomotionBlendSpace(Profile)) return false;
+	Profile->Modify();
+	Profile->ResampleData();
+	Profile->MarkPackageDirty();
+	return VerifyCommonLocomotionBlendSpace(Profile);
+}
 
 bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback)
 {

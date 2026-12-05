@@ -3,6 +3,8 @@
 Run in UE 5.8 with RPG_PACK_STAGE=author and RPG_PACK_PRIVATE_ROOT pointing to
 an isolated physical project. With no stage, audit the source skeleton/clips only.
 RPG_PACK_STAGE=verify reloads the authored local profile without saving anything.
+RPG_PACK_STAGE=repair rebuilds serialized interpolation for an existing profile
+in the explicitly named physical isolated project, preserving all three samples.
 No original pack package, player AnimBP, or existing blendspace is modified.
 """
 
@@ -92,6 +94,35 @@ def guard_private_project():
     require(out.resolve() == out.absolute(), "Refusing to save through a linked Content folder")
     require(not any(ASSETS.does_asset_exist(DEST + "/" + name) for name in (*SOURCES, "BS_UnarmedPack")),
             "Local pack profile already exists; verify it rather than overwrite it")
+
+
+def rebuild_common_profile(blend):
+    # Property assignment alone does not rebuild UE5's runtime segment data.
+    # Exact 1D segments preserve off-grid authored gait speeds.
+    def signature():
+        return [(prop(s, "animation").get_path_name(), tuple(float(getattr(prop(s, "sample_value"), axis)) for axis in ("x", "y", "z")),
+                 float(prop(s, "rate_scale")), bool(prop(s, "mirror")), bool(prop(s, "use_single_frame_for_blending")),
+                 int(prop(s, "frame_index_to_sample"))) for s in prop(blend, "sample_data")]
+    before = signature()
+    axes = list(prop(blend, "blend_parameters"))
+    axes[0].set_editor_property("snap_to_grid", False)
+    blend.set_editor_property("blend_parameters", axes)
+    blend.set_editor_property("interpolate_using_grid", False)
+    require(ue.Project_RPGEditorUtilities.rebuild_common_locomotion_blend_space(blend),
+            "Could not regenerate exact runtime blend interpolation")
+    require(signature() == before, "Resampling must preserve all authored samples and rates")
+
+
+def repair():
+    root = Path(os.environ["RPG_PACK_PRIVATE_ROOT"]).absolute()
+    actual = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).absolute()
+    require(root == actual, "Wrong private project")
+    out = root / "Content/LocalRPGAnimations/Common/BS_UnarmedPack.uasset"
+    require(out.resolve() == out.absolute() and out.is_file(), "Expected a physical local base profile")
+    verify(check_weights=False)
+    blend = load(PROFILE)
+    rebuild_common_profile(blend)
+    save(blend)
 
 
 def make_rig(mesh):
@@ -209,10 +240,11 @@ def author():
             sample.set_editor_property("rate_scale", speeds[name] / source_speeds[name])
         samples.append(sample)
     blend.set_editor_property("sample_data", samples)
+    rebuild_common_profile(blend)
     save(blend)
 
 
-def verify():
+def verify(check_weights=True):
     skeleton = load(PLAYER_SKELETON)
     blend = load(PROFILE)
     require(isinstance(blend, ue.BlendSpace1D) and prop(blend, "skeleton") == skeleton,
@@ -238,16 +270,21 @@ def verify():
     require(len(samples) == 3 and {item["animation"] for item in samples} == set(SOURCES), "Missing common gait")
     require(samples[0]["speed"] == 0 and samples[0]["speed"] < samples[1]["speed"] < samples[2]["speed"],
             "Invalid gait sample positions")
+    if check_weights:
+        require(ue.Project_RPGEditorUtilities.verify_common_locomotion_blend_space(blend),
+                "Serialized blend segments are stale; use the isolated repair stage")
     return {"profile": blend.get_path_name(), "samples": samples}
 
 
 def main():
     result = audit()
     stage = os.environ.get("RPG_PACK_STAGE", "audit")
-    require(stage in {"audit", "author", "verify"}, "Unknown RPG_PACK_STAGE")
+    require(stage in {"audit", "author", "verify", "repair"}, "Unknown RPG_PACK_STAGE")
     if stage == "author":
         author()
-    if stage in {"author", "verify"}:
+    if stage == "repair":
+        repair()
+    if stage in {"author", "verify", "repair"}:
         result["profile"] = verify()
     proof = os.environ.get("RPG_PACK_PROOF")
     if proof:

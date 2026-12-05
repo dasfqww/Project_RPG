@@ -7,6 +7,7 @@
 class UBlueprint;
 class UEdGraphNode;
 class UAnimSequence;
+class UBlendSpace;
 
 UCLASS()
 class UProject_RPGEditorUtilities : public UBlueprintFunctionLibrary
@@ -33,4 +34,12 @@ public:
 	/** Insert a cosmetic transition evaluator only on the existing unarmed pose branch. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback);
+
+	/** Read-only check of the serialized runtime interpolation at every local gait sample. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool VerifyCommonLocomotionBlendSpace(UBlendSpace* Profile);
+
+	/** Rebuild UE's runtime 1D segments after scripted sample/axis changes. Local profiles only. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool RebuildCommonLocomotionBlendSpace(UBlendSpace* Profile);
 };

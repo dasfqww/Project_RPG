@@ -79,10 +79,12 @@ protected:
 private:
 	friend class FRPGAnimInstanceStateTest;
 	friend class FRPGAnimWeaponPresentationTest;
+	friend class FRPGUnarmedSprintTest;
 	void ResetRelaxState();
 	void ResetWeaponState();
 	void ResolveUnarmedLocomotion();
 	static UBlendSpace* SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate);
+	static UBlendSpace* SelectUnarmedSprintLocomotion(UBlendSpace* Base, UBlendSpace* Candidate);
 	void ResolveUnarmedTransitions();
 	void UpdateUnarmedTransitions(float DeltaSeconds);
 	void ResetUnarmedTransitions();
