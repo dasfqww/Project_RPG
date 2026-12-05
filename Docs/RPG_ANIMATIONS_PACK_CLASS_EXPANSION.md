@@ -43,7 +43,7 @@
 | 제자리 회전 | 좌·우 45°/90°/135°, 180° | 7 | `3aef71de` |
 | 대검 일반 무장 이동 | Idle/Walk/Run/Sprint 및 1D BlendSpace | 5 | `d5986ae6` |
 
-파생 에셋 총 29개(시퀀스 26개, BlendSpace 3개)는 `Content/LocalRPGAnimations/Common/` 및 `Content/LocalRPGAnimations/GreatSword/`에 있다. Manny 체인 이름 기반 리타게팅, Root Motion 해제·Root Lock, 반복 이동의 표면 발소리 및 보폭에 맞춘 재생률 조절을 적용했다. 기존 `ABP_Player`, `ALI_Player`와 대검 전용 AnimLayer를 활용한다. 선택형 로컬 프로필을 찾을 수 없을 때의 기존 이동 폴백도 유지한다.
+이 여섯 작업의 파생 에셋 29개(시퀀스 26개, BlendSpace 3개)는 `Content/LocalRPGAnimations/Common/` 및 `Content/LocalRPGAnimations/GreatSword/`에 있다. Manny 체인 이름 기반 리타게팅, Root Motion 해제·Root Lock, 반복 이동의 표면 발소리 및 보폭에 맞춘 재생률 조절을 적용했다. 기존 `ABP_Player`, `ALI_Player`와 대검 전용 AnimLayer를 활용한다. 선택형 로컬 프로필을 찾을 수 없을 때의 기존 이동 폴백도 유지한다. 이후 궁수 일반 무장 이동의 신규 파생 에셋 5개와 별도 레이어는 9절에 기록한다.
 
 대검 적용은 일반 무장 이동에 한정한다. 기존 폭주·타깃 고정 이동은 그대로이며, 공통 비무장 웅크리기는 보류 상태다. 이동 자동화·빌드·그래프 검증의 상세 범위와 이후 남은 시각적 품질·실제 다인 이동·쿠킹 검증은 [공통 이동 계약](COMMON_LOCOMOTION_PACK.md)을 따른다.
 
@@ -105,7 +105,7 @@
 | 전투 및 스킬 | GAS, 기존 Skill Definition/Ability, 공통 전투 판정 | Montage, Notify, 스킬 효과, 비용·쿨타임·연마, 직업 고유 실행 규칙 |
 | 성장과 UI | 기존 직업별 성장/생성/편성 계약 | 서버 직업 등록·초기 장비·습득/해금·고유 게이지, 공통 UI 연결 |
 
-현재 확인된 실제 직업 정의는 `Content/Blueprints/GameData/PlayerClass/DA_Class_GreatSwordWarrior.uasset`이며, 무기 전용 Linked AnimLayer도 대검 계열이 설치되어 있다. 다른 직업은 위 확장 계약에 맞춰 신규 자산을 작성해야 한다. 기존 장비 열거형에는 Bow, Staff, Shield, OneHandSword, GreatSword 등이 있지만 Spear는 별도 항목이 없으므로 창 계열 구현 시 장비 식별·저장 호환성과 무기/방패 조합을 확인해야 한다.
+현재 확인된 실제 직업 정의는 `Content/Blueprints/GameData/PlayerClass/DA_Class_GreatSwordWarrior.uasset`이며, 기존 대검 계열 외에 궁수의 독립 애니메이션 계열을 9절과 같이 추가했다. 신규 플레이 가능한 직업 정의 및 장비는 위 확장 계약에 맞춰 별도로 작성해야 한다. 기존 장비 열거형에는 Bow, Staff, Shield, OneHandSword, GreatSword 등이 있지만 Spear는 별도 항목이 없으므로 창 계열 구현 시 장비 식별·저장 호환성과 무기/방패 조합을 확인해야 한다.
 
 공통 Player나 UI에 직업별 분기를 반복해서 추가하지 않고, 직업·무기 데이터와 전용 실행 모듈을 통해 확장한다. 기존 직업의 저장·전투·스킬 편성과 폴백을 보존한다.
 
@@ -126,3 +126,24 @@
 - 기존 공통 이동 저작·연결 스크립트(`ConfigureCommonLocomotionPack.py`, `BindCommonLocomotionProfile.py`, `ConfigureGreatSwordLocomotionPack.py`, `BindGreatSwordLocomotionProfile.py`)의 독립 물리 프로젝트 저작, 읽기 전용 검사, 기존 파일 보호 방식을 참고한다.
 - 로컬 프로필이 없는 환경에서 기존 공통 이동이 정상 작동하는지 유지한다. 신규 직업의 필수 모션·장비가 누락된 경우의 동작과 배포 허용 범위는 해당 직업의 구현 계약으로 정한다.
 - 실제 출시 빌드에서 로컬 프로필을 사용하려면 명시적인 쿠킹 입력과 에셋 사용·배포 권한 확인이 필요하다. 문서 작성만으로 쿠킹이나 시각 검증 완료를 주장하지 않는다.
+
+## 9. 궁수 구현 1단계: 일반 무장 이동 (2026-12-06)
+
+`MasterAnimLayer_Bow`는 공통 `ALI_Player`를 구현하는 독립 네이티브 `URPGPlayerLinkedAnimLayer`의 Blueprint 계열 루트다. `AnimLayer_Bow`는 이를 상속하는 데이터 전용 자식으로, 로컬 선택 경로에 활 이동 프로필을 지정한다. `MasterAnimLayer_Player`나 기존 대검 계열을 상속하지 않으며 공유 `ABP_Player`의 무기/비무장 선택, Montage 슬롯 및 무기 로드아웃의 기존 `WeaponAnimLayerToLink` 연동은 그대로 사용한다. 무기 계열 변화 시 기존 `LinkAnimClassLayers`/`UnlinkAnimClassLayers` 경로를 사용한다.
+
+현재 범위는 일반 전방 무장 이동이다. 일반 및 타깃 고정 상태 모두 일단 그 일반 이동 표현을 사용하며(Bow 전용 방향 이동·조준 프로필은 후속), 대검의 폭주나 방향 이동 에셋을 참조하지 않는다. 로컬 프로필이 없다면 기존 공개 `BS_Unarmed`를 중립 폴백으로 사용한다. 이는 동작을 안전하게 유지하기 위한 임시 롤백 포즈이며 완성된 활 그립은 아니다. 이 단계에서 새 직업 생성, 실제 활/화살 무기 액터, 기본 공격·스킬, 서버 성장·편성은 활성화하지 않는다.
+
+| 로컬 시퀀스 | 팩 원본 | 기준 속도(cm/s) | 재생률 |
+|---|---|---:|---:|
+| `A_BowIdle` | `Bow/Movement/Idle/Idle/AS_Bow_Idle_A` | 0 | 1.0 |
+| `A_BowWalk` | `Bow/Movement/Walk/Base/InPlace/AS_Bow_Walk_F_InPlace` | 164.45 | 1.0 |
+| `A_BowRun` | `Bow/Movement/Run/Base/InPlace/AS_Bow_Run_F_InPlace` | 400 | 0.81174 |
+| `A_BowSprint` | `Bow/Movement/Sprint/Base/A/InPlace/AS_Bow_Sprint_A_F_InPlace` | 560 | 0.83039 |
+
+`Content/LocalRPGAnimations/Bow/BS_BowNormalPack.uasset`는 위 4개 InPlace/Root Lock 시퀀스를 사용하는 1D GroundSpeed 프로필이다. 원본 이동량 기반 속도는 걷기 164.45, 달리기 492.77, 질주 674.38cm/s이며 기존 이동 속도에 맞춰 재생률을 조정했다. 걷기·달리기·질주의 양발에는 기존 표면 발소리 노티파이가 있으며, 정지에는 없다. 기존 `GetArmedNormalLocomotion` native 캐시가 선택을 담당한다. 공개 Bow 레이어 두 개와 기존 공통 구조는 로컬 원본 팩/파생 에셋의 하드·소프트 패키지 의존성을 만들지 않는다.
+
+`Scripts/Editor/ConfigureBowLocomotionPack.py`는 기본 `verify` 읽기 전용, 명시적인 독립 물리 프로젝트(`RPG_PACK_PRIVATE_ROOT`)의 `author`, `clips`, `profile` 단계에서만 신규 파생 에셋을 작성한다. `Scripts/Editor/BindBowLocomotionProfile.py`는 기본 저장본 검증이며 `RPG_PACK_BIND=1`에서 새 계열 2개만 작성한다. 기존 에셋은 덮어쓰지 않는다. 기존 1D BlendSpace resampling 유틸리티는 위 Bow 프로필 한 경로를 추가 허용하며, 게임 런타임 코드는 변경하지 않았다.
+
+검증 범위는 프로필 저장/새 프로세스 재로드, 실제 ABP 클래스/플레이어 메시와 무기 인스턴스 테스트 fixture의 동적 Bow 연결·대검 복귀, 일반 포즈의 평가 시간 및 400~560cm/s 보간, 발소리 노티파이, 무장/수납, 프로필 누락 폴백이다. 실제 활 무기와 손의 접촉, GPU 시각 품질, 실제 다인 플레이, 타깃 고정 사방향 이동과 패키지 쿠킹은 후속으로 검증한다.
+
+UE 5.8 Editor 빌드와 새 프로세스 저장본 재로드 성공. 독립 사본에서 Animation 자동화 12개 모두 성공(실패 0, 엔진 연결 확인 HTTP 타임아웃 경고 1), 프로필을 제외한 새 프로세스 및 원본 프로젝트의 실제 설치 DLL에서도 각각 12/12 성공(실패·검사 경고 0). 검증한 공개 레이어 2개 및 로컬 프로필/모션 5개를 해시 일치로 원본에 설치했으며 이전 공통·대검·팩 입력 725개 파일의 해시를 보존했다. 로컬 결과: `Saved/BuildChecks/BowLocomotion01/Completion.json`.
