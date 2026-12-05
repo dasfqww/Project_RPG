@@ -21,6 +21,7 @@ void URPGPlayerAnimInstance::NativeInitializeAnimation()
 	ResolveUnarmedLocomotion();
 	ResolveUnarmedTransitions();
 	ResolveUnarmedJump();
+	ResolveUnarmedTurnInPlace();
 }
 
 UBlendSpace* URPGPlayerAnimInstance::SelectUnarmedLocomotion(UBlendSpace* Fallback, UBlendSpace* Candidate)
@@ -251,6 +252,69 @@ bool URPGPlayerAnimInstance::UpdateUnarmedJump(float DeltaSeconds)
 	return false;
 }
 
+void URPGPlayerAnimInstance::ResolveUnarmedTurnInPlace()
+{
+	UnarmedTurnInPlaceState.Reset();
+	UnarmedTurnInPlaceClips.Reset();
+	if (!DefaultUnarmedLocomotion || !UnarmedLocomotionBlendSpace
+		|| UnarmedLocomotionBlendSpace == DefaultUnarmedLocomotion) return;
+	static const TCHAR* Names[] = {
+		TEXT("A_CommonIdleTurnLeft45"), TEXT("A_CommonIdleTurnLeft90"), TEXT("A_CommonIdleTurnLeft135"),
+		TEXT("A_CommonIdleTurnRight45"), TEXT("A_CommonIdleTurnRight90"), TEXT("A_CommonIdleTurnRight135"),
+		TEXT("A_CommonIdleTurnAround")
+	};
+	static_assert(UE_ARRAY_COUNT(Names) == FRPGUnarmedTurnInPlaceState::Count);
+	for (const TCHAR* Name : Names)
+	{
+		const FSoftObjectPath Path(FString::Printf(TEXT("/Game/LocalRPGAnimations/Common/TurnInPlace/%s.%s"), Name, Name));
+		if (!FPackageName::DoesPackageExist(Path.GetLongPackageName())) { UnarmedTurnInPlaceClips.Reset(); return; }
+		auto* Sequence = Cast<UAnimSequence>(Path.TryLoad());
+		if (!Sequence || Sequence->GetSkeleton() != DefaultUnarmedLocomotion->GetSkeleton()
+			|| Sequence->HasRootMotion() || !Sequence->bForceRootLock || !FMath::IsFinite(Sequence->GetPlayLength())
+			|| Sequence->GetPlayLength() <= .1f)
+		{
+			UnarmedTurnInPlaceClips.Reset();
+			return;
+		}
+		UnarmedTurnInPlaceDurations[UnarmedTurnInPlaceClips.Num()] = FMath::Min(Sequence->GetPlayLength(), 1.f);
+		UnarmedTurnInPlaceClips.Add(Sequence);
+	}
+}
+
+void URPGPlayerAnimInstance::UpdateUnarmedTurnInPlace(float DeltaSeconds)
+{
+	// Jump/landing and moving transitions keep priority in the shared evaluator.
+	// In contrast to moving turns, stationary unarmed target-lock facing IS
+	// eligible: it changes actual pawn yaw, whereas free camera orbit does not.
+	const bool bEligible = !bUseUnarmedTransitionPose
+		&& UnarmedTurnInPlaceClips.Num() == FRPGUnarmedTurnInPlaceState::Count
+		&& IsValid(OwningPlayerCharacter) && IsValid(OwningMovementComponent) && LocomotionFrame.bValid
+		&& OwningMovementComponent->IsMovingOnGround() && !OwningPlayerCharacter->bIsCrouched
+		&& LocomotionFrame.Velocity.Size2D() < FRPGUnarmedTurnInPlaceState::MaxIdleSpeed
+		&& LocomotionFrame.Acceleration.SizeSquared2D() <= KINDA_SMALL_NUMBER
+		&& !bUseArmedLocomotion && !RidingFrame.bHasAnchor && !IsAnyMontagePlaying()
+		&& !RPGCombatControl::IsActionBlocked(OwningPlayerCharacter)
+		&& !DoesOwnerHaveTag(RPGGameplayTags::Shared_Status_Death);
+	const auto Previous = UnarmedTurnInPlaceState.Phase;
+	UnarmedTurnInPlaceState.Update(LocomotionFrame.Rotation.Yaw,
+		bEligible ? OwningPlayerCharacter->GetActorLocation() : FVector::ZeroVector,
+		DeltaSeconds, bEligible, UnarmedTurnInPlaceDurations);
+	if (UnarmedTurnInPlaceState.IsActive())
+	{
+		const int32 Index = static_cast<int32>(UnarmedTurnInPlaceState.Phase);
+		UnarmedTransitionAnimation = UnarmedTurnInPlaceClips[Index];
+		UnarmedTransitionTime = FMath::Clamp(UnarmedTurnInPlaceState.Elapsed / UnarmedTurnInPlaceDurations[Index], 0.f, 1.f)
+			* UnarmedTransitionAnimation->GetPlayLength();
+		bUseUnarmedTransitionPose = true;
+	}
+	else if (bEligible && Previous != ERPGUnarmedTurnInPlace::None && UnarmedTurnInPlaceState.bInitialized
+		&& UnarmedTurnInPlaceState.Elapsed >= UnarmedTurnInPlaceDurations[static_cast<int32>(Previous)])
+	{
+		// Hold the final sampled pose for the existing blend-out.
+		UnarmedTransitionTime = UnarmedTurnInPlaceClips[static_cast<int32>(Previous)]->GetPlayLength();
+	}
+}
+
 void URPGPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
@@ -265,7 +329,15 @@ void URPGPlayerAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		WeaponCarryState = Loadout->GetCarryState();
 		bUseArmedLocomotion = bHasActiveWeapon && WeaponCarryState != ERPGWeaponCarryState::Stowed;
 	}
-	if (!UpdateUnarmedJump(DeltaSeconds)) UpdateUnarmedTransitions(DeltaSeconds);
+	if (UpdateUnarmedJump(DeltaSeconds))
+	{
+		UnarmedTurnInPlaceState.Reset();
+	}
+	else
+	{
+		UpdateUnarmedTransitions(DeltaSeconds);
+		UpdateUnarmedTurnInPlace(DeltaSeconds);
+	}
 }
 
 void URPGPlayerAnimInstance::ResetWeaponState()
@@ -286,6 +358,8 @@ void URPGPlayerAnimInstance::NativeUninitializeAnimation()
 	ResetUnarmedTransitions();
 	UnarmedJumpState.Reset();
 	UnarmedJumpClips.Reset();
+	UnarmedTurnInPlaceState.Reset();
+	UnarmedTurnInPlaceClips.Reset();
 	UnarmedTransitionClips.Reset();
 	UnarmedTransitionAnimation = nullptr;
 	UnarmedTransitionTime = 0.f;

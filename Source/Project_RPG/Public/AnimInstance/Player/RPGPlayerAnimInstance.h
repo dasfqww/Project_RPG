@@ -6,6 +6,7 @@
 #include "AnimInstance/RPGCharacterAnimInstance.h"
 #include "AnimInstance/Player/RPGUnarmedTransitionState.h"
 #include "AnimInstance/Player/RPGUnarmedJumpState.h"
+#include "AnimInstance/Player/RPGUnarmedTurnInPlaceState.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Riding/RPGRidingAnimFrame.h"
 #include "RPGPlayerAnimInstance.generated.h"
@@ -98,4 +99,10 @@ private:
 	TArray<TObjectPtr<UAnimSequence>> UnarmedJumpClips;
 	FRPGUnarmedJumpState UnarmedJumpState;
 	float UnarmedJumpDurations[FRPGUnarmedJumpState::Count] = {};
+	void ResolveUnarmedTurnInPlace();
+	void UpdateUnarmedTurnInPlace(float DeltaSeconds);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UAnimSequence>> UnarmedTurnInPlaceClips;
+	FRPGUnarmedTurnInPlaceState UnarmedTurnInPlaceState;
+	float UnarmedTurnInPlaceDurations[FRPGUnarmedTurnInPlaceState::Count] = {};
 };
