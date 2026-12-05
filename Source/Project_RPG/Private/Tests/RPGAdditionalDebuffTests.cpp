@@ -26,21 +26,30 @@ struct FRPGAdditionalDebuffTestAccess
 	static bool Ready(URPGCombatStatusVFXComponent& V)
 	{
 		if (V.AssetLoad) { V.AssetLoad->CancelHandle(); V.AssetLoad.Reset(); }
+		if (V.PoisonAssetLoad) { V.PoisonAssetLoad->CancelHandle(); V.PoisonAssetLoad.Reset(); }
 		if (V.AdditionalAssetLoad) { V.AdditionalAssetLoad->CancelHandle(); V.AdditionalAssetLoad.Reset(); }
 		V.BurnBody.Reset();
 		V.OptionalColdAura.Reset();
-		V.OptionalPoisonAura.Reset();
 		V.OptionalBleedBurst.Reset();
-		V.bAssetsReady = V.BodyMesh.LoadSynchronous() && V.MarkerMesh.LoadSynchronous() && V.AdditionalMaterial.LoadSynchronous();
+		V.bAssetsReady = V.BodyMesh.LoadSynchronous() && V.MarkerMesh.LoadSynchronous() && V.AdditionalMaterial.LoadSynchronous()
+			&& V.PoisonCloudMaterial.LoadSynchronous();
 		V.Refresh();
 		return V.bAssetsReady;
 	}
 	static bool Marker(const URPGCombatStatusVFXComponent& V, int32 Index)
 	{
+		if (Index == 0)
+		{
+			if (V.PoisonClouds.Num() != 6) return false;
+			for (const auto& Cloud : V.PoisonClouds)
+				if (!IsValid(Cloud.Get())) return false;
+			return true;
+		}
 		return V.AdditionalMarkers.IsValidIndex(Index) && IsValid(V.AdditionalMarkers[Index].Get());
 	}
 	static bool Ground(const URPGCombatStatusVFXComponent& V) { return IsValid(V.RootGround.Get()); }
 	static bool Spray(const URPGCombatStatusVFXComponent& V) { return IsValid(V.BleedSpray.Get()); }
+	static void SetCommonReady(URPGCombatStatusVFXComponent& V, bool bReady) { V.bAssetsReady = bReady; V.Refresh(); }
 };
 
 namespace
@@ -157,8 +166,14 @@ bool FRPGAdditionalDebuffLifetimeTest::RunTest(const FString&)
 	ASC->RemoveLooseGameplayTag(Group);
 	for (auto K : RPGAdditionalDebuff::Kinds)
 	{
+		if (K == Kind::Poison) FRPGAdditionalDebuffTestAccess::SetCommonReady(*VFX,false);
 		TestTrue(TEXT("Approved status"),Apply(K,Receipt).IsValid());
 		TestFalse(TEXT("Duplicate receipt"),Apply(K,Receipt).IsValid());
+		if (K == Kind::Poison)
+		{
+			TestTrue(TEXT("Poison can appear while other assets load"),FRPGAdditionalDebuffTestAccess::Marker(*VFX,0));
+			FRPGAdditionalDebuffTestAccess::SetCommonReady(*VFX,true);
+		}
 	}
 	TestTrue(TEXT("Burn retains separate ownership"),C->ApplyApprovedDamageBurn(Source,Hit,Receipt,S.Poison).IsValid());
 	C->CleanseBurns();

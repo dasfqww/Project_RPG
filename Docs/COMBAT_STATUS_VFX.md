@@ -18,7 +18,7 @@ debuff/CC visual component. Their existing gameplay and presentation are unchang
 | Burn | Attached skeletal-mesh flame effect, one per status group | `NS_SampleSKFire` |
 | Defense reduction | Three violet shields fracture along a bright seam and orbit the waist, with detached fragments along the rim | `M_StatDebuffBody` on the engine cylinder |
 | Damage taken increase | Red barbs close around ruby-shaped cores at chest height, then pulse inward for the duration | `M_StatDebuffBody` on the engine cylinder |
-| Poison | Green vapour and beads rise around the body, with a small optional poison aura | `M_AdditionalDebuff`, optional `P_AuraCircle_Poison_Base_01` |
+| Poison | Six staggered yellow-green smoke puffs swell and drift upward around the body; occasional tiny bubbles appear within the vapour | `M_PoisonCloud` on camera-facing planes |
 | Bleed | Brief outward spray from the torso on each periodic hit that reduces health, with no persistent world-space mark | `M_AdditionalDebuff`, optional `P_Grux_ApplyBleed` |
 | Silence | Blue-violet crossed seal stays above the head | `M_AdditionalDebuff` |
 | Root | Gold iron ankle links and short ground-anchor chains | `M_AdditionalDebuff` on cylinder and plane |
@@ -29,6 +29,9 @@ edges so the silhouette reads against light ground and dark armor. Local
 position drives the animation around the cylinder from every viewing angle.
 Slow uses its separate additive foot plane. All three meshes disable
 collisions, overlaps, navigation and shadows.
+Poison uses independent asynchronous loading for its cloud material and plane.
+Its six short-lived puffs reuse their components for the active status group
+and are retired immediately at cleanse, expiry or death.
 
 ## Lifetime and network behavior
 

@@ -54,10 +54,10 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UStaticMesh> MarkerMesh;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> MarkerMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> AdditionalMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> PoisonCloudMaterial;
 
 	// Optional local Fab assets. Never make public builds depend on their presence.
 	TSoftObjectPtr<UParticleSystem> OptionalColdAura;
-	TSoftObjectPtr<UParticleSystem> OptionalPoisonAura;
 	TSoftObjectPtr<UParticleSystem> OptionalBleedBurst;
 
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> BurnInstance;
@@ -67,7 +67,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> VulnerabilityMarker;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AdditionalMarkers;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RootGround;
-	UPROPERTY(Transient) TObjectPtr<UParticleSystemComponent> PoisonAura;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> PoisonClouds;
 	UPROPERTY(Transient) TObjectPtr<UParticleSystemComponent> BleedBurst;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BleedSpray;
 	TArray<FDelegateHandle> AdditionalTagHandles;
@@ -78,6 +78,7 @@ private:
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
 	FDelegateHandle DefenseTagHandle, VulnerabilityTagHandle, DeathTagHandle, HealthHandle;
 	TSharedPtr<FStreamableHandle> AssetLoad;
+	TSharedPtr<FStreamableHandle> PoisonAssetLoad;
 	TSharedPtr<FStreamableHandle> AdditionalAssetLoad;
 	uint32 PresentationRecovery = 0;
 	bool bHaveRecovery = false;
@@ -97,6 +98,7 @@ private:
 	void SetBodyMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bActive, EBodyMark Kind);
 	void SetSlow(bool bShow);
 	void SetBurn(bool bShow);
+	void SetPoison(bool bShow);
 	bool RefreshAdditionalMarks(UAbilitySystemComponent& ASC, URPGCombatControlComponent& CombatControl);
 	void SetAdditionalMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bShow, int32 Pattern);
 	void OnTagChanged(FGameplayTag Tag, int32 Count);
