@@ -37,6 +37,9 @@ bool URPGGameplayAbility::CanActivateAbility(
 	}
 	if (ActorInfo && RPGCombatControl::IsActionBlocked(ActorInfo->AvatarActor.Get())
 		&& RPGCombatControl::IsStunAffectedAbility(this)) return false;
+	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid()
+		&& RPGAdditionalDebuff::BlocksAbility(ActorInfo->AvatarActor.Get(), this,
+			ActorInfo->AbilitySystemComponent->FindAbilitySpecFromHandle(Handle))) return false;
 	if (!Super::CanActivateAbility(
 		Handle,
 		ActorInfo,
@@ -329,6 +332,7 @@ FActiveGameplayEffectHandle URPGGameplayAbility::BP_ApplyEffectSpecHandleToTarge
 	const FRPGBurnSettings Burn = GetGrantedBurn();
 	const FRPGDefenseReductionSettings DefenseReduction = GetGrantedDefenseReduction();
 	const FRPGDamageTakenIncreaseSettings DamageTakenIncrease = GetGrantedDamageTakenIncrease();
+	const FRPGAdditionalDebuffSettings AdditionalDebuffs = GetGrantedAdditionalDebuffs();
 	const FRPGStaggerSettings Stagger = GetGrantedStagger();
 	if (IsValid(SourceActor) && IsValid(TargetActor))
 	{
@@ -349,7 +353,7 @@ FActiveGameplayEffectHandle URPGGameplayAbility::BP_ApplyEffectSpecHandleToTarge
 				&ActiveGameplayEffectHandle);
 		// The approval and its presentation route stay in this native invocation.
 		// BP may skip its old event only from this successful damage result.
-		if (bApplied) bOutUseLegacyHitReaction = !TryRouteApprovedHitReaction(ServerHit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease);
+		if (bApplied) bOutUseLegacyHitReaction = !TryRouteApprovedHitReaction(ServerHit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease, AdditionalDebuffs);
 	}
 	OutSuccessType = bApplied
 		? ERPGSuccessType::Successful
@@ -374,6 +378,7 @@ void URPGGameplayAbility::ApplyGameplayEffectSpecHandleToHitResults(const FGamep
 	const FRPGBurnSettings Burn = GetGrantedBurn();
 	const FRPGDefenseReductionSettings DefenseReduction = GetGrantedDefenseReduction();
 	const FRPGDamageTakenIncreaseSettings DamageTakenIncrease = GetGrantedDamageTakenIncrease();
+	const FRPGAdditionalDebuffSettings AdditionalDebuffs = GetGrantedAdditionalDebuffs();
 	const FRPGStaggerSettings Stagger = GetGrantedStagger();
 
 	for (const FHitResult& Hit : InHitResults)
@@ -394,7 +399,7 @@ void URPGGameplayAbility::ApplyGameplayEffectSpecHandleToHitResults(const FGamep
 					Data.Instigator = OwningPawn;
 					Data.Target = HitPawn;
 
-					if (!TryRouteApprovedHitReaction(Hit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease))
+					if (!TryRouteApprovedHitReaction(Hit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease, AdditionalDebuffs))
 					{
 						UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(
 							HitPawn,
@@ -447,13 +452,18 @@ FRPGDamageTakenIncreaseSettings URPGGameplayAbility::GetGrantedDamageTakenIncrea
 	return IsInstantiated() && CurrentActorInfo ? RPGDamageTakenIncrease::GetGrantedSettings(GetCurrentAbilitySpec()) : FRPGDamageTakenIncreaseSettings();
 }
 
+FRPGAdditionalDebuffSettings URPGGameplayAbility::GetGrantedAdditionalDebuffs() const
+{
+	return IsInstantiated() && CurrentActorInfo ? RPGAdditionalDebuff::GetGrantedSettings(GetCurrentAbilitySpec()) : FRPGAdditionalDebuffSettings();
+}
+
 FRPGStaggerSettings URPGGameplayAbility::GetGrantedStagger() const
 {
 	return IsInstantiated() && CurrentActorInfo ? RPGStagger::GetGrantedSettings(GetCurrentAbilitySpec()) : FRPGStaggerSettings();
 }
 
 bool URPGGameplayAbility::TryRouteApprovedHitReaction(const FHitResult& ServerHit, ERPGAttackHitReactionPolicy Policy,
-	float StunDuration, const FRPGKnockbackSettings& Knockback, const FRPGSlowSettings& Slow, const FRPGApprovedHitContext& HitContext, const FRPGBurnSettings& Burn, const FRPGStaggerSettings& Stagger, const FRPGDefenseReductionSettings& DefenseReduction, const FRPGDamageTakenIncreaseSettings& DamageTakenIncrease)
+	float StunDuration, const FRPGKnockbackSettings& Knockback, const FRPGSlowSettings& Slow, const FRPGApprovedHitContext& HitContext, const FRPGBurnSettings& Burn, const FRPGStaggerSettings& Stagger, const FRPGDefenseReductionSettings& DefenseReduction, const FRPGDamageTakenIncreaseSettings& DamageTakenIncrease, const FRPGAdditionalDebuffSettings& AdditionalDebuffs)
 {
 	AActor* Source = CurrentActorInfo ? CurrentActorInfo->AvatarActor.Get() : nullptr;
 	AActor* Target = ServerHit.GetActor();
@@ -474,6 +484,15 @@ bool URPGGameplayAbility::TryRouteApprovedHitReaction(const FHitResult& ServerHi
 	if (DamageTakenIncrease.IsEnabled())
 		if (auto* Control = Target->FindComponentByClass<URPGCombatControlComponent>())
 			Control->ApplyApprovedDamageTakenIncrease(Source, ServerHit, Receipt, DamageTakenIncrease);
+	if (!HitContext.IsCurrent(Source, Target)) return true;
+	if (AdditionalDebuffs.IsValid())
+		for (const auto Kind : RPGAdditionalDebuff::Kinds)
+		{
+			if (!HitContext.IsCurrent(Source, Target)) return true;
+			if (AdditionalDebuffs.Duration(Kind) > 0.f)
+				if (auto* Control = Target->FindComponentByClass<URPGCombatControlComponent>())
+					Control->ApplyApprovedDamageAdditionalDebuff(Source, ServerHit, Receipt, Kind, AdditionalDebuffs);
+		}
 	if (!HitContext.IsCurrent(Source, Target)) return true;
 	// A slow alone preserves the attack's existing legacy/cosmetic policy.
 	if (Policy == ERPGAttackHitReactionPolicy::Legacy && StunDuration <= 0.f && !Knockback.IsEnabled() && !Stagger.IsEnabled())

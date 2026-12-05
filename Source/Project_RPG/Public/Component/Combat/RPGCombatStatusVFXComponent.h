@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "RPGCombatStatusVFXComponent.generated.h"
 
 class UAbilitySystemComponent;
@@ -52,19 +53,32 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> BodyMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UStaticMesh> MarkerMesh;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> MarkerMaterial;
+	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> AdditionalMaterial;
 
 	// Optional local Fab assets. Never make public builds depend on their presence.
 	TSoftObjectPtr<UParticleSystem> OptionalColdAura;
+	TSoftObjectPtr<UParticleSystem> OptionalPoisonAura;
+	TSoftObjectPtr<UParticleSystem> OptionalBleedBurst;
 
 	UPROPERTY(Transient) TObjectPtr<UNiagaraComponent> BurnInstance;
 	UPROPERTY(Transient) TObjectPtr<UParticleSystemComponent> ColdInstance;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> SlowMarker;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> DefenseMarker;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> VulnerabilityMarker;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> AdditionalMarkers;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RootGround;
+	UPROPERTY(Transient) TObjectPtr<UParticleSystemComponent> PoisonAura;
+	UPROPERTY(Transient) TObjectPtr<UParticleSystemComponent> BleedBurst;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> BleedSpray;
+	TArray<FDelegateHandle> AdditionalTagHandles;
+	uint32 LastBleedPulse = 0;
+	double BleedSprayTime = -1.;
+	bool bObservedBleed = false;
 	TWeakObjectPtr<URPGCombatControlComponent> Control;
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
 	FDelegateHandle DefenseTagHandle, VulnerabilityTagHandle, DeathTagHandle, HealthHandle;
 	TSharedPtr<FStreamableHandle> AssetLoad;
+	TSharedPtr<FStreamableHandle> AdditionalAssetLoad;
 	uint32 PresentationRecovery = 0;
 	bool bHaveRecovery = false;
 	bool bAssetsReady = false;
@@ -72,6 +86,7 @@ private:
 	bool bRefreshing = false;
 	bool bHaveStatObservation = false;
 	friend struct FRPGCombatStatusVFXTestAccess;
+	friend struct FRPGAdditionalDebuffTestAccess;
 	void LoadAssets();
 	void OnAssetsLoaded();
 	void UnbindASC();
@@ -82,6 +97,8 @@ private:
 	void SetBodyMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bActive, EBodyMark Kind);
 	void SetSlow(bool bShow);
 	void SetBurn(bool bShow);
+	bool RefreshAdditionalMarks(UAbilitySystemComponent& ASC, URPGCombatControlComponent& CombatControl);
+	void SetAdditionalMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bShow, int32 Pattern);
 	void OnTagChanged(FGameplayTag Tag, int32 Count);
 	void OnHealthChanged(const FOnAttributeChangeData& Data);
 	UFUNCTION() void OnSlowChanged(const FRPGSlowPresentationState& State);

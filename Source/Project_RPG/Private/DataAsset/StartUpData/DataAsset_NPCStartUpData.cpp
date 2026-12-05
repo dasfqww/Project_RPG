@@ -49,6 +49,9 @@ bool UDataAsset_NPCStartUpData::BuildAttackAbilitySpec(TSubclassOf<URPGNPCGamepl
 	FRPGSlowSettings Slow;
 	for (UClass* Candidate = AbilityClass.Get(); Candidate && Candidate->IsChildOf(URPGNPCGameplayAbility::StaticClass()); Candidate = Candidate->GetSuperClass())
 		if (const auto* Value = AttackSlows.Find(Candidate)) { Slow = *Value; break; }
+	FRPGAdditionalDebuffSettings AdditionalDebuffs;
+	for (UClass* Candidate = AbilityClass.Get(); Candidate && Candidate->IsChildOf(URPGNPCGameplayAbility::StaticClass()); Candidate = Candidate->GetSuperClass())
+		if (const auto* Value = AttackAdditionalDebuffs.Find(Candidate)) { AdditionalDebuffs = *Value; break; }
 	FRPGDamageTakenIncreaseSettings DamageTakenIncrease;
 	for (UClass* Candidate = AbilityClass.Get(); Candidate && Candidate->IsChildOf(URPGNPCGameplayAbility::StaticClass()); Candidate = Candidate->GetSuperClass())
 		if (const auto* Value = AttackDamageTakenIncreases.Find(Candidate)) { DamageTakenIncrease = *Value; break; }
@@ -64,11 +67,11 @@ bool UDataAsset_NPCStartUpData::BuildAttackAbilitySpec(TSubclassOf<URPGNPCGamepl
 	FRPGCombatImmunitySettings Immunities;
 	for (UClass* Candidate = AbilityClass.Get(); Candidate && Candidate->IsChildOf(URPGNPCGameplayAbility::StaticClass()); Candidate = Candidate->GetSuperClass())
 		if (const auto* Value = AbilityImmunities.Find(Candidate)) { Immunities = *Value; break; }
-	if (!RPGHitReaction::IsValidPolicy(Policy) || !RPGCombatControl::IsValidStunDuration(StunSeconds) || !Knockback.IsValid() || !Slow.IsValid() || !Burn.IsValid() || !DefenseReduction.IsValid() || !DamageTakenIncrease.IsValid() || !Stagger.IsValid()
+	if (!RPGHitReaction::IsValidPolicy(Policy) || !RPGCombatControl::IsValidStunDuration(StunSeconds) || !Knockback.IsValid() || !Slow.IsValid() || !Burn.IsValid() || !DefenseReduction.IsValid() || !DamageTakenIncrease.IsValid() || !AdditionalDebuffs.IsValid() || !Stagger.IsValid()
 		|| !Immunities.IsValid() || (Immunities.IsEnabled() && AbilityClass->GetDefaultObject<URPGGameplayAbility>()->GetInstancingPolicy() == EGameplayAbilityInstancingPolicy::NonInstanced)) return false;
 	OutSpec = FGameplayAbilitySpec(AbilityClass, Level);
 	OutSpec.SourceObject = SourceObject;
 	return RPGHitReaction::SetGrantedPolicy(OutSpec, Policy) && RPGCombatControl::SetGrantedStunDuration(OutSpec, StunSeconds)
-		&& RPGKnockback::SetGrantedSettings(OutSpec, Knockback) && RPGSlow::SetGrantedSettings(OutSpec, Slow) && RPGBurn::SetGrantedSettings(OutSpec, Burn) && RPGDefenseReduction::SetGrantedSettings(OutSpec, DefenseReduction) && RPGDamageTakenIncrease::SetGrantedSettings(OutSpec, DamageTakenIncrease) && RPGStagger::SetGrantedSettings(OutSpec, Stagger)
+		&& RPGKnockback::SetGrantedSettings(OutSpec, Knockback) && RPGSlow::SetGrantedSettings(OutSpec, Slow) && RPGBurn::SetGrantedSettings(OutSpec, Burn) && RPGDefenseReduction::SetGrantedSettings(OutSpec, DefenseReduction) && RPGDamageTakenIncrease::SetGrantedSettings(OutSpec, DamageTakenIncrease) && RPGAdditionalDebuff::SetGrantedSettings(OutSpec, AdditionalDebuffs) && RPGStagger::SetGrantedSettings(OutSpec, Stagger)
 		&& RPGCombatImmunity::SetGrantedSettings(OutSpec, Immunities);
 }

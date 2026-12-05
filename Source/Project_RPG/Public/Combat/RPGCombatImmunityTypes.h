@@ -24,7 +24,7 @@ enum class ERPGCombatImmunity : uint8
 ENUM_CLASS_FLAGS(ERPGCombatImmunity);
 
 UENUM(BlueprintType)
-enum class ERPGCombatEffectKind : uint8 { HitReaction, Stun, Knockback, Airborne, Slow, Burn, Stagger, DefenseReduction, DamageTakenIncrease };
+enum class ERPGCombatEffectKind : uint8 { HitReaction, Stun, Knockback, Airborne, Slow, Burn, Stagger, DefenseReduction, DamageTakenIncrease, Poison, Bleed, Silence, Root };
 
 /** Authored on shared grants/SkillDefinition; zero preserves the existing behavior. */
 USTRUCT(BlueprintType)

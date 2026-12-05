@@ -11,6 +11,7 @@
 #include "Combat/RPGBurnTypes.h"
 #include "Combat/RPGDefenseReductionTypes.h"
 #include "Combat/RPGDamageTakenIncreaseTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 
 TArray<FRPGHUDDebuff> RPGDebuffPresentation::Read(const UAbilitySystemComponent* Source, double LocalWorldTime)
 {
@@ -24,7 +25,9 @@ TArray<FRPGHUDDebuff> RPGDebuffPresentation::Read(const UAbilitySystemComponent*
 	}
 	const FGameplayTag Tags[] = {RPGStagger::StatusTag(), RPGCombatControl::StunTag(), RPGKnockback::StatusTag(),
 		RPGAirborne::SequenceTag(), RPGSlow::StatusTag(), RPGBurn::StatusTag(),
-		RPGDefenseReduction::StatusTag(), RPGDamageTakenIncrease::StatusTag()};
+		RPGDefenseReduction::StatusTag(), RPGDamageTakenIncrease::StatusTag(),
+		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Poison), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Bleed),
+		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Silence), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Root)};
 	for (const auto Handle : Source->GetActiveEffects(FGameplayEffectQuery()))
 	{
 		const auto* Effect = Source->GetActiveGameplayEffect(Handle);
@@ -65,6 +68,10 @@ FText RPGDebuffPresentation::Name(ERPGHUDDebuffKind Kind)
 {
 	switch (Kind)
 	{
+	case ERPGHUDDebuffKind::Poison: return NSLOCTEXT("RPGDebuffHUD", "Poison", "중독");
+	case ERPGHUDDebuffKind::Bleed: return NSLOCTEXT("RPGDebuffHUD", "Bleed", "출혈");
+	case ERPGHUDDebuffKind::Silence: return NSLOCTEXT("RPGDebuffHUD", "Silence", "침묵");
+	case ERPGHUDDebuffKind::Root: return NSLOCTEXT("RPGDebuffHUD", "Root", "속박");
 	case ERPGHUDDebuffKind::Stagger: return NSLOCTEXT("RPGDebuffHUD", "Stagger", "경직");
 	case ERPGHUDDebuffKind::Stun: return NSLOCTEXT("RPGDebuffHUD", "Stun", "기절");
 	case ERPGHUDDebuffKind::Knockback: return NSLOCTEXT("RPGDebuffHUD", "Knockback", "넉백");
@@ -95,6 +102,10 @@ FLinearColor RPGDebuffPresentation::Color(ERPGHUDDebuffKind Kind)
 {
 	switch (Kind)
 	{
+	case ERPGHUDDebuffKind::Poison: return FLinearColor(.42f, 1.f, .20f);
+	case ERPGHUDDebuffKind::Bleed: return FLinearColor(.94f, .08f, .18f);
+	case ERPGHUDDebuffKind::Silence: return FLinearColor(.58f, .65f, 1.f);
+	case ERPGHUDDebuffKind::Root: return FLinearColor(1.f, .68f, .20f);
 	case ERPGHUDDebuffKind::Slow: return FLinearColor(.3f,.8f,1.f);
 	case ERPGHUDDebuffKind::Burn: return FLinearColor(1.f,.42f,.12f);
 	case ERPGHUDDebuffKind::DefenseReduction: return FLinearColor(.68f,.52f,1.f);

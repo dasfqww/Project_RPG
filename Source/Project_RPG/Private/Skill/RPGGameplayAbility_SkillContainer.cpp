@@ -1523,6 +1523,7 @@ void URPGGameplayAbility_SkillContainer::ApplyPolicySkillDamageEvent(const bool 
 	const FRPGBurnSettings Burn = ActiveSkillSpec.Burn;
 	const FRPGDefenseReductionSettings DefenseReduction = ActiveSkillSpec.DefenseReduction;
 	const FRPGDamageTakenIncreaseSettings DamageTakenIncrease = ActiveSkillSpec.DamageTakenIncrease;
+	const FRPGAdditionalDebuffSettings AdditionalDebuffs = ActiveSkillSpec.AdditionalDebuffs;
 	const FRPGStaggerSettings Stagger = ActiveSkillSpec.Stagger;
 	const FRPGKnockbackSettings Knockback = ActiveSkillSpec.Knockback;
 	TArray<FRPGApprovedHitContext> ReactionContexts;
@@ -1538,7 +1539,7 @@ void URPGGameplayAbility_SkillContainer::ApplyPolicySkillDamageEvent(const bool 
 		const FRPGHitQueryResult& Hit = AppliedHits[Index];
 		if (!IsActive() || bIsAbilityEnding || SkillDamageActivationSerial != ActivationSerial) break;
 		if (!IsValid(Hit.TargetActor)) continue;
-		if (!TryRouteApprovedHitReaction(Hit.HitResult, ReactionPolicy, StunDuration, Knockback, Slow, ReactionContexts[Index], Burn, Stagger, DefenseReduction, DamageTakenIncrease)
+		if (!TryRouteApprovedHitReaction(Hit.HitResult, ReactionPolicy, StunDuration, Knockback, Slow, ReactionContexts[Index], Burn, Stagger, DefenseReduction, DamageTakenIncrease, AdditionalDebuffs)
 			&& EventTag == RPGGameplayTags::Shared_Event_Hit && HitReactTag.IsValid())
 		{
 			FGameplayEventData Reaction;

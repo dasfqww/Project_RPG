@@ -4,6 +4,7 @@
 #include "Combat/RPGAirborneTypes.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
@@ -29,13 +30,13 @@ namespace
 		case ERPGCombatEffectKind::Burn: return RPGBurn::ImmunityTag();
 		case ERPGCombatEffectKind::DefenseReduction: return RPGDefenseReduction::ImmunityTag();
 		case ERPGCombatEffectKind::DamageTakenIncrease: return RPGDamageTakenIncrease::ImmunityTag();
-		default: return {};
+		default: return RPGAdditionalDebuff::ImmunityTag(Kind);
 		}
 	}
 	FGameplayTag Group(ERPGCombatEffectKind Kind)
 	{
 		if (Kind == ERPGCombatEffectKind::Knockback || Kind == ERPGCombatEffectKind::Airborne) return TAG_Displacement;
-		if (Kind == ERPGCombatEffectKind::Stun || Kind == ERPGCombatEffectKind::Slow || Kind == ERPGCombatEffectKind::Burn || Kind == ERPGCombatEffectKind::DefenseReduction || Kind == ERPGCombatEffectKind::DamageTakenIncrease) return TAG_StatusEffects;
+		if (Kind == ERPGCombatEffectKind::Stun || Kind == ERPGCombatEffectKind::Slow || Kind == ERPGCombatEffectKind::Burn || Kind == ERPGCombatEffectKind::DefenseReduction || Kind == ERPGCombatEffectKind::DamageTakenIncrease || RPGAdditionalDebuff::StatusTag(Kind).IsValid()) return TAG_StatusEffects;
 		return {};
 	}
 }
@@ -57,6 +58,10 @@ bool FRPGCombatImmunitySettings::Protects(ERPGCombatEffectKind Kind) const
 	case ERPGCombatEffectKind::Burn: Mask = 4 | 128; break;
 	case ERPGCombatEffectKind::DefenseReduction: Mask = 4; break;
 	case ERPGCombatEffectKind::DamageTakenIncrease: Mask = 4; break;
+	case ERPGCombatEffectKind::Poison:
+	case ERPGCombatEffectKind::Bleed:
+	case ERPGCombatEffectKind::Silence:
+	case ERPGCombatEffectKind::Root: Mask = 4; break;
 	default: return false;
 	}
 	return (Flags & Mask) != 0;

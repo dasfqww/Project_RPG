@@ -11,6 +11,7 @@
 #include "Combat/RPGKnockbackTypes.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "Combat/RPGDefenseReductionTypes.h"
 #include "Combat/RPGDamageTakenIncreaseTypes.h"
 #include "Combat/RPGStaggerTypes.h"
@@ -72,6 +73,8 @@ public:
 	FRPGDefenseReductionSettings DefenseReduction;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Status")
 	FRPGDamageTakenIncreaseSettings DamageTakenIncrease;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Status")
+	FRPGAdditionalDebuffSettings AdditionalDebuffs;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Control")
 	FRPGStaggerSettings Stagger;
 	/** Protection of the caster while this granted ability is active. */

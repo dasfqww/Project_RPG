@@ -206,6 +206,8 @@ public:
 	FRPGDefenseReductionSettings DefenseReduction;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Status")
 	FRPGDamageTakenIncreaseSettings DamageTakenIncrease;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Status")
+	FRPGAdditionalDebuffSettings AdditionalDebuffs;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category="Combat|Control")
 	FRPGStaggerSettings Stagger;
 	/** Begins after a successful skill commit and ends with this execution. */

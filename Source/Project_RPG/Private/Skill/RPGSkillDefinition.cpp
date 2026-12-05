@@ -290,6 +290,8 @@ EDataValidationResult URPGSkillDefinition::IsDataValid(
 		Fail(NSLOCTEXT("RPGSkillDefinition", "InvalidContributions", "Combat contribution amounts must be finite and between zero and 1000."));
 	if (!Stagger.IsValid())
 		Fail(NSLOCTEXT("RPGSkillDefinition", "InvalidStagger", "Stagger duration must be zero or 0.05-2 seconds."));
+	if (!AdditionalDebuffs.IsValid())
+		Fail(NSLOCTEXT("RPGSkillDefinition", "InvalidAdditionalDebuffs", "Invalid poison, bleed, silence or root settings."));
 	if (!DamageTakenIncrease.IsValid())
 		Fail(NSLOCTEXT("RPGSkillDefinition", "InvalidDamageTakenIncrease", "Damage taken increase must be zero or 1-100 percent; duration must be 0.05-30 seconds."));
 	if (!DefenseReduction.IsValid())
@@ -576,6 +578,7 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 	OutSpec.Burn = Burn;
 	OutSpec.DefenseReduction = DefenseReduction;
 	OutSpec.DamageTakenIncrease = DamageTakenIncrease;
+	OutSpec.AdditionalDebuffs = AdditionalDebuffs;
 	OutSpec.Stagger = Stagger;
 	OutSpec.ActivationImmunities = ActivationImmunities;
 	ApplyDefinitionExecutionDefaults(OutSpec);

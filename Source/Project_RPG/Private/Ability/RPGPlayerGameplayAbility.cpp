@@ -532,6 +532,7 @@ void URPGPlayerGameplayAbility::HandleApplyDamage(const FGameplayEventData& InGa
 	const FRPGBurnSettings Burn = GetGrantedBurn();
 	const FRPGDefenseReductionSettings DefenseReduction = GetGrantedDefenseReduction();
 	const FRPGDamageTakenIncreaseSettings DamageTakenIncrease = GetGrantedDamageTakenIncrease();
+	const FRPGAdditionalDebuffSettings AdditionalDebuffs = GetGrantedAdditionalDebuffs();
 	const FRPGStaggerSettings Stagger = GetGrantedStagger();
 	const FRPGApprovedHitContext HitContext(SourceActor, CachedTargetActor);
 
@@ -568,7 +569,7 @@ void URPGPlayerGameplayAbility::HandleApplyDamage(const FGameplayEventData& InGa
 	EventData.Target = CachedTargetActor;
 
 	// �̺�Ʈ ����(��Ʈ ���׼� �±� ����)
-	if (!TryRouteApprovedHitReaction(ServerHit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease))
+	if (!TryRouteApprovedHitReaction(ServerHit, ReactionPolicy, StunDuration, Knockback, Slow, HitContext, Burn, Stagger, DefenseReduction, DamageTakenIncrease, AdditionalDebuffs))
 	{
 		UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(CachedTargetActor, HitReactTag, EventData);
 	}

@@ -40,6 +40,7 @@ void FRPGSkillRuntimeSpec::Reset()
 	Burn = FRPGBurnSettings();
 	DefenseReduction = FRPGDefenseReductionSettings();
 	DamageTakenIncrease = FRPGDamageTakenIncreaseSettings();
+	AdditionalDebuffs = FRPGAdditionalDebuffSettings();
 	Stagger = FRPGStaggerSettings();
 	ActivationImmunities = FRPGCombatImmunitySettings();
 	TargetingProfile = FRPGHitQueryProfile();

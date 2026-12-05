@@ -15,6 +15,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
@@ -58,7 +59,10 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	BodyMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatDebuffBody.M_StatDebuffBody"));
 	MarkerMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	MarkerMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatusDebuffMark.M_StatusDebuffMark"));
+	AdditionalMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_AdditionalDebuff.M_AdditionalDebuff"));
 	OptionalColdAura = Asset<UParticleSystem>(TEXT("/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01.P_AuraCircle_Ice_Base_01"));
+	OptionalPoisonAura = Asset<UParticleSystem>(TEXT("/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Poison_Base_01.P_AuraCircle_Poison_Base_01"));
+	OptionalBleedBurst = Asset<UParticleSystem>(TEXT("/Game/ParagonGrux/FX/Particles/Abilities/Primary/FX/P_Grux_ApplyBleed.P_Grux_ApplyBleed"));
 }
 
 void URPGCombatStatusVFXComponent::BeginPlay()
@@ -80,11 +84,18 @@ void URPGCombatStatusVFXComponent::LoadAssets()
 {
 	TArray<FSoftObjectPath> Paths;
 	auto Add = [&Paths](const auto& Ref) { if (!Ref.IsNull()) Paths.AddUnique(Ref.ToSoftObjectPath()); };
-	Add(BurnBody); Add(BodyMesh); Add(BodyMaterial); Add(MarkerMesh); Add(MarkerMaterial);
+	Add(BurnBody); Add(BodyMesh); Add(BodyMaterial); Add(MarkerMesh); Add(MarkerMaterial); Add(AdditionalMaterial);
 	if (FPackageName::DoesPackageExist(OptionalColdAura.ToSoftObjectPath().GetLongPackageName())) Add(OptionalColdAura);
 	AssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
 		FStreamableDelegate::CreateUObject(this, &ThisClass::OnAssetsLoaded));
 	if (!AssetLoad.IsValid()) OnAssetsLoaded();
+	// The optional Fab particle packs must not delay the shipped markers.
+	Paths.Reset();
+	if (FPackageName::DoesPackageExist(OptionalPoisonAura.ToSoftObjectPath().GetLongPackageName())) Add(OptionalPoisonAura);
+	if (FPackageName::DoesPackageExist(OptionalBleedBurst.ToSoftObjectPath().GetLongPackageName())) Add(OptionalBleedBurst);
+	if (!Paths.IsEmpty())
+		AdditionalAssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
+			FStreamableDelegate::CreateUObject(this, &ThisClass::Refresh));
 }
 
 void URPGCombatStatusVFXComponent::OnAssetsLoaded()
@@ -105,6 +116,8 @@ void URPGCombatStatusVFXComponent::InitializeWithAbilitySystem(UAbilitySystemCom
 		BoundASC = &ASC;
 		DefenseTagHandle = ASC.RegisterGameplayTagEvent(RPGDefenseReduction::StatusTag()).AddUObject(this, &ThisClass::OnTagChanged);
 		VulnerabilityTagHandle = ASC.RegisterGameplayTagEvent(RPGDamageTakenIncrease::StatusTag()).AddUObject(this, &ThisClass::OnTagChanged);
+		for (auto Kind : RPGAdditionalDebuff::Kinds)
+			AdditionalTagHandles.Add(ASC.RegisterGameplayTagEvent(RPGAdditionalDebuff::StatusTag(Kind)).AddUObject(this, &ThisClass::OnTagChanged));
 		DeathTagHandle = ASC.RegisterGameplayTagEvent(RPGGameplayTags::Shared_Status_Death).AddUObject(this, &ThisClass::OnTagChanged);
 		HealthHandle = ASC.GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).AddUObject(this, &ThisClass::OnHealthChanged);
 	}
@@ -117,9 +130,12 @@ void URPGCombatStatusVFXComponent::UnbindASC()
 	{
 		ASC->RegisterGameplayTagEvent(RPGDefenseReduction::StatusTag()).Remove(DefenseTagHandle);
 		ASC->RegisterGameplayTagEvent(RPGDamageTakenIncrease::StatusTag()).Remove(VulnerabilityTagHandle);
+		for (int32 Index = 0; Index < AdditionalTagHandles.Num(); ++Index)
+			ASC->RegisterGameplayTagEvent(RPGAdditionalDebuff::StatusTag(RPGAdditionalDebuff::Kinds[Index])).Remove(AdditionalTagHandles[Index]);
 		ASC->RegisterGameplayTagEvent(RPGGameplayTags::Shared_Status_Death).Remove(DeathTagHandle);
 		ASC->GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).Remove(HealthHandle);
 	}
+	AdditionalTagHandles.Reset();
 	BoundASC.Reset();
 }
 
@@ -137,12 +153,21 @@ void URPGCombatStatusVFXComponent::ClearEffects()
 	DestroyVisual(SlowMarker);
 	DestroyVisual(DefenseMarker);
 	DestroyVisual(VulnerabilityMarker);
+	for (auto& Marker : AdditionalMarkers) DestroyVisual(Marker);
+	AdditionalMarkers.Reset();
+	DestroyVisual(RootGround);
+	DestroyVisual(PoisonAura);
+	DestroyVisual(BleedBurst);
+	DestroyVisual(BleedSpray);
+	BleedSprayTime = -1.;
+	bObservedBleed = false;
 }
 
 void URPGCombatStatusVFXComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	bEnding = true;
 	if (AssetLoad) { AssetLoad->CancelHandle(); AssetLoad.Reset(); }
+	if (AdditionalAssetLoad) { AdditionalAssetLoad->CancelHandle(); AdditionalAssetLoad.Reset(); }
 	if (auto* C = Control.Get())
 	{
 
@@ -217,7 +242,114 @@ void URPGCombatStatusVFXComponent::Refresh()
 	SetBodyMarker(VulnerabilityMarker, bVulnerability, EBodyMark::Vulnerability);
 	bHaveStatObservation = true;
 
-	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability);
+	const bool bAdditional = RefreshAdditionalMarks(*ASC, *C);
+	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability || bAdditional);
+}
+
+void URPGCombatStatusVFXComponent::SetAdditionalMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bShow, int32 Pattern)
+{
+	if (!bShow) { DestroyVisual(Marker); return; }
+	if (IsValid(Marker.Get()) || !AdditionalMaterial.Get()) return;
+	auto* Character = Cast<ACharacter>(GetOwner());
+	if (!Character) return;
+	const auto* Capsule = Character->GetCapsuleComponent();
+	const float Radius = Capsule->GetScaledCapsuleRadius();
+	const float Half = Capsule->GetScaledCapsuleHalfHeight();
+	// Poison surrounds the body, blood starts at the torso, silence is above the
+	// head, and root uses an ankle band plus ground anchors.
+	const float Radii[] = {1.60f, .94f, .76f, 1.10f, 1.72f};
+	const float Heights[] = {1.60f, 1.02f, 1.f, .19f, 1.f};
+	const float Centers[] = {.08f, .18f, 1.27f, -.81f, -1.f};
+	const bool bPlane = Pattern == 2 || Pattern == 4;
+	auto* Mesh = bPlane ? MarkerMesh.Get() : BodyMesh.Get();
+	if (!Mesh) return;
+	const float Diameter = 2.f * Radius * Radii[Pattern];
+	Marker = CreateMarker(*Mesh, *AdditionalMaterial.Get(), FVector(Diameter, Diameter, bPlane ? 100.f : Half * Heights[Pattern]) / 100.f,
+		Half * Centers[Pattern] + (Pattern == 4 ? 5.f : 0.f), true);
+	if (Marker)
+		if (auto* Mat = Marker->CreateDynamicMaterialInstance(0))
+		{
+			Mat->SetScalarParameterValue(TEXT("Pattern"), float(Pattern));
+			Mat->SetScalarParameterValue(TEXT("PulseTime"), -10.f);
+		}
+}
+
+bool URPGCombatStatusVFXComponent::RefreshAdditionalMarks(UAbilitySystemComponent& ASC, URPGCombatControlComponent& CombatControl)
+{
+	const int32 Count = UE_ARRAY_COUNT(RPGAdditionalDebuff::Kinds);
+	AdditionalMarkers.SetNum(Count);
+	bool Active[Count] = {};
+	bool bAny = false;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		Active[Index] = ASC.HasMatchingGameplayTag(RPGAdditionalDebuff::StatusTag(RPGAdditionalDebuff::Kinds[Index]));
+		if (Index != 1) SetAdditionalMarker(AdditionalMarkers[Index], Active[Index], Index);
+		bAny |= Active[Index];
+	}
+	SetAdditionalMarker(RootGround, Active[3], 4);
+	if (auto* Seal = AdditionalMarkers[2].Get())
+		if (auto* PC = GetWorld()->GetFirstPlayerController())
+		{
+			FVector Eye; FRotator ViewRotation;
+			PC->GetPlayerViewPoint(Eye, ViewRotation);
+			const FVector Normal = (Eye - Seal->GetComponentLocation()).GetSafeNormal();
+			if (!Normal.IsNearlyZero()) Seal->SetWorldRotation(FRotationMatrix::MakeFromZY(Normal, FVector::UpVector).Rotator());
+		}
+	auto* Character = CastChecked<ACharacter>(GetOwner());
+	if (!Active[0]) DestroyVisual(PoisonAura);
+	else if (!IsValid(PoisonAura.Get()) && OptionalPoisonAura.Get())
+	{
+		const FVector Relative = Character->GetActorTransform().InverseTransformPosition(Feet(*Character));
+		PoisonAura = UGameplayStatics::SpawnEmitterAttached(OptionalPoisonAura.Get(), Character->GetRootComponent(),
+			NAME_None, Relative, FRotator::ZeroRotator, FVector(RadiusScale(*Character) * .24f),
+			EAttachLocation::KeepRelativeOffset, false, EPSCPoolMethod::None, true);
+	}
+	const uint32 Pulse = CombatControl.GetBleedPulse();
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Active[1])
+	{
+		DestroyVisual(BleedBurst);
+		DestroyVisual(BleedSpray);
+		BleedSprayTime = -1.;
+		bObservedBleed = false;
+	}
+	else
+	{
+		if (bObservedBleed && LastBleedPulse != Pulse)
+		{
+			BleedSprayTime = Now;
+			SetAdditionalMarker(BleedSpray, true, 1);
+			if (BleedSpray)
+				if (auto* Mat = Cast<UMaterialInstanceDynamic>(BleedSpray->GetMaterial(0)))
+					Mat->SetScalarParameterValue(TEXT("PulseTime"), float(Now));
+			DestroyVisual(BleedBurst);
+			if (OptionalBleedBurst.Get())
+				BleedBurst = UGameplayStatics::SpawnEmitterAttached(OptionalBleedBurst.Get(), Character->GetRootComponent(),
+					NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, FVector(RadiusScale(*Character) * .65f),
+					EAttachLocation::KeepRelativeOffset, true, EPSCPoolMethod::None, true);
+		}
+		if (BleedSprayTime >= 0.)
+		{
+			const float Age = float(Now - BleedSprayTime);
+			if (Age >= .48f)
+			{
+				DestroyVisual(BleedSpray);
+				DestroyVisual(BleedBurst);
+				BleedSprayTime = -1.;
+			}
+			else if (BleedSpray)
+			{
+				const auto* Capsule = Character->GetCapsuleComponent();
+				const float Travel = FMath::Clamp(Age / .48f, 0.f, 1.f);
+				const float Diameter = 2.f * Capsule->GetScaledCapsuleRadius()
+					* FMath::Lerp(.94f, 1.85f, 1.f - FMath::Square(1.f - Travel));
+				BleedSpray->SetRelativeScale3D(FVector(Diameter, Diameter, Capsule->GetScaledCapsuleHalfHeight() * 1.02f) / 100.f);
+			}
+		}
+		bObservedBleed = true;
+	}
+	LastBleedPulse = Pulse;
+	return bAny;
 }
 
 UStaticMeshComponent* URPGCombatStatusVFXComponent::CreateMarker(UStaticMesh& Mesh, UMaterialInterface& Material,

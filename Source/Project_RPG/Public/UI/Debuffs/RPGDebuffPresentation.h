@@ -6,7 +6,7 @@ class UAbilitySystemComponent;
 
 enum class ERPGHUDDebuffKind : uint8
 {
-	Stagger, Stun, Knockback, Knockdown, Slow, Burn, DefenseReduction, DamageTakenIncrease
+	Stagger, Stun, Knockback, Knockdown, Slow, Burn, DefenseReduction, DamageTakenIncrease, Poison, Bleed, Silence, Root
 };
 
 /** Read-only projection. GameplayEffects remain the source of duration and removal. */

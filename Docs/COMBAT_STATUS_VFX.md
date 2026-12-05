@@ -18,6 +18,10 @@ debuff/CC visual component. Their existing gameplay and presentation are unchang
 | Burn | Attached skeletal-mesh flame effect, one per status group | `NS_SampleSKFire` |
 | Defense reduction | Three violet shields fracture along a bright seam and orbit the waist, with detached fragments along the rim | `M_StatDebuffBody` on the engine cylinder |
 | Damage taken increase | Red barbs close around ruby-shaped cores at chest height, then pulse inward for the duration | `M_StatDebuffBody` on the engine cylinder |
+| Poison | Green vapour and beads rise around the body, with a small optional poison aura | `M_AdditionalDebuff`, optional `P_AuraCircle_Poison_Base_01` |
+| Bleed | Brief outward spray from the torso on each periodic hit that reduces health, with no persistent world-space mark | `M_AdditionalDebuff`, optional `P_Grux_ApplyBleed` |
+| Silence | Blue-violet crossed seal stays above the head | `M_AdditionalDebuff` |
+| Root | Gold iron ankle links and short ground-anchor chains | `M_AdditionalDebuff` on cylinder and plane |
 
 Both body marks follow the capsule. The shields occupy a wider, lower band than
 the curse. Each uses an unlit translucent material with a dark fill and bright
@@ -44,7 +48,28 @@ collisions, overlaps, navigation and shadows.
   does not cause a hard load dependency. See
   [the local Fab import manifest](../ContentAuthoring/DebuffVFX/Manifest.json).
   Do not publish the licensed raw packages in the public repository.
-* Poison, bleed and freeze gameplay statuses are not introduced by this change.
+* Poison and bleed use the existing authority-only periodic-damage scheduler
+  and guarded damage execution. Poison, bleed, silence and root each own a
+  separate duration GE and tag. Each effect has an independent eight-stack
+  cap, approved-hit receipt history, individual and group immunity, and
+  receiver-owned cleanse. Source/target lifetime and encounter checks retire
+  stale leases. Poison/bleed use fixed final damage and the existing incoming
+  mitigation path. A replicated bleed sequence advances on a real health-loss
+  tick; no damage is issued by the VFX component.
+* Silence prevents new active skill casts (skill slots, identity, skill
+  containers and tagged NPC combat abilities). Basic player attacks, movement,
+  passive/reaction/death abilities and casts already in progress retain their
+  behavior. Root restricts voluntary acceleration, speed, jump and horizontal
+  animation root motion through the shared character movement component.
+  Authorized knockback/airborne movement still takes precedence.
+* In Player ability grants and SkillDefinition assets, configure
+  `AdditionalDebuffs` with Poison/Bleed tick damage, interval and duration,
+  and SilenceSeconds/RootSeconds. NPC startup assets use
+  `AttackAdditionalDebuffs` keyed by attack class. Default zero values avoid
+  changing existing attacks until an author chooses the status and parameters.
+  Periodic damage has the same bounds as burn, and control durations use the
+  stun duration bound (0.05–10 seconds, zero disables).
+* The HUD projects all four new duration GEs. Freeze remains a future status.
 
 ## Verification boundary
 
@@ -60,3 +85,11 @@ material pattern for the two simultaneous effects. A D3D11 quarter-view
 showcase applies each effect through CombatControl to an animated character,
 shows both together, then exercises cleanse and death. The separate native
 tests verify marker teardown.
+
+The four additional statuses passed an isolated UE 5.8.4 Editor build and
+11 native tests, including the previous burn and stat-VFX regressions. The
+two-client dedicated-server fixture applied them through the real approved-hit
+route on BP_Player and BP_RaidSwordMan. All three roles passed eight stages
+with Iris, 80–160 ms simulated lag and 5% packet loss, including late observation,
+per-status cleanse, immunity, expiry, bleed pulse replication and encounter
+reset. The D3D11 showcase records the four effects and the brief bleed spray.

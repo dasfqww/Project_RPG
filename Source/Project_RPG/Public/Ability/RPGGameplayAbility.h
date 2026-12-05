@@ -5,6 +5,7 @@
 #include "Combat/RPGKnockbackTypes.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "Combat/RPGDefenseReductionTypes.h"
 #include "Combat/RPGDamageTakenIncreaseTypes.h"
 #include "Combat/RPGStaggerTypes.h"
@@ -154,9 +155,10 @@ protected:
 	FRPGBurnSettings GetGrantedBurn() const;
 	FRPGDefenseReductionSettings GetGrantedDefenseReduction() const;
 	FRPGDamageTakenIncreaseSettings GetGrantedDamageTakenIncrease() const;
+	FRPGAdditionalDebuffSettings GetGrantedAdditionalDebuffs() const;
 	FRPGStaggerSettings GetGrantedStagger() const;
 	bool TryRouteApprovedHitReaction(const FHitResult& ServerHit, ERPGAttackHitReactionPolicy Policy, float StunDuration,
-		const FRPGKnockbackSettings& Knockback, const FRPGSlowSettings& Slow, const FRPGApprovedHitContext& HitContext, const FRPGBurnSettings& Burn = FRPGBurnSettings(), const FRPGStaggerSettings& Stagger = FRPGStaggerSettings(), const FRPGDefenseReductionSettings& DefenseReduction = FRPGDefenseReductionSettings(), const FRPGDamageTakenIncreaseSettings& DamageTakenIncrease = FRPGDamageTakenIncreaseSettings());
+		const FRPGKnockbackSettings& Knockback, const FRPGSlowSettings& Slow, const FRPGApprovedHitContext& HitContext, const FRPGBurnSettings& Burn = FRPGBurnSettings(), const FRPGStaggerSettings& Stagger = FRPGStaggerSettings(), const FRPGDefenseReductionSettings& DefenseReduction = FRPGDefenseReductionSettings(), const FRPGDamageTakenIncreaseSettings& DamageTakenIncrease = FRPGDamageTakenIncreaseSettings(), const FRPGAdditionalDebuffSettings& AdditionalDebuffs = FRPGAdditionalDebuffSettings());
 
 	//void DisplayDamageEffect(AActor* InCachedTargetActor, float InWeaponBaseDamage, bool bCritical);
 

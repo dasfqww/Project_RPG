@@ -42,6 +42,7 @@ void URPGCombatControlComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	DOREPLIFETIME(ThisClass, AirborneState);
 	DOREPLIFETIME(ThisClass, SlowState);
 	DOREPLIFETIME(ThisClass, BurnState);
+	DOREPLIFETIME(ThisClass, BleedPulse);
 }
 
 void URPGCombatControlComponent::BeginPlay()
@@ -104,6 +105,7 @@ void URPGCombatControlComponent::InitializeWithAbilitySystem(UAbilitySystemCompo
 		ClearOwnedStaggers();
 		ClearOwnedSlows();
 		ClearOwnedBurns();
+		ClearOwnedAdditionalDebuffs();
 		ClearOwnedDefenseReductions();
 		ClearOwnedDamageTakenIncreases();
 		ClearAbilityImmunities();
@@ -229,10 +231,12 @@ void URPGCombatControlComponent::ResetForAvatarReuse()
 	RecentStaggerHits.Reset();
 	ClearOwnedSlows();
 	ClearOwnedBurns();
+	ClearOwnedAdditionalDebuffs();
 	ClearOwnedDefenseReductions();
 	ClearOwnedDamageTakenIncreases();
 	RecentSlowHits.Reset();
 	RecentBurnHits.Reset();
+	RecentAdditionalHits.Reset();
 	RecentDefenseReductionHits.Reset();
 	RecentDamageTakenIncreaseHits.Reset();
 	ClearAbilityImmunities();
@@ -278,6 +282,7 @@ void URPGCombatControlComponent::RefreshControl()
 		ClearOwnedStaggers();
 		ClearOwnedSlows();
 		ClearOwnedBurns();
+		ClearOwnedAdditionalDebuffs();
 		ClearOwnedDefenseReductions();
 		ClearOwnedDamageTakenIncreases();
 		ClearAbilityImmunities();
@@ -335,7 +340,7 @@ void URPGCombatControlComponent::RefreshControl()
 	RefreshBurnState();
 	RefreshAbilityImmunities();
 	SetComponentTickEnabled(bNow || !OwnedStuns.IsEmpty() || StunState.bActive || KnockbackState.bActive || AirborneState.IsActive()
-		|| !OwnedSlows.IsEmpty() || SlowState.bActive || !AbilityImmunities.IsEmpty() || !OwnedBurns.IsEmpty() || BurnState.Stacks > 0 || HasMontageImmunityTracking() || StaggerState.bActive || !OwnedStaggers.IsEmpty() || !OwnedDefenseReductions.IsEmpty() || !OwnedDamageTakenIncreases.IsEmpty());
+		|| !OwnedSlows.IsEmpty() || SlowState.bActive || !AbilityImmunities.IsEmpty() || !OwnedBurns.IsEmpty() || !OwnedAdditionalDebuffs.IsEmpty() || BurnState.Stacks > 0 || HasMontageImmunityTracking() || StaggerState.bActive || !OwnedStaggers.IsEmpty() || !OwnedDefenseReductions.IsEmpty() || !OwnedDamageTakenIncreases.IsEmpty());
 	UpdateStaggerPose();
 	UpdateVisual();
 	UpdateSlowVisual();
@@ -396,6 +401,7 @@ void URPGCombatControlComponent::EndPlay(const EEndPlayReason::Type Reason)
 	ClearOwnedStaggers();
 	ClearOwnedSlows();
 	ClearOwnedBurns();
+	ClearOwnedAdditionalDebuffs();
 	ClearOwnedDefenseReductions();
 	ClearOwnedDamageTakenIncreases();
 	ClearAbilityImmunities();

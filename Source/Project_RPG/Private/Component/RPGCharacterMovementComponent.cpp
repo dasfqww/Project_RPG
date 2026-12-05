@@ -1,6 +1,7 @@
 #include "Component/RPGCharacterMovementComponent.h"
 #include "Riding/RPGRidingTypes.h"
 #include "Combat/RPGCombatControlTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "GameFramework/Character.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -105,7 +106,7 @@ bool URPGCharacterMovementComponent::IsVoluntaryMovementBlocked() const
 		if ((Stats && (!FMath::IsFinite(Stats->GetCurrentHealth()) || Stats->GetCurrentHealth() <= 0.f))
 			|| (Death.IsValid() && ASC->HasMatchingGameplayTag(Death))) return true;
 	}
-	return RPGCombatControl::IsActionBlocked(CharacterOwner) || GetSkillMovementScalar() == 0.f;
+	return RPGCombatControl::IsActionBlocked(CharacterOwner) || RPGAdditionalDebuff::IsRooted(CharacterOwner) || GetSkillMovementScalar() == 0.f;
 }
 
 void URPGCharacterMovementComponent::RestoreSkillRootMotionMode()

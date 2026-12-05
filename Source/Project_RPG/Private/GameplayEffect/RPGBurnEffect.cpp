@@ -19,6 +19,11 @@ URPGBurnTickEffect::URPGBurnTickEffect()
 	FGameplayEffectExecutionDefinition Execution; Execution.CalculationClass = URPGBurnDamageExecution::StaticClass();
 	Executions.Add(Execution);
 }
+URPGAdditionalDebuffEffect::URPGAdditionalDebuffEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = FScalableFloat(5.f);
+}
 void URPGBurnDamageExecution::Execute_Implementation(const FGameplayEffectCustomExecutionParameters& Params,
 	FGameplayEffectCustomExecutionOutput& Output) const
 {

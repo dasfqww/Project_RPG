@@ -12,6 +12,15 @@ public:
 	URPGBurnEffect();
 };
 
+/** Duration and per-spec granted tag for the four additional approved-hit statuses. */
+UCLASS(NotBlueprintable)
+class PROJECT_RPG_API URPGAdditionalDebuffEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	URPGAdditionalDebuffEffect();
+};
+
 UCLASS(NotBlueprintable)
 class PROJECT_RPG_API URPGBurnTickEffect : public UGameplayEffect
 {

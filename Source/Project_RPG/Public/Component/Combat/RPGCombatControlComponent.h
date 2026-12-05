@@ -6,6 +6,7 @@
 #include "Combat/RPGAirborneTypes.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
 #include "Combat/RPGDefenseReductionTypes.h"
 #include "Combat/RPGDamageTakenIncreaseTypes.h"
 #include "Combat/RPGApprovedHitContext.h"
@@ -99,6 +100,12 @@ public:
 	/** Receiver-owned burn statuses only; never removes equipment, buffs or another system's GE. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
 	void CleanseBurns();
+	FActiveGameplayEffectHandle ApplyApprovedDamageAdditionalDebuff(AActor* Source, const FHitResult& ServerHit,
+		const FGuid& ApprovedHitId, ERPGCombatEffectKind Kind, const FRPGAdditionalDebuffSettings& Settings);
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
+	void CleanseAdditionalDebuff(ERPGCombatEffectKind Kind);
+	/** Presentation sequence of real damage tick attempts, used by the bleed VFX. */
+	uint32 GetBleedPulse() const { return BleedPulse; }
 	UFUNCTION(BlueprintPure, Category="Combat|Status")
 	FRPGBurnPresentationState GetBurnPresentationState() const { return BurnState; }
 	UPROPERTY(BlueprintAssignable, Category="Combat|Status")
@@ -201,8 +208,12 @@ private:
 		double NextTick = 0.;
 		int32 EncounterId = 0;
 		int32 SourceEncounterId = 0;
+		ERPGCombatEffectKind Kind = ERPGCombatEffectKind::Burn;
 	};
 	TMap<FActiveGameplayEffectHandle, FBurnLease> OwnedBurns;
+	TMap<FActiveGameplayEffectHandle, FBurnLease> OwnedAdditionalDebuffs;
+	TMap<ERPGCombatEffectKind, TArray<FGuid>> RecentAdditionalHits;
+	UPROPERTY(Replicated) uint32 BleedPulse = 0;
 	TArray<FGuid> RecentBurnHits;
 	bool bApplyingBurn = false, bClearingBurns = false, bTickingBurn = false;
 	uint32 BurnEpoch = 0;
@@ -210,6 +221,11 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UWidgetComponent> BurnStatusWidget;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status|Presentation") bool bShowBurnStatus = true;
 	void ClearOwnedBurns();
+	void ClearOwnedAdditionalDebuffs();
+	void ClearTimedStatus(ERPGCombatEffectKind Kind, bool bAllAdditional);
+	FActiveGameplayEffectHandle ApplyOwnedTimedStatus(AActor* Source, const FHitResult& Hit,
+		const FGuid& Receipt, ERPGCombatEffectKind Kind, float Duration, const FRPGBurnSettings* Periodic);
+	void TickTimedStatuses(TMap<FActiveGameplayEffectHandle, FBurnLease>& Leases);
 	void TickBurns();
 	void RefreshBurnState();
 	void UpdateBurnVisual();
