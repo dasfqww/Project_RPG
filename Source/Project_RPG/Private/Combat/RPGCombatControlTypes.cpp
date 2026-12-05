@@ -23,7 +23,7 @@ FGameplayTag RPGCombatControl::StunImmunityTag() { return TAG_StunImmunity; }
 bool RPGCombatControl::IsStunned(const AActor* Actor)
 {
 	const auto* ASC = IsValid(Actor) ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(Actor)) : nullptr;
-	return ASC && ASC->GetAvatarActor() == Actor && ASC->HasMatchingGameplayTag(TAG_Stun);
+	return ASC && ASC->AbilityActorInfo.IsValid() && ASC->GetAvatarActor() == Actor && ASC->HasMatchingGameplayTag(TAG_Stun);
 }
 
 bool RPGCombatControl::IsStunAffectedAbility(const UGameplayAbility* Ability)
@@ -36,7 +36,7 @@ bool RPGCombatControl::IsStunAffectedAbility(const UGameplayAbility* Ability)
 bool RPGCombatControl::IsActionBlocked(const AActor* Actor)
 {
 	const auto* ASC = IsValid(Actor) ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(Actor)) : nullptr;
-	return ASC && ASC->GetAvatarActor() == Actor
+	return ASC && ASC->AbilityActorInfo.IsValid() && ASC->GetAvatarActor() == Actor
 		&& (ASC->HasMatchingGameplayTag(TAG_Stun) || ASC->HasMatchingGameplayTag(RPGStagger::StatusTag()) || ASC->HasMatchingGameplayTag(RPGKnockback::StatusTag())
 			|| ASC->HasMatchingGameplayTag(RPGAirborne::SequenceTag()));
 }
