@@ -2,6 +2,7 @@
 
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
 #include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
+#include "Ability/RPGComboSkillAbility.h"
 #include "Animation/AnimClassInterface.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
@@ -12,16 +13,20 @@
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
+#include "Item/Definition/RPGItemDefinition.h"
+#include "Item/Definition/RPGItemDefinitionFragments.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
 #include "Misc/ScopeExit.h"
 #include "Tests/RPGTestWorldCleanup.h"
+#include "TimerManager.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBowLocomotionTest,
 	"ProjectRPG.Animation.BowNormalProfileAndFamilyLink",
@@ -48,11 +53,21 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 		TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/AnimLayer_GreatSword.AnimLayer_GreatSword_C"));
 	UClass* WeaponClass = LoadClass<ARPGPlayerWeapon>(nullptr,
 		TEXT("/Game/Blueprints/Weapon/BP_PlayerWeapon.BP_PlayerWeapon_C"));
+	UClass* BowWeaponClass = LoadClass<ARPGPlayerWeapon>(nullptr,
+		TEXT("/Game/Blueprints/Weapon/BP_PlayerBow.BP_PlayerBow_C"));
+	const auto* Definition = LoadObject<URPGItemDefinition>(nullptr,
+		TEXT("/Game/Blueprints/GameData/Item/Weapons/DA_Item_BowPlaceholder.DA_Item_BowPlaceholder"));
 	auto* SkeletalMesh = LoadObject<USkeletalMesh>(nullptr,
 		TEXT("/Game/Blueprints/Character/Player/Manny/SKM_PlayerManny.SKM_PlayerManny"));
 	if (!TestNotNull(TEXT("Shared ABP"), MainClass) || !TestNotNull(TEXT("Bow concrete layer"), BowClass)
 		|| !TestNotNull(TEXT("Bow family root"), BowRoot) || !TestNotNull(TEXT("GreatSword layer"), GreatSwordClass)
-		|| !TestNotNull(TEXT("Existing weapon fixture"), WeaponClass) || !TestNotNull(TEXT("Player mesh"), SkeletalMesh)) return false;
+		|| !TestNotNull(TEXT("Existing sword weapon"), WeaponClass) || !TestNotNull(TEXT("Authored Bow weapon"), BowWeaponClass)
+		|| !TestNotNull(TEXT("Development item definition"), Definition) || !TestNotNull(TEXT("Player mesh"), SkeletalMesh)) return false;
+	const auto* Equipment = Definition->FindFragmentByClass<URPGItemEquipmentDefinitionFragment>();
+	if (!TestNotNull(TEXT("Bow equipment fragment"), Equipment)) return false;
+	TestEqual(TEXT("Definition resolves actual Bow actor"), Equipment->EquippedActorClass.LoadSynchronous(), BowWeaponClass);
+	TestEqual(TEXT("Definition identifies Bow"), Equipment->WeaponType, ERPGGladiatorWeaponType::Bow);
+	TestEqual(TEXT("Definition identifies two-handed weapon category"), Equipment->WeaponHandType, EWeaponHandType::TwoHand);
 	TestEqual(TEXT("Bow child inherits independent root"), BowClass->GetSuperClass(), BowRoot);
 	TestEqual(TEXT("Bow root inherits native layer"), BowRoot->GetSuperClass(), URPGPlayerLinkedAnimLayer::StaticClass());
 	TestFalse(TEXT("Bow does not inherit GreatSword"), BowClass->IsChildOf(GreatSwordClass));
@@ -103,21 +118,35 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	Tick(120);
 	if (!TestTrue(TEXT("Physical floor contact"), Movement->IsMovingOnGround())) return false;
 
-	// Exercise the actual existing loadout link/unlink path with an instance-only
-	// weapon fixture. No Bow item, weapon mesh, grant or class catalog is authored here.
-	auto* Weapon = World->SpawnActor<ARPGPlayerWeapon>(WeaponClass, FVector(0, 0, 300), FRotator::ZeroRotator, Params);
-	if (!TestNotNull(TEXT("Weapon instance fixture"), Weapon)) return false;
-	TestEqual(TEXT("Existing weapon still defaults to GreatSword"), Weapon->PlayerWeaponData.WeaponAnimLayerToLink.Get(), GreatSwordClass);
+	// Use the saved Bow actor, not a sword instance with an overwritten layer.
+	// The presentation snapshot is still a fixture; no persistent item grant.
+	Params.Owner = Player;
+	Params.Instigator = Player;
+	auto* Weapon = World->SpawnActor<ARPGPlayerWeapon>(BowWeaponClass, FVector(0, 0, 300), FRotator::ZeroRotator, Params);
+	auto* Sword = World->SpawnActor<ARPGPlayerWeapon>(WeaponClass, FVector(0, 0, 300), FRotator::ZeroRotator, Params);
+	if (!TestNotNull(TEXT("Bow actor instance"), Weapon) || !TestNotNull(TEXT("Sword actor instance"), Sword)) return false;
+	TestEqual(TEXT("Bow owns its authored layer"), Weapon->PlayerWeaponData.WeaponAnimLayerToLink.Get(), BowClass);
+	TestEqual(TEXT("Existing sword remains its own family"), Sword->PlayerWeaponData.WeaponAnimLayerToLink.Get(), GreatSwordClass);
+	TestEqual(TEXT("Bow actor identity"), Weapon->GetWeaponType(), ERPGGladiatorWeaponType::Bow);
+	TestTrue(TEXT("Placeholder has no weapon abilities"), Weapon->PlayerWeaponData.DefaultWeaponAbilities.IsEmpty()
+		&& Weapon->PlayerWeaponData.SpecialWeaponAbilities.IsEmpty());
+	TestTrue(TEXT("Actual saved cosmetic mesh assigned"), Weapon->GetWeaponMesh()->GetStaticMesh() != nullptr);
+	TestEqual(TEXT("Cosmetic root collision disabled"), Weapon->GetWeaponMesh()->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+	TestEqual(TEXT("Cosmetic hit box disabled"), Weapon->GetWeaponCollisionBox()->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+	TestFalse(TEXT("Bow never uses the sword stow montage"), Weapon->bUseLegacyStowMontage);
 	auto* Loadout = Player->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
 	if (!TestNotNull(TEXT("Real weapon loadout"), Loadout)) return false;
+	Loadout->RefreshLoadout(); // bind ASC lifecycle before injecting presentation fixture.
 	auto* PresentationProperty = FindFProperty<FStructProperty>(Loadout->GetClass(), TEXT("Presentation"));
 	if (!TestNotNull(TEXT("Weapon presentation field"), PresentationProperty)) return false;
 	auto* Presentation = PresentationProperty->ContainerPtrToValuePtr<FRPGPlayerWeaponPresentation>(Loadout);
 	Presentation->ActiveWeapon = Weapon;
-	Presentation->CarryState = ERPGWeaponCarryState::Drawn;
-	Weapon->PlayerWeaponData.WeaponAnimLayerToLink = BowClass;
+	Presentation->CarryState = ERPGWeaponCarryState::Stowed;
 	Loadout->RefreshPresentation();
+	TestEqual(TEXT("Bow initially stowed on back"), Weapon->GetAttachParentSocketName(), FName(TEXT("WeaponBackSocket")));
+	Loadout->NotifyAttackStarted(GetDefault<URPGComboSkillAbility>()); // presentation event only, no actual attack.
 	Tick(30);
+	TestEqual(TEXT("Bow follows the left hand"), Weapon->GetAttachParentSocketName(), FName(TEXT("hand_l")));
 	auto* Linked = Cast<URPGPlayerLinkedAnimLayer>(Mesh->GetLinkedAnimLayerInstanceByClass(BowClass));
 	if (!TestNotNull(TEXT("Actual linked Bow instance"), Linked)) return false;
 	auto* Main = Cast<URPGPlayerAnimInstance>(Mesh->GetAnimInstance());
@@ -158,16 +187,23 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	auto* Armed = FindFProperty<FBoolProperty>(MainClass, TEXT("bUseArmedLocomotion"));
 	if (!TestNotNull(TEXT("Common carry-state selector"), Armed)) return false;
 	TestTrue(TEXT("Drawn selects armed pose"), Armed->GetPropertyValue_InContainer(Main));
-	Presentation->CarryState = ERPGWeaponCarryState::Stowed;
-	Loadout->RefreshPresentation();
+	// Exercise the same authoritative timer without invoking an attack or a montage.
+	for (const float Delta : { 0.f, 10.1f })
+	{
+		TGuardValue<uint64> Guard(GFrameCounter, ++Frame);
+		World->GetTimerManager().Tick(Delta);
+	}
 	Tick(30);
+	TestEqual(TEXT("Bow uses direct idle stow, not sword sheathing"), Presentation->CarryState, ERPGWeaponCarryState::Stowed);
+	TestEqual(TEXT("Bow returns to back socket"), Weapon->GetAttachParentSocketName(), FName(TEXT("WeaponBackSocket")));
 	TestFalse(TEXT("Stowed selects unarmed pose"), Armed->GetPropertyValue_InContainer(Main));
-	Weapon->PlayerWeaponData.WeaponAnimLayerToLink = GreatSwordClass;
+	Presentation->ActiveWeapon = Sword;
 	Presentation->CarryState = ERPGWeaponCarryState::Drawn;
 	Loadout->RefreshPresentation();
 	Tick(30);
 	TestNull(TEXT("Bow layer unlinked when family changes"), Mesh->GetLinkedAnimLayerInstanceByClass(BowClass));
 	TestNotNull(TEXT("Existing GreatSword layer relinked"), Mesh->GetLinkedAnimLayerInstanceByClass(GreatSwordClass));
+	TestEqual(TEXT("Sword still uses the original right-hand socket"), Sword->GetAttachParentSocketName(), FName(TEXT("WeaponHandSocket")));
 	TestEqual(TEXT("No mutation to existing weapon class defaults"), GetDefault<ARPGPlayerWeapon>(WeaponClass)->PlayerWeaponData.WeaponAnimLayerToLink.Get(), GreatSwordClass);
 
 	if (Local)

@@ -27,4 +27,25 @@ public:
 
 private:
 	TArray<FGameplayAbilitySpecHandle> GrantedAbilitySpecHandles;
+
+public:
+
+	/** Per-family cosmetic attachment. Existing weapon assets retain the original sockets. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
+	FName DrawnPresentationSocket = TEXT("WeaponHandSocket");
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
+	FName StowedPresentationSocket = TEXT("WeaponBackSocket");
+
+	/** Translation/rotation only; authored actor scale remains unchanged. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
+	FTransform DrawnPresentationOffset = FTransform::Identity;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
+	FTransform StowedPresentationOffset = FTransform::Identity;
+
+	/** Opt out for another family until it has its own authored stow montage. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
+	bool bUseLegacyStowMontage = true;
+
 };

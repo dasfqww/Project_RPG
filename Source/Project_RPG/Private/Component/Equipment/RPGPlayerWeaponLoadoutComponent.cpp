@@ -28,8 +28,6 @@
 
 namespace RPGAutoStow
 {
-const FName HandSocket(TEXT("WeaponHandSocket"));
-const FName BackSocket(TEXT("WeaponBackSocket"));
 const FName Section(TEXT("Unequip"));
 constexpr float IdleSeconds = 10.f;
 FGameplayTag EventTag()
@@ -482,7 +480,9 @@ void URPGPlayerWeaponLoadoutComponent::TryAutoStow()
 		ScheduleAutoStow(0.25f); // A long hold/cast/reaction must finish before the idle animation.
 		return;
 	}
-	Presentation.CarryState = ERPGWeaponCarryState::Sheathing;
+	// A different weapon family must not play the legacy sword montage.
+	Presentation.CarryState = Presentation.ActiveWeapon->bUseLegacyStowMontage
+		? ERPGWeaponCarryState::Sheathing : ERPGWeaponCarryState::Stowed;
 	ApplyCarryPresentation();
 	GetOwner()->ForceNetUpdate();
 }
@@ -494,7 +494,7 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 	auto* Weapon = Presentation.ActiveWeapon.Get();
 	if (!Mesh || !IsValid(Weapon)) return;
 	auto* Anim = Mesh->GetAnimInstance();
-	if (Presentation.CarryState == ERPGWeaponCarryState::Drawn && PlayingStowMontage)
+	if ((Presentation.CarryState == ERPGWeaponCarryState::Drawn || !Weapon->bUseLegacyStowMontage) && PlayingStowMontage)
 	{
 		UAnimMontage* Previous = PlayingStowMontage;
 		PlayingStowMontage = nullptr; // Ignore the interrupted end callback on an immediate re-attack.
@@ -503,7 +503,7 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 	if (Presentation.CarryState == ERPGWeaponCarryState::Sheathing)
 	{
 		if (PlayingStowMontage) return;
-		UAnimMontage* Montage = Anim ? StowMontage.LoadSynchronous() : nullptr;
+		UAnimMontage* Montage = Anim && Weapon->bUseLegacyStowMontage ? StowMontage.LoadSynchronous() : nullptr;
 		if (Anim && Montage && Montage->GetSectionIndex(RPGAutoStow::Section) != INDEX_NONE)
 		{
 			PlayingStowMontage = Montage;
@@ -521,8 +521,14 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 		Presentation.CarryState = ERPGWeaponCarryState::Stowed;
 		GetOwner()->ForceNetUpdate();
 	}
-	const FName Socket = Presentation.CarryState == ERPGWeaponCarryState::Drawn ? RPGAutoStow::HandSocket : RPGAutoStow::BackSocket;
-	if (Mesh->DoesSocketExist(Socket)) Weapon->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
+	const bool bDrawn = Presentation.CarryState == ERPGWeaponCarryState::Drawn;
+	const FName Socket = bDrawn ? Weapon->DrawnPresentationSocket : Weapon->StowedPresentationSocket;
+	const FTransform& Offset = bDrawn ? Weapon->DrawnPresentationOffset : Weapon->StowedPresentationOffset;
+	if (Mesh->DoesSocketExist(Socket)
+		&& Weapon->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket))
+	{
+		Weapon->GetRootComponent()->SetRelativeLocationAndRotation(Offset.GetTranslation(), Offset.Rotator());
+	}
 }
 
 void URPGPlayerWeaponLoadoutComponent::HandleStowEvent(const FGameplayEventData*)
