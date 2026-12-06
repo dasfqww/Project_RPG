@@ -6,6 +6,7 @@ By default only reload and verify. RPG_PACK_BIND=1 authorizes new packages in
 the physically isolated RPG_PACK_PRIVATE_ROOT; existing assets are never edited.
 """
 import json
+import copy
 import os
 import sys
 from pathlib import Path
@@ -46,6 +47,27 @@ def public_dependencies(path):
     dependencies = ue.AssetRegistryHelpers.get_asset_registry().get_dependencies(path, options)
     require(dependencies is not None, "Could not read dependencies: " + path)
     return sorted(str(p) for p in dependencies)
+
+
+def strip_directional_branch(nodes):
+    """Normalize only the five explicitly wired optional directional nodes."""
+    if nodes[RESULT]["pins"]["Result"]["links"] == [PLAYER + ":Pose"]:
+        return nodes, False
+    link = nodes[RESULT]["pins"]["Result"]["links"]
+    require(len(link) == 1 and link[0].endswith(":Pose"), "Invalid Bow directional result")
+    blend = link[0].split(":")[0]
+    require(nodes[blend]["class"] == "AnimGraphNode_BlendListByBool" and
+            nodes[blend]["pins"]["BlendPose_1"]["links"] == [PLAYER + ":Pose"], "Normal pose not retained")
+    normal_resolver = nodes[PLAYER]["pins"]["BlendSpace"]["links"][0].split(":")[0]
+    base_names = KEEP | {normal_resolver}
+    require(len(set(nodes)-base_names) == 5, "Unexpected additional Bow graph nodes")
+    result = copy.deepcopy({name: nodes[name] for name in base_names})
+    for data in result.values():
+        for pin in data["pins"].values():
+            pin["links"] = [x for x in pin["links"] if x.split(":")[0] in base_names]
+    result[RESULT]["pins"]["Result"]["links"] = [PLAYER + ":Pose"]
+    result[PLAYER]["pins"]["Pose"]["links"] = [RESULT + ":Result"]
+    return result, True
 
 
 def create_family():
@@ -108,7 +130,7 @@ def verify():
         require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack")) or
                         "GreatSword" in p or "BS_RageLocomotion" in p or "BS_DefaultLocomotion" in p for p in deps),
                 "Bow layer depends on private content or a different weapon family")
-    nodes = graph(root)
+    nodes, directional = strip_directional_branch(graph(root))
     require(set(nodes) >= KEEP and len(nodes) == len(KEEP) + 1 and not set(nodes) & REMOVE, "Unexpected Bow graph topology")
     require(nodes[PLAYER]["pins"]["X"]["links"] == [SPEED + ":Value"] and
             nodes[RESULT]["pins"]["Result"]["links"] == [PLAYER + ":Pose"], "Wrong speed/pose wiring")
@@ -125,7 +147,7 @@ def verify():
             "Existing GreatSword weapon was changed")
     return {"root": BOW_ROOT, "child": BOW_CHILD, "fallback": FALLBACK, "optional_profile": PROFILE_PATH,
             "normal_graph": nodes, "other_family_graphs_unchanged": True, "existing_weapon_unchanged": True,
-            "target_lock_directional_profile": False}
+            "target_lock_directional_profile": directional}
 
 
 def main():

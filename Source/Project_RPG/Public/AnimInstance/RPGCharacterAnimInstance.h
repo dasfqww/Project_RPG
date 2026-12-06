@@ -21,6 +21,8 @@ public:
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
 	virtual void NativeThreadSafeUpdateAnimation(float DeltaSeconds) override;
 	virtual void NativeUninitializeAnimation() override;
+	/** Same evaluated movement direction consumed by existing linked layer graphs. */
+	float GetCapturedLocomotionDirection() const { return LocomotionDirection; }
 protected:
 	// Captured on the game thread; evaluation only consumes these value types.
 	struct FLocomotionFrame

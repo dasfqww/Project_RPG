@@ -29,10 +29,20 @@ public:
 	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
 	UBlendSpace* GetArmedNormalLocomotion(UBlendSpace* Fallback) const;
 
+	/** Directional pose is optional; the caller retains its normal pose when unavailable. */
+	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
+	UBlendSpace* GetArmedDirectionalLocomotion(UBlendSpace* Fallback) const;
+	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
+	bool ShouldUseArmedDirectionalLocomotion(UBlendSpace* Fallback) const;
+	UFUNCTION(BlueprintPure, meta = (BlueprintThreadSafe))
+	float GetArmedLocomotionDirection() const;
+
 protected:
 	/** Optional per-weapon local content path; empty in unrelated layer families. */
 	UPROPERTY(EditDefaultsOnly, Category = "AnimData|LocomotionData")
 	FString OptionalArmedNormalLocomotionPath;
+	UPROPERTY(EditDefaultsOnly, Category = "AnimData|LocomotionData")
+	FString OptionalArmedDirectionalLocomotionPath;
 
 private:
 	friend class FRPGGreatSwordLocomotionTest;
@@ -44,4 +54,9 @@ private:
 	void RefreshPlayerAnimInstance();
 	UPROPERTY(Transient)
 	TObjectPtr<URPGPlayerAnimInstance> CachedPlayerAnimInstance;
+	void ResolveArmedDirectionalLocomotion();
+	static bool IsValidArmedDirectionalProfile(const UBlendSpace* Candidate);
+	UPROPERTY(Transient)
+	TObjectPtr<UBlendSpace> ResolvedArmedDirectionalLocomotion;
+	bool bCapturedDirectionalTargetLock = false;
 };

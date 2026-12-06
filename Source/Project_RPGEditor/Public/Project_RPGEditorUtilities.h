@@ -35,11 +35,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback);
 
+	/** Add an independent optional 2D branch to the existing Bow family graph. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool AddBowDirectionalPoseNodes(UBlueprint* Blueprint);
+
 	/** Read-only check of the serialized runtime interpolation at every local gait sample. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool VerifyCommonLocomotionBlendSpace(UBlendSpace* Profile);
 
-	/** Rebuild UE's runtime 1D segments after scripted sample/axis changes. Local profiles only. */
+	/** Rebuild UE's runtime 1D segments or 2D triangulation after scripted local profile changes. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool RebuildCommonLocomotionBlendSpace(UBlendSpace* Profile);
 };

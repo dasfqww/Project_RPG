@@ -43,6 +43,11 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Neutral public fallback"), Fallback) ||
 		(bLocal && !TestNotNull(TEXT("Installed Bow profile"), Local))) return false;
 	UBlendSpace* Expected = Local ? Local : Fallback;
+	const TCHAR* DirectionalPackage = TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack");
+	const bool bDirectionalInstalled = FPackageName::DoesPackageExist(DirectionalPackage);
+	auto* Directional = bDirectionalInstalled ? LoadObject<UBlendSpace>(nullptr,
+		TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack.BS_BowDirectionalPack")) : nullptr;
+	if (bDirectionalInstalled && !TestNotNull(TEXT("Installed optional directional profile"), Directional)) return false;
 	UClass* MainClass = LoadClass<URPGPlayerAnimInstance>(nullptr,
 		TEXT("/Game/Blueprints/Character/Player/Anim/ABP_Player.ABP_Player_C"));
 	UClass* BowClass = LoadClass<URPGPlayerLinkedAnimLayer>(nullptr,
@@ -153,37 +158,106 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	if (!TestNotNull(TEXT("Actual shared main instance"), Main)) return false;
 	TestEqual(TEXT("Same shared player instance"), Linked->GetPlayerAnimInstance(), Main);
 	TestEqual(TEXT("Bow selects own installed or neutral fallback"), Linked->GetArmedNormalLocomotion(Fallback), Expected);
-	auto FindPlayer = [&]() -> FAnimNode_BlendSpacePlayerBase*
+	auto FindPlayers = [&](const UBlendSpace* Selected)
 	{
+		TArray<FAnimNode_BlendSpacePlayerBase*> Matches;
 		const auto* Interface = IAnimClassInterface::GetFromClass(Linked->GetClass());
-		if (!Interface) return nullptr;
+		if (!Interface) return Matches;
 		for (FStructProperty* Property : Interface->GetAnimNodeProperties())
 		{
 			if (Property && Property->Struct->IsChildOf(FAnimNode_BlendSpacePlayerBase::StaticStruct()))
 			{
 				auto* Node = Property->ContainerPtrToValuePtr<FAnimNode_BlendSpacePlayerBase>(Linked);
-				if (Node && Node->GetBlendSpace() == Expected) return Node;
+				if (Node && Node->GetBlendSpace() == Selected) Matches.Add(Node);
 			}
 		}
-		return nullptr;
+		return Matches;
 	};
-	auto AssertPlays = [&]()
+	auto AssertPlays = [&](UBlendSpace* Selected)
 	{
-		auto* Node = FindPlayer();
-		if (!TestNotNull(TEXT("Evaluated Bow gait node"), Node)) return;
-		const float Before = Node->GetAccumulatedTime();
+		const auto Nodes = FindPlayers(Selected);
+		if (!TestTrue(TEXT("Evaluated Bow gait node present"), !Nodes.IsEmpty())) return;
+		TArray<float> Before;
+		for (auto* Node : Nodes) Before.Add(Node->GetAccumulatedTime());
 		Tick(5);
-		TestTrue(TEXT("Bow graph evaluation advances"), !FMath::IsNearlyEqual(Node->GetAccumulatedTime(), Before, .001f));
+		bool bAdvanced = false;
+		for (int32 I = 0; I < Nodes.Num(); ++I)
+			bAdvanced |= !FMath::IsNearlyEqual(Nodes[I]->GetAccumulatedTime(), Before[I], .001f);
+		TestTrue(TEXT("Selected Bow graph evaluation advances"), bAdvanced);
 	};
-	AssertPlays();
+	TestFalse(TEXT("Unlocked does not select directional pose"), Linked->ShouldUseArmedDirectionalLocomotion(Fallback));
+	AssertPlays(Expected);
 	const FGameplayTag RageTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Rage.Active"));
 	const FGameplayTag LockTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.TargetLock"));
 	ASC->AddLooseGameplayTag(RageTag);
+	Tick(30);
+	AssertPlays(Expected); // No sword-specific rage presentation on the Bow.
 	ASC->AddLooseGameplayTag(LockTag);
 	Tick(30);
-	AssertPlays(); // No GreatSword/rage directional dependency; Bow directional aim is later work.
+	TestEqual(TEXT("Target lock selects only a valid directional profile"), Linked->ShouldUseArmedDirectionalLocomotion(Fallback), Directional != nullptr);
+	TestEqual(TEXT("Directional resolver returns the own asset or neutral fallback"), Linked->GetArmedDirectionalLocomotion(Fallback), Directional ? Directional : static_cast<UBlendSpace*>(Fallback));
+	AssertPlays(Directional ? Directional : Expected);
+	if (Directional)
+	{
+		// The physical movement fixture holds facing while moving independently,
+		// analogous to the existing target-lock movement policy. No new movement rules.
+		Movement->bOrientRotationToMovement = false;
+		Movement->bUseControllerDesiredRotation = false;
+		Player->SetActorRotation(FRotator::ZeroRotator);
+		const TPair<FVector,float> Cardinal[] = {
+			{FVector(1,0,0),0.f}, {FVector(0,1,0),90.f}, {FVector(-1,0,0),180.f}, {FVector(0,-1,0),-90.f}
+		};
+		for (const auto& Entry : Cardinal)
+		{
+			Movement->StopMovementImmediately();
+			Movement->Velocity = Entry.Key * 260.;
+			for (int32 I = 0; I < 12; ++I)
+			{
+				Player->AddMovementInput(Entry.Key, 1.f, true);
+				Tick(1);
+			}
+			const auto Nodes = FindPlayers(Directional);
+			if (!TestEqual(TEXT("Exactly one directional player"), Nodes.Num(), 1)) return false;
+			const FVector Position = Nodes[0]->GetPosition();
+			TestTrue(TEXT("Actual movement speed reaches graph X"), Position.X > 80.);
+			TestTrue(TEXT("Actual actor-relative movement reaches graph Y"),
+				FMath::Abs(FMath::FindDeltaAngleDegrees(Position.Y, static_cast<double>(Entry.Value))) < 15.);
+		}
+		Movement->StopMovementImmediately();
+		const auto& Samples = Directional->GetBlendSamples();
+		TestEqual(TEXT("Complete rectangular directional grid"), Samples.Num(), 36);
+		auto WeightFor = [&](double Speed, double Angle, FName Name, float Rate = -1.f)
+		{
+			TArray<FBlendSampleData> Weights;
+			int32 Cache = INDEX_NONE;
+			if (!Directional->GetSamplesFromBlendInput(FVector(Speed,Angle,0), Weights, Cache, false)) return 0.f;
+			float Total = 0.f;
+			for (const auto& W : Weights)
+				if (Samples.IsValidIndex(W.SampleDataIndex) && Samples[W.SampleDataIndex].Animation->GetFName() == Name
+					&& (Rate < 0.f || FMath::IsNearlyEqual(Samples[W.SampleDataIndex].RateScale, Rate))) Total += W.GetClampedWeight();
+			return Total;
+		};
+		for (const auto& Sample : Samples)
+		{
+			TestTrue(TEXT("Each directional grid sample has exact runtime weight"),
+				FMath::IsNearlyEqual(WeightFor(Sample.SampleValue.X, Sample.SampleValue.Y, Sample.Animation->GetFName(), Sample.RateScale), 1.f, .01f));
+			TestFalse(TEXT("Directional animation cannot move actor"), Sample.Animation->HasRootMotion());
+			TestTrue(TEXT("Directional clip has locked root"), Sample.Animation->bForceRootLock);
+			int32 Footsteps = 0;
+			for (const auto& Notify : Sample.Animation->Notifies) if (Cast<URPGAnimNotify_Footstep>(Notify.Notify)) ++Footsteps;
+			TestEqual(TEXT("Directional gait has only its two contact notifies"), Footsteps, FMath::IsNearlyZero(Sample.SampleValue.X) ? 0 : 2);
+		}
+		TestTrue(TEXT("Idle at any direction"), FMath::IsNearlyEqual(WeightFor(0, 113, TEXT("A_BowIdle")), 1.f, .01f));
+		TestTrue(TEXT("Front diagonal interpolates at half angle"), FMath::IsNearlyEqual(WeightFor(400, 22.5, TEXT("A_BowRun")), .5f, .01f)
+			&& FMath::IsNearlyEqual(WeightFor(400, 22.5, TEXT("A_BowRunFrontRight")), .5f, .01f));
+		TestTrue(TEXT("Both sides of the wrapped rear seam select the same clip"), WeightFor(400, 179, TEXT("A_BowRunBack")) > .95f
+			&& WeightFor(400, -179, TEXT("A_BowRunBack")) > .95f);
+	}
 	ASC->RemoveLooseGameplayTag(RageTag);
 	ASC->RemoveLooseGameplayTag(LockTag);
+	Tick(30);
+	TestFalse(TEXT("Unlock restores the original normal graph"), Linked->ShouldUseArmedDirectionalLocomotion(Fallback));
+	AssertPlays(Expected);
 	auto* Armed = FindFProperty<FBoolProperty>(MainClass, TEXT("bUseArmedLocomotion"));
 	if (!TestNotNull(TEXT("Common carry-state selector"), Armed)) return false;
 	TestTrue(TEXT("Drawn selects armed pose"), Armed->GetPropertyValue_InContainer(Main));

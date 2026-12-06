@@ -11,6 +11,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "AnimGraphNode_Base.h"
 #include "AnimGraphNode_BlendListByBool.h"
+#include "AnimGraphNode_BlendSpacePlayer.h"
 #include "AnimGraphNode_SequenceEvaluator.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
@@ -18,8 +19,16 @@
 
 namespace
 {
+	bool IsLocalBowDirectionalBlendSpace(const UBlendSpace* Profile)
+	{
+		return IsValid(Profile) && Profile->GetClass() == UBlendSpace::StaticClass()
+			&& Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack")
+			&& Profile->GetBlendSamples().Num() == 36;
+	}
+
 	bool IsLocalCommonLocomotionBlendSpace(const UBlendSpace* Profile)
 	{
+		if (IsLocalBowDirectionalBlendSpace(Profile)) return true;
 		if (!IsValid(Profile) || !Profile->IsA<UBlendSpace1D>()) return false;
 		const FString Package = Profile->GetOutermost()->GetName();
 		return (Package == TEXT("/Game/LocalRPGAnimations/Common/BS_UnarmedPack") && Profile->GetBlendSamples().Num() == 3)
@@ -33,6 +42,7 @@ bool UProject_RPGEditorUtilities::VerifyCommonLocomotionBlendSpace(UBlendSpace* 
 {
 	if (!IsLocalCommonLocomotionBlendSpace(Profile)) return false;
 	const auto& Samples = Profile->GetBlendSamples();
+	const bool bDirectional = IsLocalBowDirectionalBlendSpace(Profile);
 	for (int32 Index = 0; Index < Samples.Num(); ++Index)
 	{
 		const FBlendSample& Sample = Samples[Index];
@@ -43,7 +53,11 @@ bool UProject_RPGEditorUtilities::VerifyCommonLocomotionBlendSpace(UBlendSpace* 
 		float ExpectedWeight = 0.f;
 		for (const FBlendSampleData& Weight : Weights)
 		{
-			if (Weight.SampleDataIndex == Index) ExpectedWeight += Weight.GetClampedWeight();
+			// Wrapped endpoints may resolve to the identical animation and rate on the opposite seam.
+			if (Weight.SampleDataIndex == Index || (bDirectional && Samples.IsValidIndex(Weight.SampleDataIndex)
+				&& Samples[Weight.SampleDataIndex].Animation == Sample.Animation
+				&& FMath::IsNearlyEqual(Samples[Weight.SampleDataIndex].RateScale, Sample.RateScale)))
+				ExpectedWeight += Weight.GetClampedWeight();
 		}
 		if (!FMath::IsNearlyEqual(ExpectedWeight, 1.f, .01f)) return false;
 	}
@@ -108,6 +122,61 @@ bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blue
 	const UEdGraphSchema* Schema = Graph->GetSchema();
 	const bool bConnected = Schema->TryCreateConnection(OriginalPose, FalsePose)
 		&& Schema->TryCreateConnection(TransitionPose, TruePose)
+		&& Schema->TryCreateConnection(BlendPose, Input);
+	if (bConnected) FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
+	return bConnected;
+}
+
+bool UProject_RPGEditorUtilities::AddBowDirectionalPoseNodes(UBlueprint* Blueprint)
+{
+	if (!Blueprint || Blueprint->GetOutermost()->GetName() != TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")) return false;
+	TArray<UEdGraph*> Graphs;
+	Blueprint->GetAllGraphs(Graphs);
+	UEdGraph* Graph = nullptr;
+	for (UEdGraph* Candidate : Graphs)
+	{
+		if (Candidate && Candidate->GetFName() == TEXT("ArmedLocomotionState"))
+		{
+			if (Graph) return false;
+			Graph = Candidate;
+		}
+	}
+	if (!Graph || !Graph->GetSchema()) return false;
+	UEdGraphNode* Root = nullptr;
+	for (UEdGraphNode* Node : Graph->Nodes)
+		if (Node && Node->GetFName() == TEXT("AnimGraphNode_Root_0")) Root = Node;
+	UEdGraphPin* Input = Root ? Root->FindPin(TEXT("Result"), EGPD_Input) : nullptr;
+	if (!Input || Input->LinkedTo.Num() != 1) return false;
+	UEdGraphPin* NormalPose = Input->LinkedTo[0];
+	if (NormalPose->GetOwningNode()->GetFName() != TEXT("AnimGraphNode_BlendSpacePlayer_2")
+		|| !Cast<UAnimGraphNode_BlendSpacePlayer>(NormalPose->GetOwningNode())) return false;
+	Graph->Modify();
+	Blueprint->Modify();
+	FGraphNodeCreator<UAnimGraphNode_BlendListByBool> BlendCreator(*Graph);
+	UAnimGraphNode_BlendListByBool* Blend = BlendCreator.CreateNode(false);
+	Blend->NodePosX = Root->NodePosX - 300;
+	Blend->NodePosY = Root->NodePosY;
+	BlendCreator.Finalize();
+	FGraphNodeCreator<UAnimGraphNode_BlendSpacePlayer> DirectionalCreator(*Graph);
+	UAnimGraphNode_BlendSpacePlayer* Directional = DirectionalCreator.CreateNode(false);
+	Directional->NodePosX = Blend->NodePosX - 340;
+	Directional->NodePosY = Blend->NodePosY - 300;
+	// No default asset: the dynamic input keeps both axes visible, and public
+	// Blueprints never reference a local licensed or sword-family asset.
+	DirectionalCreator.Finalize();
+	if (!ExposeAnimationNodeInput(Directional, TEXT("BlendSpace"))
+		|| !ExposeAnimationNodeInput(Directional, TEXT("X")) || !ExposeAnimationNodeInput(Directional, TEXT("Y"))) return false;
+	UEdGraphPin* TruePose = Blend->FindPin(TEXT("BlendPose_0"), EGPD_Input);
+	UEdGraphPin* FalsePose = Blend->FindPin(TEXT("BlendPose_1"), EGPD_Input);
+	UEdGraphPin* DirectionalPose = Directional->FindPin(TEXT("Pose"), EGPD_Output);
+	UEdGraphPin* BlendPose = Blend->FindPin(TEXT("Pose"), EGPD_Output);
+	if (!TruePose || !FalsePose || !DirectionalPose || !BlendPose) return false;
+	for (const FName PinName : { FName(TEXT("BlendTime_0")), FName(TEXT("BlendTime_1")) })
+		if (UEdGraphPin* Time = Blend->FindPin(PinName, EGPD_Input)) Time->DefaultValue = TEXT("0.1");
+	Input->BreakAllPinLinks();
+	const UEdGraphSchema* Schema = Graph->GetSchema();
+	const bool bConnected = Schema->TryCreateConnection(NormalPose, FalsePose)
+		&& Schema->TryCreateConnection(DirectionalPose, TruePose)
 		&& Schema->TryCreateConnection(BlendPose, Input);
 	if (bConnected) FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
 	return bConnected;
