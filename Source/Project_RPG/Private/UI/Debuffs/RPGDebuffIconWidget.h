@@ -11,10 +11,12 @@ class URPGDebuffIconWidget : public UWidget
 	GENERATED_BODY()
 public:
 	void SetKind(ERPGHUDDebuffKind Value);
+	void SetRemainingFraction(float Value);
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 private:
 	ERPGHUDDebuffKind Kind = ERPGHUDDebuffKind::Slow;
+	float RemainingFraction = 1.f;
 	TSharedPtr<class SRPGDebuffIcon> Icon;
 };

@@ -9,6 +9,7 @@ public:
 	SLATE_BEGIN_ARGS(SRPGDebuffIcon) {} SLATE_END_ARGS()
 	void Construct(const FArguments&) {}
 	void SetKind(ERPGHUDDebuffKind Value) { Kind = Value; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetRemainingFraction(float Value) { RemainingFraction = Value; Invalidate(EInvalidateWidgetReason::Paint); }
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(36,36); }
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& List,
 		int32 Layer, const FWidgetStyle& Style, bool) const override
@@ -24,7 +25,8 @@ public:
 			for (const auto& P : Points) Scaled.Add(FVector2D(P.X * Size.X, P.Y * Size.Y));
 			FSlateDrawElement::MakeLines(List, Layer + 1, G.ToPaintGeometry(), Scaled, ESlateDrawEffect::None, Ink, true, Width);
 		};
-		Line({{.02,.02},{.98,.02},{.98,.98},{.02,.98},{.02,.02}}, Color.CopyWithNewOpacity(.65f), 1.f);
+		// Common dark-ruby frame marks a harmful effect; pictogram hue identifies the type.
+		Line({{.02,.02},{.98,.02},{.98,.98},{.02,.98},{.02,.02}}, FLinearColor(.65f,.17f,.21f,.95f) * Tint, 1.5f);
 		switch (Kind)
 		{
 		case ERPGHUDDebuffKind::Poison:
@@ -62,12 +64,24 @@ public:
 		default:
 			Line({{.16,.55},{.34,.55},{.42,.27},{.55,.76},{.65,.45},{.84,.45}},Color); break;
 		}
+		// The remaining-time strip is purely presentation, based on the latest active layer.
+		Line({{.06,.94},{.94,.94}}, FLinearColor(.15f,.13f,.17f,1.f) * Tint, 2.f);
+		if (RemainingFraction > 0.f)
+			Line({{.06,.94},{.06+.88*RemainingFraction,.94}}, Color, 2.f);
 		return Layer + 1;
 	}
 private:
 	ERPGHUDDebuffKind Kind = ERPGHUDDebuffKind::Slow;
+	float RemainingFraction = 1.f;
 };
 
 void URPGDebuffIconWidget::SetKind(ERPGHUDDebuffKind Value) { Kind = Value; if (Icon) Icon->SetKind(Kind); }
-TSharedRef<SWidget> URPGDebuffIconWidget::RebuildWidget() { SAssignNew(Icon, SRPGDebuffIcon); Icon->SetKind(Kind); return Icon.ToSharedRef(); }
+void URPGDebuffIconWidget::SetRemainingFraction(float Value)
+{
+	Value = FMath::Clamp(Value, 0.f, 1.f);
+	if (FMath::IsNearlyEqual(RemainingFraction, Value, .001f)) return;
+	RemainingFraction = Value;
+	if (Icon) Icon->SetRemainingFraction(Value);
+}
+TSharedRef<SWidget> URPGDebuffIconWidget::RebuildWidget() { SAssignNew(Icon, SRPGDebuffIcon); Icon->SetKind(Kind); Icon->SetRemainingFraction(RemainingFraction); return Icon.ToSharedRef(); }
 void URPGDebuffIconWidget::ReleaseSlateResources(bool bReleaseChildren) { Super::ReleaseSlateResources(bReleaseChildren); Icon.Reset(); }

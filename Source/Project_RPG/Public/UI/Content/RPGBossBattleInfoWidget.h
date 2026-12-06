@@ -9,6 +9,8 @@
 
 class UImage;
 class UTextBlock;
+class UProgressBar;
+class URPGPlayerDebuffBarWidget;
 
 /**
  * 
@@ -47,11 +49,16 @@ public:
 protected:
 	void TryBindBattleGameState();
 	void UpdateSummonObjectiveStatus();
+	void UpdateRemoteBossStatus();
 	TWeakObjectPtr<ARPGBossBattleGameState> BoundBattleGameState;
 
 	/** A designer-authored label takes precedence over the native default label. */
 	UPROPERTY(BlueprintReadOnly, meta = (BindWidgetOptional), Category = "Boss|Battle")
 	TObjectPtr<UTextBlock> SummonObjectiveText;
+	/** Remote clients do not execute the authority-only legacy boss health-bar GA. */
+	UPROPERTY(Transient) TObjectPtr<URPGPlayerDebuffBarWidget> RemoteBossDebuffs;
+	UPROPERTY(Transient) TObjectPtr<UProgressBar> RemoteBossHealth;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> RemoteBossHealthText;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Battle")
 	TArray<UImage*> LifeImages;

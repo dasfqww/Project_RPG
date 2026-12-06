@@ -28,6 +28,7 @@ TArray<FRPGHUDDebuff> RPGDebuffPresentation::Read(const UAbilitySystemComponent*
 		RPGDefenseReduction::StatusTag(), RPGDamageTakenIncrease::StatusTag(),
 		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Poison), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Bleed),
 		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Silence), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Root)};
+	static_assert(UE_ARRAY_COUNT(Tags) == int32(ERPGHUDDebuffKind::Count));
 	for (const auto Handle : Source->GetActiveEffects(FGameplayEffectQuery()))
 	{
 		const auto* Effect = Source->GetActiveGameplayEffect(Handle);
@@ -47,7 +48,15 @@ TArray<FRPGHUDDebuff> RPGDebuffPresentation::Read(const UAbilitySystemComponent*
 			if (!Item) { Item = &Out.AddDefaulted_GetRef(); Item->Kind = Kind; Item->bTimed = bTimed; }
 			// A knockdown sequence has an infinite ownership GE plus a finite down/get-up phase.
 			// Prefer a real finite phase clock when present; never invent a landing countdown.
-			if (bTimed) { Item->bTimed = true; Item->RemainingSeconds = FMath::Max(Item->RemainingSeconds, Left); }
+			if (Kind == ERPGHUDDebuffKind::Knockdown) Item->StackCount = 1;
+			else Item->StackCount += FMath::Max(1, Effect->Spec.GetStackCount());
+			if (bTimed && Left >= Item->RemainingSeconds)
+			{
+				Item->bTimed = true;
+				Item->RemainingSeconds = Left;
+				Item->EndWorldTime = Effect->GetEndTime();
+				Item->DurationSeconds = Effect->GetDuration();
+			}
 		}
 	}
 	Out.Sort([](const FRPGHUDDebuff& A, const FRPGHUDDebuff& B) { return uint8(A.Kind) < uint8(B.Kind); });

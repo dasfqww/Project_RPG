@@ -1,11 +1,14 @@
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
 
 #include "UI/Debuffs/RPGDebuffIconWidget.h"
+#include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -21,8 +24,16 @@ void URPGPlayerDebuffBarWidget::UnbindController()
 }
 void URPGPlayerDebuffBarWidget::SetDebuffSource(UAbilitySystemComponent* Value)
 {
-	bAutoBindOwningPawn = false; UnbindController(); Source = Value;
-	Displayed.Reset(); RefreshPresentation();
+	bAutoBindOwningPawn = false; UnbindController();
+	if (Source.Get() != Value || TargetSource.IsValid()) Displayed.Reset();
+	TargetSource.Reset(); Source = Value; RefreshPresentation();
+}
+void URPGPlayerDebuffBarWidget::SetTargetDebuffSource(URPGTargetDebuffComponent* Value)
+{
+	if (!bAutoBindOwningPawn && !Source.IsValid() && TargetSource.Get() == Value) return;
+	bAutoBindOwningPawn = false; UnbindController();
+	if (TargetSource.Get() != Value || Source.IsValid()) Displayed.Reset();
+	Source.Reset(); TargetSource = Value; RefreshPresentation();
 }
 void URPGPlayerDebuffBarWidget::FollowOwner()
 {
@@ -48,10 +59,10 @@ void URPGPlayerDebuffBarWidget::NativeConstruct()
 }
 void URPGPlayerDebuffBarWidget::NativeDestruct()
 {
-	UnbindController(); Source.Reset(); Displayed.Reset(); ApplyPresentation();
+	UnbindController(); Source.Reset(); TargetSource.Reset(); Displayed.Reset(); ApplyPresentation();
 	Super::NativeDestruct();
 }
-void URPGPlayerDebuffBarWidget::BeginDestroy() { UnbindController(); Source.Reset(); Super::BeginDestroy(); }
+void URPGPlayerDebuffBarWidget::BeginDestroy() { UnbindController(); Source.Reset(); TargetSource.Reset(); Super::BeginDestroy(); }
 void URPGPlayerDebuffBarWidget::NativeTick(const FGeometry& Geometry, float DeltaSeconds)
 {
 	Super::NativeTick(Geometry, DeltaSeconds);
@@ -64,7 +75,8 @@ void URPGPlayerDebuffBarWidget::NativeTick(const FGeometry& Geometry, float Delt
 void URPGPlayerDebuffBarWidget::RefreshPresentation()
 {
 	const auto* World = GetWorld();
-	Displayed = RPGDebuffPresentation::StableOrder(RPGDebuffPresentation::Read(Source.Get(), World ? World->GetTimeSeconds() : 0.), Displayed);
+	const auto Current = TargetSource.IsValid() ? TargetSource->ReadPresentation() : RPGDebuffPresentation::Read(Source.Get(), World ? World->GetTimeSeconds() : 0.);
+	Displayed = RPGDebuffPresentation::StableOrder(Current, Displayed);
 	ApplyPresentation();
 }
 TSharedRef<SWidget> URPGPlayerDebuffBarWidget::RebuildWidget()
@@ -73,7 +85,9 @@ TSharedRef<SWidget> URPGPlayerDebuffBarWidget::RebuildWidget()
 	{
 		DebuffList = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("DebuffList"));
 		WidgetTree->RootWidget = DebuffList;
-		CellPool.SetNum(8); TimerPool.SetNum(8);
+		const int32 Count = int32(ERPGHUDDebuffKind::Count);
+		CellPool.SetNum(Count); TimerPool.SetNum(Count); StackPool.SetNum(Count);
+		IconSizePool.SetNum(Count); IconPool.SetNum(Count);
 	}
 	Entries.Reset(); ApplyPresentation();
 	return Super::RebuildWidget();
@@ -89,11 +103,12 @@ void URPGPlayerDebuffBarWidget::ApplyPresentation()
 		for (const auto& Item : Displayed)
 		{
 			const int32 Index = int32(Item.Kind);
-			if (CellPool.IsValidIndex(Index) && CellPool[Index])
+			if (!CellPool.IsValidIndex(Index)) continue;
+			if (CellPool[Index])
 			{
 				auto* CellSlot = DebuffList->AddChildToHorizontalBox(CellPool[Index]);
-				CellSlot->SetPadding(FMargin(0,0,6,0)); CellSlot->SetVerticalAlignment(VAlign_Top);
-				Entries.Add({Item.Kind, TimerPool[Index]}); continue;
+				CellSlot->SetPadding(FMargin(0,0,5,0)); CellSlot->SetVerticalAlignment(VAlign_Top);
+				Entries.Add({Item.Kind}); continue;
 			}
 			const FString Suffix = FString::FromInt(int32(Item.Kind));
 			auto* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), FName(TEXT("DebuffCell_") + Suffix));
@@ -102,25 +117,57 @@ void URPGPlayerDebuffBarWidget::ApplyPresentation()
 			auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(); Box->AddChild(Column);
 			auto* Icon = WidgetTree->ConstructWidget<URPGDebuffIconWidget>(URPGDebuffIconWidget::StaticClass(), FName(TEXT("DebuffIcon_") + Suffix));
 			Icon->SetKind(Item.Kind);
-			auto* IconSize = WidgetTree->ConstructWidget<USizeBox>(); IconSize->SetWidthOverride(36); IconSize->SetHeightOverride(36); IconSize->AddChild(Icon);
+			auto* IconSize = WidgetTree->ConstructWidget<USizeBox>(); IconSize->SetWidthOverride(36); IconSize->SetHeightOverride(36);
+			auto* Picture = WidgetTree->ConstructWidget<UOverlay>(); IconSize->AddChild(Picture);
+			auto* PictureSlot = Picture->AddChildToOverlay(Icon);
+			PictureSlot->SetHorizontalAlignment(HAlign_Fill); PictureSlot->SetVerticalAlignment(VAlign_Fill);
+			auto* Stack = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(TEXT("DebuffStack_") + Suffix));
+			auto StackFont = Stack->GetFont(); StackFont.Size = 10; Stack->SetFont(StackFont);
+			Stack->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.95f,.8f)));
+			Stack->SetShadowColorAndOpacity(FLinearColor::Black); Stack->SetShadowOffset(FVector2D(1,1));
+			Stack->SetVisibility(ESlateVisibility::Collapsed);
+			auto* BadgeSlot = Picture->AddChildToOverlay(Stack); BadgeSlot->SetHorizontalAlignment(HAlign_Right);
+			BadgeSlot->SetVerticalAlignment(VAlign_Top); BadgeSlot->SetPadding(FMargin(1,0,2,0));
 			auto* IconSlot = Column->AddChildToVerticalBox(IconSize); IconSlot->SetHorizontalAlignment(HAlign_Center);
 			auto* Time = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(TEXT("DebuffTime_") + Suffix));
 			auto Font = Time->GetFont(); Font.Size = 12; Time->SetFont(Font);
 			Time->SetJustification(ETextJustify::Center); Time->SetColorAndOpacity(FSlateColor(FLinearColor(.95f,.96f,1.f)));
 			Time->SetShadowColorAndOpacity(FLinearColor::Black); Time->SetShadowOffset(FVector2D(1,1));
 			auto* TextSlot = Column->AddChildToVerticalBox(Time); TextSlot->SetHorizontalAlignment(HAlign_Center); TextSlot->SetPadding(FMargin(0,2,0,0));
-			auto* CellSlot = DebuffList->AddChildToHorizontalBox(Box); CellSlot->SetPadding(FMargin(0,0,6,0)); CellSlot->SetVerticalAlignment(VAlign_Top);
-			CellPool[Index] = Box; TimerPool[Index] = Time;
-			Entries.Add({Item.Kind, Time});
+			auto* CellSlot = DebuffList->AddChildToHorizontalBox(Box); CellSlot->SetPadding(FMargin(0,0,5,0)); CellSlot->SetVerticalAlignment(VAlign_Top);
+			CellPool[Index] = Box; TimerPool[Index] = Time; StackPool[Index] = Stack;
+			IconSizePool[Index] = IconSize; IconPool[Index] = Icon;
+			Entries.Add({Item.Kind});
 		}
 	}
-	for (int32 I = 0; I < Entries.Num(); ++I)
+	// Keep all 12 effects inside the authored 390-unit Vitals slot rather than overflowing into other HUDs.
+	const float CellWidth = FMath::Min(42.f, 390.f / FMath::Max(1, Displayed.Num()) - 5.f);
+	for (const auto& Item : Displayed)
 	{
-		if (auto* Time = Entries[I].Time.Get())
+		const int32 Index = int32(Item.Kind);
+		if (!CellPool.IsValidIndex(Index)) continue;
+		if (bChanged && CellPool[Index])
 		{
-			const FText Text = RPGDebuffPresentation::TimeText(Displayed[I]);
-			if (!Time->GetText().EqualTo(Text)) Time->SetText(Text);
-			Time->SetColorAndOpacity(FSlateColor(Displayed[I].bTimed && Displayed[I].RemainingSeconds < 3. ? FLinearColor(1.f,.55f,.4f) : FLinearColor(.95f,.96f,1.f)));
+			CellPool[Index]->SetWidthOverride(CellWidth);
+			if (auto* Size = IconSizePool[Index].Get())
+			{
+				const float IconWidth = FMath::Min(36.f, CellWidth);
+				Size->SetWidthOverride(IconWidth); Size->SetHeightOverride(IconWidth);
+			}
 		}
+		if (auto* Time = TimerPool[Index].Get())
+		{
+			const FText Text = RPGDebuffPresentation::TimeText(Item);
+			if (!Time->GetText().EqualTo(Text)) Time->SetText(Text);
+			Time->SetColorAndOpacity(FSlateColor(Item.bTimed && Item.RemainingSeconds < 3. ? FLinearColor(1.f,.55f,.4f) : FLinearColor(.95f,.96f,1.f)));
+		}
+		if (auto* Stack = StackPool[Index].Get())
+		{
+			const FText Count = FText::FromString(Item.StackCount > 99 ? FString(TEXT("99+")) : FString::FromInt(Item.StackCount));
+			if (!Stack->GetText().EqualTo(Count)) Stack->SetText(Count);
+			Stack->SetVisibility(Item.StackCount > 1 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+		}
+		if (auto* Icon = IconPool[Index].Get())
+			Icon->SetRemainingFraction(Item.bTimed && Item.DurationSeconds > 0. ? float(Item.RemainingSeconds / Item.DurationSeconds) : 1.f);
 	}
 }

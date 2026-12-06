@@ -6,15 +6,28 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Combat/RPGSlowTypes.h"
 #include "Combat/RPGDefenseReductionTypes.h"
+#include "Combat/RPGCombatControlTypes.h"
+#include "Combat/RPGStaggerTypes.h"
+#include "Combat/RPGKnockbackTypes.h"
+#include "Combat/RPGAirborneTypes.h"
+#include "Combat/RPGBurnTypes.h"
+#include "Combat/RPGDamageTakenIncreaseTypes.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
+#include "Component/Combat/RPGTargetDebuffComponent.h"
+#include "Component/UI/NPCUIComponent.h"
+#include "Character/RPGBossCharacter.h"
+#include "UI/RPGWidgetBase.h"
 #include "GameplayEffect/RPGSlowEffect.h"
 #include "GameplayEffect/RPGBurnEffect.h"
 #include "GameplayEffect/RPGDefenseReductionEffect.h"
 #include "GameplayEffect/RPGDamageTakenIncreaseEffect.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/HorizontalBox.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Engine/Engine.h"
-#include "Engine/GameInstance.h"
 #include "GameFramework/Pawn.h"
 #include "Misc/AutomationTest.h"
 #include "Tests/RPGTestWorldCleanup.h"
@@ -25,15 +38,15 @@ namespace
 {
 struct FDebuffFixture
 {
-	TStrongObjectPtr<UGameInstance> Instance;
 	UWorld* World = nullptr;
 	TStrongObjectPtr<URPGPlayerDebuffBarWidget> View;
 	TSharedPtr<SWidget> Slate;
 	bool Init()
 	{
-		Instance.Reset(NewObject<UGameInstance>(GEngine));
-		Instance->InitializeForMinimalNetRPC(FName(*FString::Printf(TEXT("/Temp/DebuffHUD_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits))));
-		World = Instance->GetWorld(); if (!World) return false;
+		// Isolate the HUD/GAS fixture from project GameInstance subsystem asset scans.
+		World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()));
+		if (!World) return false;
+		GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 #if UE_SUPPORT_FOR_ACTOR_TICK_DISABLE
 		World->EnableActorTickAndUserCallbacks(true);
 #endif
@@ -55,11 +68,16 @@ struct FDebuffFixture
 		Spec.Data->SetSetByCallerMagnitude(RPGDefenseReduction::MagnitudeTag(), .5f);
 		return ASC.ApplyGameplayEffectSpecToSelf(*Spec.Data);
 	}
+	FActiveGameplayEffectHandle AddTagged(UAbilitySystemComponent& ASC, FGameplayTag Tag, float Duration)
+	{
+		auto Spec = ASC.MakeOutgoingSpec(URPGAdditionalDebuffEffect::StaticClass(), 1, ASC.MakeEffectContext());
+		Spec.Data->SetDuration(Duration, true); Spec.Data->DynamicGrantedTags.AddTag(Tag);
+		return ASC.ApplyGameplayEffectSpecToSelf(*Spec.Data);
+	}
 	~FDebuffFixture()
 	{
 		if (View.IsValid()) { View->SetDebuffSource(nullptr); View->ReleaseSlateResources(true); }
 		Slate.Reset(); View.Reset();
-		if (Instance.IsValid()) Instance->Shutdown();
 		RPGTestWorld::Destroy(World);
 	}
 };
@@ -82,6 +100,7 @@ bool FDebuffHUDClockTest::RunTest(const FString&)
 	const auto* Burn = First.FindByPredicate([](const FRPGHUDDebuff& Item){return Item.Kind==ERPGHUDDebuffKind::Burn;});
 	if (!TestNotNull(TEXT("Burn"),Burn)) return false;
 	TestTrue(TEXT("Longest active layer supplies the remaining time"),FMath::Abs(Burn->RemainingSeconds-8.)<.02);
+	TestEqual(TEXT("Independent burn instances produce the actual stack count"), Burn->StackCount, 2);
 	const auto Later = RPGDebuffPresentation::Read(ASC,Now+2.25);
 	const auto* LaterBurn = Later.FindByPredicate([](const FRPGHUDDebuff& Item){return Item.Kind==ERPGHUDDebuffKind::Burn;});
 	TestTrue(TEXT("Time counts down without a new hit"),LaterBurn && FMath::Abs(LaterBurn->RemainingSeconds-5.75)<.02);
@@ -91,6 +110,7 @@ bool FDebuffHUDClockTest::RunTest(const FString&)
 	const auto Inhibited = RPGDebuffPresentation::Read(ASC,Now);
 	const auto* Fallback = Inhibited.FindByPredicate([](const FRPGHUDDebuff& Item){return Item.Kind==ERPGHUDDebuffKind::Burn;});
 	TestTrue(TEXT("Inhibited layer excluded; shorter active layer remains"),Fallback && FMath::Abs(Fallback->RemainingSeconds-3.)<.02);
+	TestTrue(TEXT("Inhibited layer is not counted"), Fallback && Fallback->StackCount == 1);
 	ASC->RemoveActiveGameplayEffect(Short);
 	TestEqual(TEXT("Cleanse/removal hides last visible layer"),RPGDebuffPresentation::Read(ASC,Now).Num(),3);
 	ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(),0);
@@ -127,6 +147,75 @@ bool FDebuffHUDWidgetTest::RunTest(const FString&)
 	B->GetAvatarActor()->Destroy(); F.View->RefreshPresentation();
 	TestEqual(TEXT("Destroyed Pawn leaves no stale icon"),Row->GetChildrenCount(),0);
 	F.View->SetDebuffSource(nullptr);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDebuffHUDAllKindsTest, "ProjectRPG.UI.PlayerDebuffs.TwelveKindsAndTargetSnapshot",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FDebuffHUDAllKindsTest::RunTest(const FString&)
+{
+	FDebuffFixture F; if (!TestTrue(TEXT("World"),F.Init())) return false;
+	auto* ASC = F.Source();
+	const FGameplayTag Tags[] = {RPGStagger::StatusTag(), RPGCombatControl::StunTag(), RPGKnockback::StatusTag(),
+		RPGAirborne::SequenceTag(), RPGSlow::StatusTag(), RPGBurn::StatusTag(), RPGDefenseReduction::StatusTag(),
+		RPGDamageTakenIncrease::StatusTag(), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Poison),
+		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Bleed), RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Silence),
+		RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Root)};
+	for (const auto Tag : Tags) F.AddTagged(*ASC, Tag, 8.f);
+	const auto Extra = F.AddTagged(*ASC, Tags[8], 12.f);
+	auto* Target = NewObject<URPGTargetDebuffComponent>(ASC->GetAvatarActor());
+	ASC->GetAvatarActor()->AddInstanceComponent(Target); Target->RegisterComponent(); Target->RefreshFromAuthority();
+	const auto Initial = Target->GetSnapshot();
+	if (!TestEqual(TEXT("Twelve authoritative kinds"), Initial.Num(), 12)) return false;
+	TestEqual(TEXT("Poison stack projected"), Initial[8].StackCount, 2);
+	TestTrue(TEXT("Longest actual expiry is used"), FMath::IsNearlyEqual(Initial[8].EndServerTime, F.World->GetTimeSeconds()+12., .02));
+	Target->RefreshFromAuthority(); TestTrue(TEXT("Unchanged clock does not modify snapshot"), Initial == Target->GetSnapshot());
+	F.View.Reset(NewObject<URPGPlayerDebuffBarWidget>(F.World));
+	if (!TestTrue(TEXT("Initialize"), F.View->Initialize())) return false;
+	F.View->SetTargetDebuffSource(Target); F.Slate = F.View->TakeWidget(); F.View->RefreshPresentation();
+	auto* Row = Cast<UHorizontalBox>(F.View->WidgetTree->FindWidget(TEXT("DebuffList")));
+	if (!TestNotNull(TEXT("Target row"), Row)) return false;
+	TestEqual(TEXT("All twelve slots fit, including IDs 8..11"), Row->GetChildrenCount(), 12);
+	TestNotNull(TEXT("Root icon exists"), F.View->WidgetTree->FindWidget(TEXT("DebuffIcon_11")));
+	auto* Stack = Cast<UTextBlock>(F.View->WidgetTree->FindWidget(TEXT("DebuffStack_8")));
+	TestTrue(TEXT("Poison badge displays two"), Stack && Stack->GetText().ToString() == TEXT("2") && Stack->GetVisibility() != ESlateVisibility::Collapsed);
+	ASC->RemoveActiveGameplayEffect(Extra); Target->RefreshFromAuthority(); F.View->RefreshPresentation();
+	TestTrue(TEXT("Removing only one layer hides the stack badge"), Stack && Stack->GetVisibility() == ESlateVisibility::Collapsed);
+	TestEqual(TEXT("One poison layer keeps its slot"), Row->GetChildrenCount(), 12);
+	ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 0.f);
+	Target->RefreshFromAuthority(); F.View->RefreshPresentation();
+	TestEqual(TEXT("Authoritative death clears the target snapshot"), Target->GetSnapshot().Num(), 0);
+	TestEqual(TEXT("Target row clears on death"), Row->GetChildrenCount(), 0);
+	F.View->SetDebuffSource(nullptr);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDebuffHUDLegacyBossLayoutTest, "ProjectRPG.UI.PlayerDebuffs.BossHealthBarAttachment",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FDebuffHUDLegacyBossLayoutTest::RunTest(const FString&)
+{
+	FDebuffFixture F; if (!TestTrue(TEXT("World"),F.Init())) return false;
+	auto* Boss = F.World->SpawnActorDeferred<ARPGBossCharacter>(ARPGBossCharacter::StaticClass(), FTransform::Identity,
+		nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!TestNotNull(TEXT("Actual boss base"), Boss)) return false;
+	Boss->AutoPossessAI = EAutoPossessAI::Disabled;
+	Boss->FinishSpawning(FTransform::Identity);
+	TestNotNull(TEXT("Boss owns replicated snapshot component"), Boss->TargetDebuffComponent.Get());
+	UClass* HealthClass = LoadClass<URPGWidgetBase>(nullptr, TEXT("/Game/Blueprints/UI/NPCWidget/WBP_DefaultBossHealthBar.WBP_DefaultBossHealthBar_C"));
+	if (!TestNotNull(TEXT("Authored boss health widget class"), HealthClass)) return false;
+	TStrongObjectPtr<URPGWidgetBase> Health(NewObject<URPGWidgetBase>(F.World, HealthClass));
+	if (!TestTrue(TEXT("Initialize actual authored boss health"), Health->Initialize())) return false;
+	UWidget* OriginalHP = Health->GetWidgetFromName(TEXT("WBP_BossHpBar"));
+	UWidget* OriginalName = Health->GetWidgetFromName(TEXT("BossNameText"));
+	Boss->GetNPCUIComponent()->RegisterNPCDrawnWidget(Health.Get());
+	auto* Bar = Cast<URPGPlayerDebuffBarWidget>(Health->GetWidgetFromName(TEXT("BossDebuffs")));
+	if (!TestNotNull(TEXT("Boss debuff row attached"), Bar)) return false;
+	TestTrue(TEXT("Original health and name widgets preserved"), OriginalHP && OriginalName && Health->GetWidgetFromName(TEXT("WBP_BossHpBar")) == OriginalHP && Health->GetWidgetFromName(TEXT("BossNameText")) == OriginalName);
+	auto* Slot = Cast<UOverlaySlot>(Bar->Slot);
+	TestTrue(TEXT("Row sits below authored 80..120 HP bar"), Slot && FMath::IsNearlyEqual(Slot->GetPadding().Top,126.f) && Slot->GetHorizontalAlignment() == HAlign_Center);
+	Boss->GetNPCUIComponent()->RegisterNPCDrawnWidget(Health.Get());
+	TestTrue(TEXT("Repeated registration does not duplicate UI"), Health->GetWidgetFromName(TEXT("BossDebuffs")) == Bar);
+	Boss->GetNPCUIComponent()->RemoveNPCDrawnWidgetsIfAny();
 	return true;
 }
 #endif

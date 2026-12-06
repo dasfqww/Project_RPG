@@ -8,6 +8,8 @@ class UAbilitySystemComponent;
 class UHorizontalBox;
 class UTextBlock;
 class USizeBox;
+class URPGTargetDebuffComponent;
+class URPGDebuffIconWidget;
 
 /** Local player's read-only debuff row. Designed as a child of the Vitals HUD module. */
 UCLASS(meta=(DisplayName="Player Debuff Bar"))
@@ -17,6 +19,8 @@ class PROJECT_RPG_API URPGPlayerDebuffBarWidget : public UUserWidget
 public:
 	/** Optional explicit preview/host source; switches off automatic owning-Pawn binding. */
 	UFUNCTION(BlueprintCallable, Category="UI|Debuffs") void SetDebuffSource(UAbilitySystemComponent* Source);
+	/** Use the server-authored compact feed when the observed target has Minimal ASC replication. */
+	void SetTargetDebuffSource(URPGTargetDebuffComponent* Value);
 	void RefreshPresentation();
 	const TArray<FRPGHUDDebuff>& GetDisplayedDebuffs() const { return Displayed; }
 protected:
@@ -27,16 +31,20 @@ protected:
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 	UPROPERTY(EditDefaultsOnly, Category="Debuffs") bool bAutoBindOwningPawn = true;
 private:
-	struct FEntry { ERPGHUDDebuffKind Kind; TWeakObjectPtr<UTextBlock> Time; };
+	struct FEntry { ERPGHUDDebuffKind Kind; };
 	void FollowOwner();
 	void UnbindController();
 	void ApplyPresentation();
 	UFUNCTION() void OnOwningPawnChanged(APawn* OldPawn, APawn* NewPawn);
 	TWeakObjectPtr<UAbilitySystemComponent> Source;
+	TWeakObjectPtr<URPGTargetDebuffComponent> TargetSource;
 	TWeakObjectPtr<APlayerController> BoundController;
 	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> DebuffList;
 	UPROPERTY(Transient) TArray<TObjectPtr<USizeBox>> CellPool;
 	TArray<TWeakObjectPtr<UTextBlock>> TimerPool;
+	TArray<TWeakObjectPtr<UTextBlock>> StackPool;
+	TArray<TWeakObjectPtr<USizeBox>> IconSizePool;
+	TArray<TWeakObjectPtr<URPGDebuffIconWidget>> IconPool;
 	TArray<FRPGHUDDebuff> Displayed;
 	TArray<FEntry> Entries;
 	float RefreshElapsed = 0.f;

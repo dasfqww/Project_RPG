@@ -6,7 +6,7 @@ class UAbilitySystemComponent;
 
 enum class ERPGHUDDebuffKind : uint8
 {
-	Stagger, Stun, Knockback, Knockdown, Slow, Burn, DefenseReduction, DamageTakenIncrease, Poison, Bleed, Silence, Root
+	Stagger, Stun, Knockback, Knockdown, Slow, Burn, DefenseReduction, DamageTakenIncrease, Poison, Bleed, Silence, Root, Count
 };
 
 /** Read-only projection. GameplayEffects remain the source of duration and removal. */
@@ -15,6 +15,10 @@ struct PROJECT_RPG_API FRPGHUDDebuff
 	ERPGHUDDebuffKind Kind = ERPGHUDDebuffKind::Slow;
 	double RemainingSeconds = 0.;
 	bool bTimed = true;
+	int32 StackCount = 0;
+	/** Clock belongs to the source ASC; the server uses this for a stable replication deadline. */
+	double EndWorldTime = 0.;
+	double DurationSeconds = 0.;
 };
 
 namespace RPGDebuffPresentation
