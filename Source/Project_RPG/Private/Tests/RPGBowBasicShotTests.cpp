@@ -4,6 +4,11 @@
 #include "Ability/Player/RPGGameplayAbility_WeaponStance.h"
 #include "AIController.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimClassInterface.h"
+#include "Animation/BlendSpace.h"
+#include "AnimInstance/Player/RPGPlayerAnimInstance.h"
+#include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
+#include "AnimNodes/AnimNode_BlendSpacePlayer.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGPlayer.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
@@ -12,6 +17,8 @@
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -198,6 +205,94 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 	Tick(170);
 	TestEqual(TEXT("Friendly target no damage"), Target->Attributes()->GetCurrentHealth(), AfterHitHP);
 	EnemyController->SetGenericTeamId(FGenericTeamId(1));
+
+
+	// Exercise the real shared upper-body slot and directional Bow layer during
+	// physical movement, not a montage-only or animation blueprint mock.
+	UAnimMontage* MovingMontage = URPGBowBasicShotAbility::ResolveLocalMontage();
+	TestTrue(TEXT("Bow basic shot uses shared UpperBodySlot"), MovingMontage->IsValidSlot(TEXT("UpperBodySlot")));
+	TestFalse(TEXT("Bow basic shot no longer replaces the full-body slot"), MovingMontage->IsValidSlot(TEXT("FullBodySlot")));
+	auto* Floor = World->SpawnActor<AActor>();
+	auto* FloorBox = NewObject<UBoxComponent>(Floor);
+	Floor->SetRootComponent(FloorBox);
+	Floor->AddInstanceComponent(FloorBox);
+	FloorBox->InitBoxExtent(FVector(2500,2500,50));
+	FloorBox->SetCollisionProfileName(TEXT("BlockAll"));
+	FloorBox->RegisterComponent();
+	Floor->SetActorLocation(FVector(0,0,-50));
+	auto* Movement = Player->GetCharacterMovement();
+	Movement->bRunPhysicsWithNoController = true;
+	Movement->bOrientRotationToMovement = false;
+	Movement->bUseControllerDesiredRotation = false;
+	Player->SetActorRotation(FRotator::ZeroRotator);
+	Movement->SetMovementMode(MOVE_Falling);
+	Tick(100);
+	if (!TestTrue(TEXT("Player reaches physical floor"), Movement->IsMovingOnGround())) return false;
+	const FGameplayTag LockTag = RPGGameplayTags::Player_Status_TargetLock;
+	ASC->AddLooseGameplayTag(LockTag);
+	Target->SetActorLocation(FVector(1700,-1200,200));
+	auto* Anim = Cast<URPGPlayerAnimInstance>(Player->GetMesh()->GetAnimInstance());
+	auto* LayerClass = Weapon->PlayerWeaponData.WeaponAnimLayerToLink.Get();
+	auto* Linked = Player->GetMesh()->GetLinkedAnimLayerInstanceByClass(LayerClass);
+	if (!TestNotNull(TEXT("Shared player AnimBP"), Anim) ||
+		!TestNotNull(TEXT("Actual independent Bow linked layer"), Linked)) return false;
+	auto Move = [&](int32 Frames)
+	{
+		for (int32 I=0; I<Frames; ++I)
+		{
+			Player->AddMovementInput(FVector::YAxisVector, 1.f, true);
+			Tick(1);
+		}
+	};
+	Move(24);
+	const FVector BeforeMovingShot = Player->GetActorLocation();
+	Press();
+	if (!TestTrue(TEXT("Movement does not block GAS shot"), Active())) return false;
+	Move(20);
+	TestTrue(TEXT("Upper-body shot has evaluated weight"), Anim->GetSlotMontageLocalWeight(TEXT("UpperBodySlot")) > .8f);
+	TestTrue(TEXT("Full-body attack slot has no shot weight"), Anim->GetSlotMontageLocalWeight(TEXT("FullBodySlot")) <= .01f);
+	TestTrue(TEXT("Target-lock movement keeps independent rightward direction"),
+		FMath::Abs(Anim->GetCapturedLocomotionDirection() - 90.f) < 15.f);
+	TestTrue(TEXT("Real movement continues while montage is active"), Player->GetVelocity().Size2D() > 100.f);
+	// Track the actual gait player and feet in component space while the shot
+	// has full activation weight. A cached but frozen gait cannot pass.
+	TArray<FAnimNode_BlendSpacePlayerBase*> Gaits;
+	for (FStructProperty* Property : IAnimClassInterface::GetFromClass(Linked->GetClass())->GetAnimNodeProperties())
+		if (Property && Property->Struct->IsChildOf(FAnimNode_BlendSpacePlayerBase::StaticStruct()))
+			Gaits.Add(Property->ContainerPtrToValuePtr<FAnimNode_BlendSpacePlayerBase>(Linked));
+	TArray<float> BeforeTimes;
+	for (auto* Gait : Gaits) BeforeTimes.Add(Gait->GetAccumulatedTime());
+	float MinFoot = FLT_MAX, MaxFoot = -FLT_MAX;
+	for (int32 I=0; I<35; ++I)
+	{
+		Move(1);
+		const float Z = Player->GetMesh()->GetSocketTransform(TEXT("foot_l"), RTS_Component).GetLocation().Z;
+		MinFoot = FMath::Min(MinFoot, Z);
+		MaxFoot = FMath::Max(MaxFoot, Z);
+	}
+	bool bGaitAdvanced = false;
+	for (int32 I=0; I<Gaits.Num(); ++I)
+		bGaitAdvanced |= !FMath::IsNearlyEqual(Gaits[I]->GetAccumulatedTime(), BeforeTimes[I], .001f);
+	TestTrue(TEXT("Linked locomotion player advances during shooting"), bGaitAdvanced);
+	TestTrue(TEXT("Evaluated lower-body foot moves during upper-body shot"), MaxFoot - MinFoot > 1.f);
+	Move(25);
+	TestEqual(TEXT("Moving shot retains exactly one release cue"), CountArrows(), 1);
+	for (TActorIterator<ARPGBowArrowProjectile> It(World); It; ++It)
+	{
+		auto* Visual = It->FindComponentByClass<UStaticMeshComponent>();
+		if (!TestNotNull(TEXT("Actual projectile presentation"), Visual)) return false;
+		TestTrue(TEXT("Projectile glow is the independent Bow material"), Visual->GetMaterial(0) &&
+			Visual->GetMaterial(0)->GetPathName() == TEXT("/Game/Effects/Bow/M_BowShotGlow.M_BowShotGlow"));
+		TestEqual(TEXT("Cosmetic glow has no collision"), Visual->GetCollisionEnabled(), ECollisionEnabled::NoCollision);
+	}
+	Move(85);
+	TestFalse(TEXT("Moving shot completes without locking movement"), Active());
+	TestTrue(TEXT("Movement persisted across the shot"), FVector::Dist2D(Player->GetActorLocation(), BeforeMovingShot) > 200.f);
+	TestEqual(TEXT("Missed moving shot expires"), CountArrows(), 0);
+	TestEqual(TEXT("Miss does not damage target"), Target->Attributes()->GetCurrentHealth(), AfterHitHP);
+	ASC->RemoveLooseGameplayTag(LockTag);
+	Movement->StopMovementImmediately();
+	Movement->DisableMovement();
 
 	Press();
 	Tick(25);

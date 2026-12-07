@@ -20,7 +20,7 @@ SOURCE = "Attack_A/AS_Bow_Attack_A_1_All"
 DEST = "/Game/LocalRPGAnimations/Bow/Attack"
 SEQ = DEST + "/A_BowBasicShot"
 MONTAGE = DEST + "/AM_BowBasicShot"
-SHARED_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_PlayerSkill"
+SHARED_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_Player_HitReaction"
 INPUT_ROOT = "/Game/Blueprints/Character/Player/Input"
 ACTOR = "/Game/Blueprints/Weapon/BP_PlayerBow"
 BOW_LAYER = "/Game/Blueprints/Character/Player/Anim/AnimLayer/AnimLayer_Bow"
@@ -46,7 +46,9 @@ def guard(*paths):
 
 
 def slot_name():
-    return prop(prop(load(SHARED_MONTAGE), "slot_anim_tracks")[0], "slot_name")
+    name = prop(prop(load(SHARED_MONTAGE), "slot_anim_tracks")[0], "slot_name")
+    require(str(name) == "UpperBodySlot", "Existing shared upper-body slot contract changed")
+    return name
 
 
 def verify_clip():

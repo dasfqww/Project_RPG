@@ -13,6 +13,7 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
+#include "Materials/MaterialInterface.h"
 #include "RPGGameplayTags.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -44,6 +45,12 @@ ARPGBowArrowProjectile::ARPGBowArrowProjectile()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	ShotVisual->SetStaticMesh(Mesh.Object);
 	ShotVisual->SetRelativeScale3D(FVector(.42f, .045f, .045f));
+	ShotVisual->SetCastShadow(false);
+	// Independent emissive fantasy presentation. No collision, speed, or hit
+	// settings are changed by the visual treatment.
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glow(
+		TEXT("/Game/Effects/Bow/M_BowShotGlow.M_BowShotGlow"));
+	if (Glow.Succeeded()) ShotVisual->SetMaterial(0, Glow.Object);
 }
 
 void ARPGBowArrowProjectile::InitializeShot(APawn& Source, ARPGPlayerWeapon& Weapon, FGameplayAbilitySpecHandle Handle,

@@ -197,3 +197,20 @@ GAS의 LocalPredicted 몽타주 재생으로 입력한 플레이어의 연출을
 범위 밖: 실제 플레이어 직업 선택·서버 카탈로그/품목 지급, 별도 조준 자세/연속 사격·스킬, 최종 활·화살 아트/손 접촉 및 이동 사격 블렌딩, 패키지 쿠킹과 배포 권한 확인.
 
 검증: UE 5.8 Editor 정상 UHT/CPP/link 8작업 성공. 로컬 모션/몽타주와 Bow BP/IMC 저작 후 별도 저장본 검증에서 기존 왼손·자동 수납·Linked AnimLayer·장비 정의(DataValidation Valid 1)를 재확인했다. 원본에 설치된 실제 DLL과 원본 게임 콘텐츠를 새 에디터에서 실행한 결과 기본 사격 1/1 및 Animation 12/12 성공(검사 오류·경고 0), WeaponLoadout 5/5 성공(기존 fixture 경고 7건). 실제 BP/ABP와 장비 스냅샷 fixture에서 기존 입력 경로, 발사 전 취소, 단일 릴리즈, 서버 충돌 HP 감소, 중복 입력, 월드 장애물/아군 피해 차단, 장비 회수 및 몽타주 종료를 확인했다. 초기 독립 사본 입력 누락 및 BP의 레이어 참조 누락을 확인해 원래 BP를 기준으로 재저작했으며 최종 원본 설치본에서 Bow와 GreatSword 회귀가 통과했다. 공통 ABP·대검 BP/Layer·공용 InputConfig/대검 IMC·팩 원본의 SHA-256은 작업 전과 동일하다. 실제 GPU 화면 및 전용서버/원격 두 클라이언트의 자연 사격은 이번 검사의 범위가 아니다. 동일한 최종 DLL/장비를 사용하고 로컬 사격 모션만 제외한 독립 프로젝트에서 발동 거절·투사체 미생성 1/1 성공(오류·경고 0). 독립 Temp 3,738,998,461바이트 및 정션 67개를 정리했다(잔류 0). 결과 기록: `Saved/BuildChecks/BowBasicShot04/Completion.json`.
+
+## 13. 궁수 구현 5단계: 이동 중 기본 사격
+
+기존 기본 사격 시퀀스를 다시 저작하지 않고, 로컬 `AM_BowBasicShot`의 슬롯만 `FullBodySlot`에서 **`UpperBodySlot`**으로 변경한다. 공유 `ABP_Player`에는 이미 `Cached Locomotion`을 기반 포즈로, `Cached UpperBody`를 오버레이로 사용하는 본별 블렌드가 있다. 가속 중 이 블렌드를 선택하므로 Bow의 일반/타깃 고정 이동 프로필을 하체에 유지하면서 상체의 조준·사격 동작을 재생한다. 가속이 없는 상태에서는 기존 공유 그래프의 정지 사격 포즈를 사용한다. 별도 공통 ABP 수정, 새로운 직업 분기, 대검 그래프/슬롯 변경 및 추가 이동 제약은 없다.
+
+기존 사격의 시퀀스, 2.333초 길이, 1.22초 `BowShotRelease` 노티파이, 공격 속도 적용, GAS 서버 발사/피해 계약을 그대로 보존한다. 별도의 지속 조준 입력이나 차지·연속 사격 스킬은 이 단계에 포함하지 않는다. 새 로컬 설치는 `ConfigureBowBasicShot.py`의 기존 저작 단계에서 같은 상체 슬롯을 사용하며, 이전 FullBodySlot 설치는 `ConfigureBowMovingShot.py`의 독립 물리 프로젝트 `montage` 또는 `author` 단계로 전환할 수 있다.
+
+게임 내 화살의 기존 비충돌 임시 추상 트레이서 메시에 궁수 전용 unlit 발광 머티리얼 `/Game/Effects/Bow/M_BowShotGlow`를 적용한다. 다른 무기·스킬의 머티리얼을 변경하지 않고 색과 가시성만 개선한다. 투사체의 게임플레이 충돌, 피해·수명 및 서버 권위 경계는 불변이다. 기존 임시 활 외형과 왼손 부착/등 수납도 유지한다.
+
+`ConfigureBowMovingShot.py`는 공통 슬롯 및 기존 캐시/가속 블렌드 연결을 읽기 검증하고, 모션 및 릴리즈의 서명을 전후 비교한다. 로컬 몽타주는 기존 팩 파생 에셋 추적 제외 정책을 유지하고, 신규 독립 발광 머티리얼과 재현 스크립트는 게시한다.
+
+검증: 독립 UE 5.8 런타임의 두 제품 CPP 컴파일·모듈 링크 성공, 새 프로세스 저장본 서명/공통 그래프 일치. 실제 BP/ABP/무기 부여 fixture에서 타깃 고정 우측 이동 중 UpperBodySlot 가중치·FullBodySlot 미사용·하체 발 위치 변화 및 Linked BlendSpace의 평가 시간 진행, 이동 거리와 단일 릴리즈·미적중 수명·독립 발광 머티리얼의 비충돌을 확인했다. Animation12/12·Bow 사격1/1 오류/경고0, WeaponLoadout5/5 성공(기존 fixture 경고7).
+
+별도 Iris 전용 서버와 두 실제 BP_Player의 원격 소유/관찰 클라이언트(지연 35~65ms, 손실 0%)에서 소유자의 기존 Enhanced Input 이동·기본 공격을 자연 실행했다. 서버 HP 1000→975, 단일 게임 투사체; 서버/소유/관찰의 이동 중 상체 슬롯 평가와 하체 발 위치 변화 폭 각각 50.08/50.13/49.59 게임 cm, 양 원격 클라이언트 투사체 위치 복제·충돌 비활성·독립 발광 머티리얼 확인. 테스트용 장비 스냅샷과 적대 Pawn fixture이며 실제 서버 아이템 지급/직업 선택 또는 GPU 렌더 품질 검증은 아니다. 결과: `Saved/BuildChecks/BowMovingShot05/NativePrivate.result.json`, `NetworkRetry.result.json`.
+
+
+인계 재개 후 기존 검증 후보 두 CPP의 SHA 및 원본 설치 에셋 두 개의 SHA가 일치함을 확인했다. 정상 UE5.8.4 Editor UBT 1054작업 성공 및 실제 설치 DLL 12E65C8B…F97F에서 Bow1/1·Animation12/12·WeaponLoadout5/5 성공(기존 경고7, 실패0). 공통 ABP·대검/궁수 무기/레이어·입력·기본 모션 및 팩의 보호 해시 8개 불변. 정상 검증 임시 923,566바이트 정리(잔류0). 근거: Saved/BuildChecks/BowMovingShot05/NormalVerification.json.
