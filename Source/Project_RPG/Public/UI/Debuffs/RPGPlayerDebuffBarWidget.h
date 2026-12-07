@@ -21,6 +21,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="UI|Debuffs") void SetDebuffSource(UAbilitySystemComponent* Source);
 	/** Use the server-authored compact feed when the observed target has Minimal ASC replication. */
 	void SetTargetDebuffSource(URPGTargetDebuffComponent* Value);
+	/** For an owner-only party snapshot; no direct peer ASC or component binding. */
+	void SetExternalPresentation(const TArray<FRPGHUDDebuff>& Current, bool bResetOrder = false);
 	void RefreshPresentation();
 	const TArray<FRPGHUDDebuff>& GetDisplayedDebuffs() const { return Displayed; }
 protected:
@@ -47,5 +49,6 @@ private:
 	TArray<TWeakObjectPtr<URPGDebuffIconWidget>> IconPool;
 	TArray<FRPGHUDDebuff> Displayed;
 	TArray<FEntry> Entries;
+	bool bExternalPresentation = false;
 	float RefreshElapsed = 0.f;
 };

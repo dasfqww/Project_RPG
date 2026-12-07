@@ -7,6 +7,7 @@
 class UTextBlock;
 class UVerticalBox;
 class UProgressBar;
+class URPGPlayerDebuffBarWidget;
 
 /** Passive owner HUD; no input mode, focus, gameplay action or membership mutation. */
 UCLASS(Blueprintable)
@@ -39,6 +40,16 @@ protected:
 	void OnPartyPresentationUpdated();
 private:
 	void RefreshMembers();
+	struct FDebuffPanel
+	{
+		TWeakObjectPtr<UVerticalBox> Panel;
+		TWeakObjectPtr<URPGPlayerDebuffBarWidget> Icons;
+		TWeakObjectPtr<UTextBlock> CleanseHint;
+		int32 MemberSlot = INDEX_NONE;
+	};
+	FDebuffPanel AddDebuffPanel(UVerticalBox& Parent, int32 Index, bool bDesigner);
+	void RefreshDebuffPanels();
+	TArray<FDebuffPanel> DebuffPanels;
 	UPROPERTY(Transient) TArray<FRPGDungeonPartyCombatMember> Members;
 	UPROPERTY(Transient) TArray<FRPGDungeonPartyNotice> Notices;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> Header;

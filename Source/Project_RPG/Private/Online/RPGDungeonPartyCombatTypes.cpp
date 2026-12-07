@@ -1,4 +1,5 @@
 #include "Online/RPGDungeonPartyCombatTypes.h"
+#include "Component/Combat/RPGCombatControlComponent.h"
 
 FString FRPGDungeonPartyCombatPresentation::SanitizeDisplayName(const FString& Input)
 {
@@ -38,7 +39,8 @@ bool FRPGDungeonPartyCombatMember::operator==(const FRPGDungeonPartyCombatMember
 	return PlayerNumber == Other.PlayerNumber && MemberSlot == Other.MemberSlot && DisplayName == Other.DisplayName && bIsSelf == Other.bIsSelf
 		&& bHasHealth == Other.bHasHealth && CurrentHealth == Other.CurrentHealth && MaxHealth == Other.MaxHealth && State == Other.State
 		&& Presence == Other.Presence && bHasReconnectDeadline == Other.bHasReconnectDeadline
-		&& FMath::IsNearlyEqual(ReconnectEndServerTime, Other.ReconnectEndServerTime, .1);
+		&& FMath::IsNearlyEqual(ReconnectEndServerTime, Other.ReconnectEndServerTime, .1)
+		&& Debuffs == Other.Debuffs && CleanseUntilServerTime == Other.CleanseUntilServerTime;
 }
 
 bool FRPGDungeonPartyCombatSnapshot::operator==(const FRPGDungeonPartyCombatSnapshot& Other) const
@@ -67,6 +69,45 @@ void FRPGDungeonPartyCombatPresentation::SetVitals(FRPGDungeonPartyCombatMember&
 	Member.State = bDeathTag ? ERPGDungeonPartyCombatState::Incapacitated
 		: !Member.bHasHealth ? ERPGDungeonPartyCombatState::Unconfirmed
 		: Member.CurrentHealth <= 0.f ? ERPGDungeonPartyCombatState::Incapacitated : ERPGDungeonPartyCombatState::Alive;
+	if (Member.State != ERPGDungeonPartyCombatState::Alive) { Member.Debuffs.Reset(); Member.CleanseUntilServerTime = 0.; }
+}
+
+void FRPGDungeonPartyCombatPresentation::CaptureDebuffs(FRPGDungeonPartyCombatMember& Member,
+	const UAbilitySystemComponent* ASC, const URPGCombatControlComponent* Control, double ServerWorldTime)
+{
+	Member.Debuffs.Reset(); Member.CleanseUntilServerTime = 0.;
+	if (Member.Presence != ERPGDungeonPartyPresence::ServerObserved || Member.State != ERPGDungeonPartyCombatState::Alive
+		|| !Member.bHasHealth || !FMath::IsFinite(ServerWorldTime) || ServerWorldTime < 0.) return;
+	for (const auto& Item : RPGDebuffPresentation::Read(ASC, ServerWorldTime))
+	{
+		auto& Entry = Member.Debuffs.AddDefaulted_GetRef();
+		Entry.Kind = uint8(Item.Kind); Entry.StackCount = Item.StackCount; Entry.bTimed = Item.bTimed;
+		Entry.EndServerTime = Item.EndWorldTime; Entry.DurationSeconds = Item.DurationSeconds;
+	}
+	if (!Member.Debuffs.IsEmpty() && IsValid(Control)) Member.CleanseUntilServerTime = Control->GetCleanseableDebuffEndWorldTime();
+}
+
+TArray<FRPGHUDDebuff> FRPGDungeonPartyCombatPresentation::ReadDebuffs(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime)
+{
+	TArray<FRPGHUDDebuff> Out;
+	if (Member.Presence != ERPGDungeonPartyPresence::ServerObserved || Member.State != ERPGDungeonPartyCombatState::Alive
+		|| !Member.bHasHealth || !FMath::IsFinite(ServerWorldTime) || ServerWorldTime < 0.) return Out;
+	for (const auto& Entry : Member.Debuffs)
+	{
+		if (Entry.Kind >= uint8(ERPGHUDDebuffKind::Count) || Entry.StackCount <= 0) continue;
+		const double Remaining = Entry.bTimed ? Entry.EndServerTime - ServerWorldTime : 0.;
+		if (Entry.bTimed && (!FMath::IsFinite(Remaining) || Remaining <= 0.)) continue;
+		auto& Item = Out.AddDefaulted_GetRef();
+		Item.Kind = ERPGHUDDebuffKind(Entry.Kind); Item.StackCount = Entry.StackCount; Item.bTimed = Entry.bTimed;
+		Item.EndWorldTime = Entry.EndServerTime; Item.DurationSeconds = Entry.DurationSeconds; Item.RemainingSeconds = Remaining;
+	}
+	return Out;
+}
+
+bool FRPGDungeonPartyCombatPresentation::NeedsCleanse(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime)
+{
+	return (Member.CleanseUntilServerTime == -1. || (FMath::IsFinite(Member.CleanseUntilServerTime) && Member.CleanseUntilServerTime > ServerWorldTime))
+		&& !ReadDebuffs(Member, ServerWorldTime).IsEmpty();
 }
 
 float FRPGDungeonPartyCombatPresentation::HealthFraction(const FRPGDungeonPartyCombatMember& Member)

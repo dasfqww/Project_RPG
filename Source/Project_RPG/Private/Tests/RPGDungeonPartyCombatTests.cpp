@@ -1,5 +1,13 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Online/RPGDungeonPartyCombatTypes.h"
+#include "AbilitySystemComponent.h"
+#include "Attribute/RPGAttributeSet.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
+#include "Component/Combat/RPGCombatControlComponent.h"
+#include "GameplayEffect/RPGBurnEffect.h"
+#include "Tests/RPGCombatControlTestFixture.h"
+#include "Tests/RPGTestWorldCleanup.h"
+#include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Component/RPGDungeonPartyCombatComponent.h"
 #include "Components/TextBlock.h"
@@ -118,12 +126,12 @@ bool FRPGDungeonPartyCombatWidgetTest::RunTest(const FString&)
 	auto* Rows = Cast<UVerticalBox>(Widget->GetWidgetFromName(TEXT("DungeonPartyCombatRows")));
 	if (!TestNotNull(TEXT("Party health rows"), Rows)) return false;
 	TestEqual(TEXT("HUD root passes gameplay input while its bounded card scrolls"), Widget->GetVisibility(), ESlateVisibility::SelfHitTestInvisible);
-	if (!TestEqual(TEXT("Each member has a label and health wrapper"), Rows->GetChildrenCount(), 4)) return false;
+	if (!TestEqual(TEXT("Each member has a label, health wrapper and compact status panel"), Rows->GetChildrenCount(), 6)) return false;
 	TestTrue(TEXT("Known health has a visible bar"), Rows->GetChildAt(1)->IsVisible());
-	TestEqual(TEXT("Unknown health collapses the wrapper, not a fake empty bar"), Rows->GetChildAt(3)->GetVisibility(), ESlateVisibility::Collapsed);
+	TestEqual(TEXT("Unknown health collapses the wrapper, not a fake empty bar"), Rows->GetChildAt(4)->GetVisibility(), ESlateVisibility::Collapsed);
 	Snapshot.Members[1] = Known;
 	Widget->SetPartySnapshot(Snapshot);
-	TestTrue(TEXT("Late health readiness reveals the existing row"), Rows->GetChildAt(3)->IsVisible());
+	TestTrue(TEXT("Late health readiness reveals the existing row"), Rows->GetChildAt(4)->IsVisible());
 	auto* Feed = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("DungeonPartyCombatNotices")));
 	if (!TestNotNull(TEXT("Passive party notices"), Feed)) return false;
 	TestEqual(TEXT("No notifications leave no empty feed"), Feed->GetVisibility(), ESlateVisibility::Collapsed);
@@ -137,6 +145,92 @@ bool FRPGDungeonPartyCombatWidgetTest::RunTest(const FString&)
 	Snapshot.Members.Empty(); Widget->SetPartySnapshot(Snapshot);
 	TestEqual(TEXT("Cleared snapshot cannot retain previous member rows"), Rows->GetChildrenCount(), 0);
 	TestEqual(TEXT("A hidden party scope cannot retain notifications"), Feed->GetVisibility(), ESlateVisibility::Collapsed);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGDungeonPartyDebuffAuthorityTest, "ProjectRPG.Online.DungeonPartyCombat.DebuffAuthorityAndClock",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGDungeonPartyDebuffAuthorityTest::RunTest(const FString&)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()));
+	if (!TestNotNull(TEXT("Isolated world"), World)) return false;
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	ON_SCOPE_EXIT { RPGTestWorld::Destroy(World); };
+	World->InitializeActorsForPlay(FURL());
+	auto* Pawn = World->SpawnActor<ARPGStunTestCharacter>();
+	if (!TestNotNull(TEXT("Combat fixture"), Pawn)) return false;
+	auto* ASC = Pawn->GetAbilitySystemComponent();
+	auto* Control = Pawn->GetCombatControlComponent();
+	ASC->InitAbilityActorInfo(Pawn,Pawn);
+	ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxHealthAttribute(),100.f);
+	ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(),100.f);
+	Control->InitializeWithAbilitySystem(*ASC);
+	auto Add = [&](float Duration, bool bOwned)
+	{
+		auto Context = ASC->MakeEffectContext(); if (bOwned) Context.AddSourceObject(Control);
+		auto Spec = ASC->MakeOutgoingSpec(URPGAdditionalDebuffEffect::StaticClass(),1,Context);
+		Spec.Data->SetDuration(Duration,true); Spec.Data->DynamicGrantedTags.AddTag(RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Poison));
+		return ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data);
+	};
+	const auto Owned = Add(3.f,true); const auto Foreign = Add(8.f,false);
+	FRPGDungeonPartyCombatMember Member; Member.Presence = ERPGDungeonPartyPresence::ServerObserved;
+	FRPGDungeonPartyCombatPresentation::SetVitals(Member,true,100.f,100.f,false);
+	const double Now = World->GetTimeSeconds();
+	FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member,ASC,Control,Now);
+	const auto Active = FRPGDungeonPartyCombatPresentation::ReadDebuffs(Member,Now);
+	if (!TestEqual(TEXT("Two poison layers share one icon"), Active.Num(),1)) return false;
+	TestEqual(TEXT("Actual stack"), Active[0].StackCount,2);
+	TestTrue(TEXT("Owned effect warrants cleanse"), FRPGDungeonPartyCombatPresentation::NeedsCleanse(Member,Now));
+	TestFalse(TEXT("Expired owned layer does not recommend cleansing a longer foreign layer"), FRPGDungeonPartyCombatPresentation::NeedsCleanse(Member,Now+4.));
+	TestEqual(TEXT("Foreign layer remains visible at the later time"), FRPGDungeonPartyCombatPresentation::ReadDebuffs(Member,Now+4.).Num(),1);
+	const auto Prior = Member;
+	FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member,ASC,Control,Now+.1);
+	TestTrue(TEXT("Snapshot does not change just because display time advances"), Member==Prior);
+	ASC->RemoveActiveGameplayEffect(Owned); FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member,ASC,Control,Now);
+	TestFalse(TEXT("Foreign GE alone never claims cleanse eligibility"), FRPGDungeonPartyCombatPresentation::NeedsCleanse(Member,Now));
+	TestTrue(TEXT("Projection did not remove foreign GE"), ASC->GetActiveGameplayEffect(Foreign)!=nullptr);
+	Member.Presence = ERPGDungeonPartyPresence::ReconnectGrace;
+	TestTrue(TEXT("Disconnected member exposes no stale status"), FRPGDungeonPartyCombatPresentation::ReadDebuffs(Member,Now).IsEmpty());
+	FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member,ASC,Control,Now);
+	TestTrue(TEXT("Unknown/reconnecting capture is empty"), Member.Debuffs.IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGDungeonPartyAuthoredDebuffTest, "ProjectRPG.Online.DungeonPartyCombat.AuthoredDebuffRows",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGDungeonPartyAuthoredDebuffTest::RunTest(const FString&)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()));
+	if (!TestNotNull(TEXT("World"), World)) return false;
+	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+	ON_SCOPE_EXIT { RPGTestWorld::Destroy(World); };
+	UClass* Class = LoadClass<URPGDungeonPartyCombatWidget>(nullptr, TEXT("/Game/Blueprints/UI/Party/WBP_DungeonPartyCombat_LeftCenter.WBP_DungeonPartyCombat_LeftCenter_C"));
+	if (!TestNotNull(TEXT("Actual selected party WBP"), Class)) return false;
+	auto* Widget = CreateWidget<URPGDungeonPartyCombatWidget>(World,Class);
+	if (!TestNotNull(TEXT("Party WBP instance"), Widget)) return false;
+	FRPGDungeonPartyCombatSnapshot Snapshot;
+	FRPGDungeonPartyCombatMember Member; Member.MemberSlot=2; Member.Presence=ERPGDungeonPartyPresence::ServerObserved;
+	FRPGDungeonPartyCombatPresentation::SetVitals(Member,true,100.f,100.f,false);
+	FRPGTargetDebuffEntry Entry; Entry.Kind=uint8(ERPGHUDDebuffKind::Poison); Entry.StackCount=2; Entry.bTimed=true; Entry.EndServerTime=108.; Entry.DurationSeconds=8.;
+	Member.Debuffs.Add(Entry); Member.CleanseUntilServerTime=106.; Snapshot.Members.Add(Member);
+	auto* OriginalHealth = Widget->GetWidgetFromName(TEXT("PartyHealth0"));
+	Widget->SetPartySnapshot(Snapshot,100.); const auto Slate = Widget->TakeWidget();
+	auto* Body = Cast<UVerticalBox>(Widget->GetWidgetFromName(TEXT("PartyRowContent0")));
+	auto* Panel = Cast<UVerticalBox>(Widget->GetWidgetFromName(TEXT("PartyDebuffPanel0")));
+	auto* Icons = Cast<URPGPlayerDebuffBarWidget>(Widget->GetWidgetFromName(TEXT("PartyDebuffIcons0")));
+	auto* Hint = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("PartyCleanseHint0")));
+	if (!TestNotNull(TEXT("Authored row body"),Body) || !TestNotNull(TEXT("Runtime status panel"),Panel) || !TestNotNull(TEXT("Shared icon row"),Icons) || !TestNotNull(TEXT("Cleanse hint"),Hint)) return false;
+	TestTrue(TEXT("Original health remains unchanged and one panel appended below it"), OriginalHealth && Widget->GetWidgetFromName(TEXT("PartyHealth0"))==OriginalHealth && Body->GetChildrenCount()==3 && Body->GetChildAt(2)==Panel);
+	TestTrue(TEXT("Poison shows two stacks and cleanse hint"), Icons->GetDisplayedDebuffs().Num()==1 && Icons->GetDisplayedDebuffs()[0].StackCount==2 && Hint->IsVisible());
+	Widget->SetPartySnapshot(Snapshot,107.);
+	TestTrue(TEXT("Remaining foreign layer stays visible after cleanse deadline"), Panel->IsVisible() && Icons->GetDisplayedDebuffs().Num()==1);
+	TestEqual(TEXT("Expired cleanse hint is hidden"),Hint->GetVisibility(),ESlateVisibility::Collapsed);
+	Widget->SetPartySnapshot(Snapshot,109.);
+	TestEqual(TEXT("Expired status collapses the full panel"),Panel->GetVisibility(),ESlateVisibility::Collapsed);
+	Snapshot.Members[0].Presence=ERPGDungeonPartyPresence::ReconnectGrace; Widget->SetPartySnapshot(Snapshot,101.);
+	TestTrue(TEXT("Reconnecting row cannot resurrect cached effects"),Icons->GetDisplayedDebuffs().IsEmpty());
+	Snapshot.Members.Empty(); Widget->SetPartySnapshot(Snapshot,101.);
+	TestTrue(TEXT("Clear does not duplicate or retain previous rows"),Body->GetChildrenCount()==3 && Icons->GetDisplayedDebuffs().IsEmpty());
 	return true;
 }
 

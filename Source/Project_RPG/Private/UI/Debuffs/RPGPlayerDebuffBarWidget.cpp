@@ -24,16 +24,28 @@ void URPGPlayerDebuffBarWidget::UnbindController()
 }
 void URPGPlayerDebuffBarWidget::SetDebuffSource(UAbilitySystemComponent* Value)
 {
+	if (bExternalPresentation) Displayed.Reset();
+	bExternalPresentation = false;
 	bAutoBindOwningPawn = false; UnbindController();
 	if (Source.Get() != Value || TargetSource.IsValid()) Displayed.Reset();
 	TargetSource.Reset(); Source = Value; RefreshPresentation();
 }
 void URPGPlayerDebuffBarWidget::SetTargetDebuffSource(URPGTargetDebuffComponent* Value)
 {
-	if (!bAutoBindOwningPawn && !Source.IsValid() && TargetSource.Get() == Value) return;
+	if (!bExternalPresentation && !bAutoBindOwningPawn && !Source.IsValid() && TargetSource.Get() == Value) return;
+	if (bExternalPresentation) Displayed.Reset();
+	bExternalPresentation = false;
 	bAutoBindOwningPawn = false; UnbindController();
 	if (TargetSource.Get() != Value || Source.IsValid()) Displayed.Reset();
 	Source.Reset(); TargetSource = Value; RefreshPresentation();
+}
+void URPGPlayerDebuffBarWidget::SetExternalPresentation(const TArray<FRPGHUDDebuff>& Current, bool bResetOrder)
+{
+	if (!bExternalPresentation || bResetOrder) Displayed.Reset();
+	bExternalPresentation = true; bAutoBindOwningPawn = false;
+	UnbindController(); Source.Reset(); TargetSource.Reset();
+	Displayed = RPGDebuffPresentation::StableOrder(Current, Displayed);
+	ApplyPresentation();
 }
 void URPGPlayerDebuffBarWidget::FollowOwner()
 {
@@ -74,6 +86,7 @@ void URPGPlayerDebuffBarWidget::NativeTick(const FGeometry& Geometry, float Delt
 }
 void URPGPlayerDebuffBarWidget::RefreshPresentation()
 {
+	if (bExternalPresentation) { ApplyPresentation(); return; }
 	const auto* World = GetWorld();
 	const auto Current = TargetSource.IsValid() ? TargetSource->ReadPresentation() : RPGDebuffPresentation::Read(Source.Get(), World ? World->GetTimeSeconds() : 0.);
 	Displayed = RPGDebuffPresentation::StableOrder(Current, Displayed);

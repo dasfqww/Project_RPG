@@ -11,6 +11,9 @@
 #include "Components/VerticalBoxSlot.h"
 #include "UI/HUD/RPGHUDLayout.h"
 #include "Components/ScrollBox.h"
+#include "Components/ScaleBox.h"
+#include "Components/ScaleBoxSlot.h"
+#include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
 
 TSharedRef<SWidget> URPGDungeonPartyCombatWidget::RebuildWidget()
 {
@@ -62,6 +65,7 @@ void URPGDungeonPartyCombatWidget::NativeConstruct()
 	bPresentationConstructed = true;
 	RefreshMembers();
 	OnPartyPresentationUpdated();
+	RefreshDebuffPanels();
 	SetIsFocusable(false);
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 }
@@ -70,6 +74,12 @@ void URPGDungeonPartyCombatWidget::NativeDestruct()
 {
 	bPresentationConstructed = false;
 	Members.Reset(); Notices.Reset(); DisplayServerWorldTime = 0.0; bLastKnownRoster = true;
+	for (auto& Entry : DebuffPanels)
+	{
+		if (Entry.Icons.IsValid()) Entry.Icons->SetExternalPresentation({}, true);
+		if (Entry.Panel.IsValid()) Entry.Panel->SetVisibility(ESlateVisibility::Collapsed);
+		Entry.MemberSlot = INDEX_NONE;
+	}
 	Super::NativeDestruct();
 }
 
@@ -86,6 +96,7 @@ void URPGDungeonPartyCombatWidget::SetPartySnapshot(const FRPGDungeonPartyCombat
 		SetIsFocusable(false);
 		SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	}
+	RefreshDebuffPanels();
 }
 
 FText URPGDungeonPartyCombatWidget::GetPartyHeaderText() const
@@ -122,6 +133,64 @@ float URPGDungeonPartyCombatWidget::GetPartyHealthFraction(const FRPGDungeonPart
 	return FRPGDungeonPartyCombatPresentation::HealthFraction(Member);
 }
 
+URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebuffPanel(UVerticalBox& Parent, int32 Index, bool bDesigner)
+{
+	const auto Name = [Index,bDesigner](const TCHAR* Prefix)
+	{
+		return bDesigner ? FName(*FString::Printf(TEXT("%s%d"), Prefix, Index)) : NAME_None;
+	};
+	FDebuffPanel Entry;
+	auto* Panel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), Name(TEXT("PartyDebuffPanel")));
+	Panel->SetVisibility(ESlateVisibility::Collapsed);
+	Parent.AddChildToVerticalBox(Panel)->SetPadding(FMargin(0.f, 3.f, 0.f, 4.f));
+	auto* Height = WidgetTree->ConstructWidget<USizeBox>(); Height->SetHeightOverride(34.f);
+	Panel->AddChildToVerticalBox(Height);
+	auto* Scale = WidgetTree->ConstructWidget<UScaleBox>(); Scale->SetStretch(EStretch::ScaleToFit); Scale->SetStretchDirection(EStretchDirection::DownOnly);
+	Height->SetContent(Scale);
+	auto* Icons = WidgetTree->ConstructWidget<URPGPlayerDebuffBarWidget>(URPGPlayerDebuffBarWidget::StaticClass(), Name(TEXT("PartyDebuffIcons")));
+	Icons->SetExternalPresentation({}, true);
+	if (auto* ScaleSlot = Cast<UScaleBoxSlot>(Scale->AddChild(Icons)))
+	{
+		ScaleSlot->SetHorizontalAlignment(HAlign_Left); ScaleSlot->SetVerticalAlignment(VAlign_Top);
+	}
+	auto* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name(TEXT("PartyCleanseHint")));
+	Hint->SetText(NSLOCTEXT("RPGPartyCombat", "CleanseNeeded", "정화 필요"));
+	auto Font = Hint->GetFont(); Font.Size = 10; Hint->SetFont(Font);
+	Hint->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.72f,.33f)));
+	Hint->SetVisibility(ESlateVisibility::Collapsed);
+	Panel->AddChildToVerticalBox(Hint);
+	Entry.Panel = Panel; Entry.Icons = Icons; Entry.CleanseHint = Hint;
+	return Entry;
+}
+
+void URPGDungeonPartyCombatWidget::RefreshDebuffPanels()
+{
+	if (!WidgetTree) return;
+	if (!Rows && DebuffPanels.IsEmpty())
+	{
+		// The selected four-slot LeftCenter WBP owns its labels and HP widgets.
+		// Extend only its explicitly named row containers; arbitrary custom layouts stay untouched.
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			auto* Body = Cast<UVerticalBox>(GetWidgetFromName(FName(*FString::Printf(TEXT("PartyRowContent%d"), Index))));
+			DebuffPanels.Add(Body ? AddDebuffPanel(*Body, Index, true) : FDebuffPanel{});
+		}
+	}
+	for (int32 Index = 0; Index < DebuffPanels.Num(); ++Index)
+	{
+		auto& Entry = DebuffPanels[Index];
+		if (!Entry.Panel.IsValid() || !Entry.Icons.IsValid() || !Entry.CleanseHint.IsValid()) continue;
+		const auto* Member = Members.IsValidIndex(Index) ? &Members[Index] : nullptr;
+		const int32 MemberSlot = Member ? Member->MemberSlot : INDEX_NONE;
+		const auto Active = Member ? FRPGDungeonPartyCombatPresentation::ReadDebuffs(*Member, DisplayServerWorldTime) : TArray<FRPGHUDDebuff>{};
+		Entry.Icons->SetExternalPresentation(Active, Entry.MemberSlot != MemberSlot || !Member);
+		Entry.MemberSlot = MemberSlot;
+		Entry.Panel->SetVisibility(Active.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		Entry.CleanseHint->SetVisibility(Member && FRPGDungeonPartyCombatPresentation::NeedsCleanse(*Member, DisplayServerWorldTime)
+			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	}
+}
+
 void URPGDungeonPartyCombatWidget::RefreshMembers()
 {
 	if (!Rows || !Header) return;
@@ -129,7 +198,7 @@ void URPGDungeonPartyCombatWidget::RefreshMembers()
 	if (MemberLabels.Num() != Members.Num())
 	{
 		Rows->ClearChildren();
-		MemberLabels.Reset(); HealthBars.Reset();
+		MemberLabels.Reset(); HealthBars.Reset(); DebuffPanels.Reset();
 		for (int32 Index = 0; Index < Members.Num(); ++Index)
 		{
 			auto* Label = WidgetTree->ConstructWidget<UTextBlock>();
@@ -140,6 +209,7 @@ void URPGDungeonPartyCombatWidget::RefreshMembers()
 			auto* Bar = WidgetTree->ConstructWidget<UProgressBar>(); Height->SetContent(Bar);
 			Rows->AddChildToVerticalBox(Height)->SetPadding(FMargin(0.f, 0.f, 0.f, 10.f));
 			MemberLabels.Add(Label); HealthBars.Add(Bar);
+			DebuffPanels.Add(AddDebuffPanel(*Rows, Index, false));
 		}
 	}
 	for (int32 Index = 0; Index < Members.Num(); ++Index)

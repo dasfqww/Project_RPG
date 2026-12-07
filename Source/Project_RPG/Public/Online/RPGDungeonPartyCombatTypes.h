@@ -1,7 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "RPGDungeonPartyCombatTypes.generated.h"
+
+class UAbilitySystemComponent;
+class URPGCombatControlComponent;
 
 UENUM(BlueprintType)
 enum class ERPGDungeonPartyCombatState : uint8
@@ -68,6 +72,10 @@ struct PROJECT_RPG_API FRPGDungeonPartyCombatMember
 	UPROPERTY(BlueprintReadOnly) bool bHasReconnectDeadline = false;
 	/** Approximate display deadline in GameState server time. Zero is not an expulsion receipt. */
 	UPROPERTY(BlueprintReadOnly) double ReconnectEndServerTime = 0.0;
+	/** Owner-only combat display; no ASC pointer, effect handle, or peer identity. */
+	UPROPERTY() TArray<FRPGTargetDebuffEntry> Debuffs;
+	/** Absolute server-time deadline of an actual cleanse-owned layer; -1 is untimed. */
+	UPROPERTY() double CleanseUntilServerTime = 0.;
 
 	bool operator==(const FRPGDungeonPartyCombatMember& Other) const;
 };
@@ -95,6 +103,10 @@ struct PROJECT_RPG_API FRPGDungeonPartyCombatPresentation
 		const FString& SessionId, const FString& CharacterId, bool bAuthenticated);
 	static void SetVitals(FRPGDungeonPartyCombatMember& Member, bool bHasAttributes,
 		float CurrentHealth, float MaxHealth, bool bDeathTag);
+	static void CaptureDebuffs(FRPGDungeonPartyCombatMember& Member, const UAbilitySystemComponent* ASC,
+		const URPGCombatControlComponent* Control, double ServerWorldTime);
+	static TArray<FRPGHUDDebuff> ReadDebuffs(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime);
+	static bool NeedsCleanse(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime);
 	static FText MemberText(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime = 0.0);
 	static FText ReconnectText(const FRPGDungeonPartyCombatMember& Member, double ServerWorldTime);
 	static bool TryBuildReconnectDeadline(const FString& BackendObservedAt, const FString& BackendDeadline,

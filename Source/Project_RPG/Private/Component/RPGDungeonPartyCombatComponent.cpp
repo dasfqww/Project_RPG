@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGPlayer.h"
+#include "Component/Combat/RPGCombatControlComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
@@ -190,6 +191,9 @@ void URPGDungeonPartyCombatComponent::RefreshServerSnapshot()
 				bHasHealth ? ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentHealthAttribute()) : 0.f,
 				bHasHealth ? ASC->GetNumericAttribute(URPGAttributeSet::GetMaxHealthAttribute()) : 0.f,
 				ASC && ASC->GetAvatarActor() == Pawn && ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death));
+			// Existing exact same-session actor and avatar checks are the only source of peer status.
+			FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Row, bHasHealth ? ASC : nullptr,
+				bHasHealth ? Pawn->GetCombatControlComponent() : nullptr, World->GetTimeSeconds());
 			PublishRow(Cached, MoveTemp(Row));
 		}
 		if (bAmbiguous || !bHasSelf) { Next = {}; PendingNotices.Reset(); }

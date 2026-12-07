@@ -109,6 +109,8 @@ public:
 	int32 CleanseDebuffs();
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Combat|Status")
 	int32 CleanseDebuff(ERPGCombatEffectKind Kind);
+	/** Read-only authority presentation: latest active owned cleanseable expiry; -1 means untimed, 0 none. */
+	double GetCleanseableDebuffEndWorldTime() const;
 	/** Presentation sequence of real damage tick attempts, used by the bleed VFX. */
 	uint32 GetBleedPulse() const { return BleedPulse; }
 	UFUNCTION(BlueprintPure, Category="Combat|Status")

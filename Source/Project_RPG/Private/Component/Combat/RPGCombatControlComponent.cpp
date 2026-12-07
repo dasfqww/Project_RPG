@@ -226,6 +226,29 @@ int32 URPGCombatControlComponent::CleanseDebuffs()
 	return CleanseOwnedDebuffs({});
 }
 
+double URPGCombatControlComponent::GetCleanseableDebuffEndWorldTime() const
+{
+	const AActor* Owner = GetOwner();
+	const auto* ASC = BoundASC.Get();
+	const UWorld* World = GetWorld();
+	if (bEnding || !IsValid(Owner) || !Owner->HasAuthority() || !World || !IsValid(ASC)
+		|| ASC->GetAvatarActor() != Owner || !IsLivingAvatar(Owner)) return 0.;
+	const double Now = World->GetTimeSeconds();
+	double End = 0.;
+	// Use the same receiver ownership and effect definitions as CleanseOwnedDebuffs;
+	// a foreign GE with the same tag is not a promise that the cleanse can remove it.
+	for (const auto Handle : ASC->GetActiveEffects(FGameplayEffectQuery()))
+	{
+		const auto* Effect = ASC->GetActiveGameplayEffect(Handle);
+		if (!Effect || Effect->bIsInhibited || Effect->Spec.GetContext().GetSourceObject() != this
+			|| !OwnedDebuffKind(Effect->Spec).IsSet()) continue;
+		if (Effect->GetDuration() == FGameplayEffectConstants::INFINITE_DURATION) return -1.;
+		const double EndsAt = Effect->GetEndTime();
+		if (FMath::IsFinite(EndsAt) && EndsAt > Now) End = FMath::Max(End, EndsAt);
+	}
+	return End;
+}
+
 int32 URPGCombatControlComponent::CleanseDebuff(ERPGCombatEffectKind Kind)
 {
 	return CleanseOwnedDebuffs(Kind);

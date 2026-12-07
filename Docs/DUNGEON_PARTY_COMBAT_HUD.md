@@ -622,3 +622,11 @@ exit 0이다: `Saved/Tests/PartyRosterCompile/c7674c60d237409d938d145b22e86f31/`
 입력·Steam/Shipping은 별도다. 현재 실행 중인 에디터/Live Coding을 종료하지 않고 DLL도
 교체하지 않았다. 다음 정상 링크/재실행 후 집중 사례와 실제 2인 흐름에서 owner-only 수신·
 다른 세션 제외·체력/사망·접속/재도전 전환을 확인해야 한다. 기존 DLL/proof로 대체하지 않는다.
+
+## 파티원 디버프·정화 필요 표시 (2026-12-07)
+
+- 기존 수신자 owner-only `FRPGDungeonPartyCombatSnapshot`의 서버 관측 live/Alive 행에만 실제 ASC의 12종 활성 디버프 투영(종류, 중첩, 종료 서버시간, 기간)을 추가한다. 기존 exact session/identity/controller/avatar, revoked/inactive 검사를 그대로 사용하며 상대 GAS/개인 계정·캐릭터 식별자나 effect handle은 새로 노출하지 않는다. 재접속 대기·미확인·사망·범위 해제에는 빈 표시이며 기존 명단/권한/보상 판정은 바뀌지 않는다.
+- 정화 필요 표시는 `CleanseOwnedDebuffs`와 같은 receiver 소유 컨텍스트/효과 정의에 해당하는 활성·비억제 층의 최종 만료 시각을 기준으로 한다. 외부 GE가 같은 태그를 부여해도 정화 가능하다고 표시하지 않는다. 마지막 정화 가능 층의 기한 도달 이후 다른 층이 남아도 힌트는 사라진다. 서버의 실제 정화 호출, 소비, 권한을 UI가 실행하지 않는다.
+- 로컬 Controller의 기존 0.25초 GameState 시계 갱신마다 남은 시간과 힌트를 계산하고, 복제 스냅샷의 비교에는 안정적인 실제 종료 시각만 들어간다. 기존 네이티브 fallback과 실제 선택된 `WBP_DungeonPartyCombat_LeftCenter`의 `PartyRowContent0..3` HP 아래에 공용 아이콘 행을 축소 재사용한다. 다른 커스텀 WBP의 임의 자식이나 기존 저장 에셋·체력·입력 모드를 바꾸지 않는다. 비활성 패널은 Collapsed이며 같은 행 인덱스의 멤버 슬롯이 교체되면 이전 순서를 재사용하지 않는다.
+
+정상 UE5.8.4 Editor UHT/73작업 빌드 성공, 설치 DLL SHA256 `2FAA3CFF849B170A376540ABCA6C0DCAB57DFA7E47946B8543156902F5354F49`. Native 파티 8(기존 범위/명단/사용자 WBP 포함)+플레이어/보스 4+일반 NPC 1+정화1 = 14/14 Success, 검사 오류0(정화 검사의 기존 HTTP 연결 확인 timeout 경고1). 실제 저장 LeftCenter WBP의 원래 HP 자식 보존·단일 행 부착·중첩/정화 힌트·기한·재접속/범위 해제 및 권한 ASC의 소유/외부 GE 구분을 확인했다. 이번 변경의 신규 Iris/backend E2E 및 GPU 실행은 하지 않았다. 결과·명령·해시는 `Saved/BuildChecks/PartyDebuffHUD07/Completion.json`에 남겼다. 자기 Temp 2,787,446바이트, reparse/실행0이나 삭제 도구 정책 거절로 잔류했다.
