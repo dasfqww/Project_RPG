@@ -2,12 +2,15 @@
 
 
 #include "Character/RPGNonPlayerCharacter.h"
+#include "Character/RPGBossCharacter.h"
+#include "UI/Debuffs/RPGNPCDebuffRowWidget.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "Component/Combat/NPCCombatComponent.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
+#include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Engine/AssetManager.h"
@@ -52,6 +55,7 @@ ARPGNonPlayerCharacter::ARPGNonPlayerCharacter()
 	CombatContributionComponent = CreateDefaultSubobject<URPGCombatContributionComponent>(TEXT("CombatContributionComponent"));
 
 	NPCUIComponent = CreateDefaultSubobject<UNPCUIComponent>(TEXT("NPCUIComponent"));
+	TargetDebuffComponent = CreateDefaultSubobject<URPGTargetDebuffComponent>(TEXT("TargetDebuffComponent"));
 
 	NPCHealthWidgetComponent = CreateDefaultSubobject<UWidgetComponent>(TEXT("NPCHealthWidgetComponent"));
 	NPCHealthWidgetComponent->SetupAttachment(GetMesh());
@@ -158,6 +162,9 @@ void ARPGNonPlayerCharacter::BeginPlay()
 
 	if (URPGWidgetBase* HealthWidget=Cast<URPGWidgetBase>(NPCHealthWidgetComponent->GetUserWidgetObject()))
 	{
+		// Bosses use their existing top-screen health HUD, never a second overhead debuff row.
+		if (!IsA<ARPGBossCharacter>() && TargetDebuffComponent)
+			URPGNPCDebuffRowWidget::AttachBelowHealth(*NPCHealthWidgetComponent, *TargetDebuffComponent);
 		HealthWidget->InitNPCCreatedWidget(this);
 	}
 }

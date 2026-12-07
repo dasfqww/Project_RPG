@@ -9,7 +9,6 @@ class URPGBossTelegraphPresentationComponent;
 class URPGBossDashComponent;
 class URPGBossSummonComponent;
 class URPGBossSummonObjectiveComponent;
-class URPGTargetDebuffComponent;
 class UBrainComponent;
 struct FRPGBossState;
 
@@ -38,10 +37,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boss")
 	TObjectPtr<URPGBossSummonObjectiveComponent> BossSummonObjectiveComponent;
-
-	/** Client HUD projection; boss GAS remains in Minimal replication mode. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Boss|Presentation")
-	TObjectPtr<URPGTargetDebuffComponent> TargetDebuffComponent;
 
 protected:
 	virtual void BeginPlay() override;

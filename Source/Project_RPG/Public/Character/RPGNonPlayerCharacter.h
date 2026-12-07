@@ -13,6 +13,7 @@ class UWidgetComponent;
 class UBoxComponent;
 class UDataAsset_StartUpDataBase;
 class URPGCombatContributionComponent;
+class URPGTargetDebuffComponent;
 struct FStreamableHandle;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FRPGNPCStartUpDataReady);
@@ -60,6 +61,10 @@ public:
 	virtual UPawnUIComponent* GetPawnUIComponent() const override;
 
 	virtual UNPCUIComponent* GetNPCUIComponent()const;
+
+	/** Compact server-authored display feed; NPC GAS still uses Minimal replication. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NPC|Presentation")
+	TObjectPtr<URPGTargetDebuffComponent> TargetDebuffComponent;
 
 	
 

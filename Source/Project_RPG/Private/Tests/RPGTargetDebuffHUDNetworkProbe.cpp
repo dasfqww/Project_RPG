@@ -10,10 +10,14 @@
 #include "AbilitySystemComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGBossCharacter.h"
+#include "Components/WidgetComponent.h"
 #include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "Combat/RPGAdditionalDebuffTypes.h"
 #include "GameplayEffect/RPGBurnEffect.h"
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
+#include "UI/Debuffs/RPGNPCDebuffRowWidget.h"
+#include "UI/RPGWidgetBase.h"
+#include "Widgets/SWidget.h"
 #include "Misc/CommandLine.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
@@ -27,7 +31,8 @@ struct FProbe
     FString Directory;
     double Deadline = FPlatformTime::Seconds() + 300.;
     int32 Stage = 0;
-    TWeakObjectPtr<ARPGBossCharacter> Boss;
+    bool bNPCMode = FParse::Param(FCommandLine::Get(), TEXT("RPGTargetDebuffHUDNPC"));
+    TWeakObjectPtr<ARPGNonPlayerCharacter> Boss;
     TWeakObjectPtr<URPGPlayerDebuffBarWidget> Row;
     FActiveGameplayEffectHandle First, Second, Bleed;
     bool Has(const TCHAR* File) const { return IFileManager::Get().FileExists(*(Directory/File)); }
@@ -50,7 +55,8 @@ struct FProbe
         {
             if (!World.GetAuthGameMode() || World.GetAuthGameMode()->GetClass() != AGameModeBase::StaticClass()) return Fail(TEXT("Entry fixture required"));
             const FTransform Transform(FRotator::ZeroRotator, FVector(100,0,200));
-            Boss = World.SpawnActorDeferred<ARPGBossCharacter>(ARPGBossCharacter::StaticClass(), Transform,
+            UClass* TargetClass = bNPCMode ? ARPGNonPlayerCharacter::StaticClass() : ARPGBossCharacter::StaticClass();
+            Boss = World.SpawnActorDeferred<ARPGNonPlayerCharacter>(TargetClass, Transform,
                 nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
             if (!Boss.IsValid() || !Boss->TargetDebuffComponent) return Fail(TEXT("Boss spawn"));
             Boss->bAlwaysRelevant = true;
@@ -77,6 +83,7 @@ struct FProbe
         {
             auto* ASC = Boss->GetAbilitySystemComponent(); ASC->RemoveActiveGameplayEffect(First); ASC->RemoveActiveGameplayEffect(Bleed);
             Boss->TargetDebuffComponent->RefreshFromAuthority(); Stage=3;
+            if (bNPCMode && Boss->TargetDebuffComponent->IsComponentTickEnabled()) return Fail(TEXT("Idle NPC observer did not sleep"));
         }
         if (Stage == 3 && Has(TEXT("client-cleared")))
         {
@@ -87,15 +94,33 @@ struct FProbe
     }
     bool Client(UWorld& World)
     {
-        if (!Boss.IsValid()) for (TActorIterator<ARPGBossCharacter> It(&World); It; ++It) { Boss=*It; break; }
+        if (!Boss.IsValid()) for (TActorIterator<ARPGNonPlayerCharacter> It(&World); It; ++It)
+        {
+            if (bNPCMode == !It->IsA<ARPGBossCharacter>()) { Boss=*It; break; }
+        }
         if (!Boss.IsValid() || !Boss->TargetDebuffComponent || !Boss->GetAbilitySystemComponent()) return true;
         auto* PC=World.GetFirstPlayerController(); if (!PC || !PC->IsLocalController()) return true;
         if (!Row.IsValid())
         {
-            Row=CreateWidget<URPGPlayerDebuffBarWidget>(PC, URPGPlayerDebuffBarWidget::StaticClass());
+            if (bNPCMode)
+            {
+                // Native NPC fixture has no authored WidgetClass; assign the real existing WBP locally.
+                auto* Health = Boss->FindComponentByClass<UWidgetComponent>();
+                auto* HealthClass = LoadClass<URPGWidgetBase>(nullptr, TEXT("/Game/Blueprints/UI/NPCWidget/WBP_NPC_HealthBar.WBP_NPC_HealthBar_C"));
+                if (!Health || !HealthClass) return Fail(TEXT("NPC health widget fixture"));
+                Health->SetWidgetClass(HealthClass); Health->InitWidget();
+                auto* Overlay = URPGNPCDebuffRowWidget::AttachBelowHealth(*Health, *Boss->TargetDebuffComponent);
+                auto* View = Overlay ? Cast<URPGNPCDebuffRowWidget>(Overlay->GetUserWidgetObject()) : nullptr;
+                if (!View || Overlay->GetAttachParent()!=Health || Health->GetUserWidgetObject()->GetClass()!=HealthClass) return Fail(TEXT("NPC overhead row"));
+                View->TakeWidget(); Row=View->GetRow();
+                UE_LOG(LogTemp, Display, TEXT("TARGET_DEBUFF_HUD_NET_NPC_OVERHEAD Attached=1 OriginalHP=1"));
+            }
+            else
+            {
+                Row=CreateWidget<URPGPlayerDebuffBarWidget>(PC, URPGPlayerDebuffBarWidget::StaticClass());
+                if (Row.IsValid()) { Row->SetTargetDebuffSource(Boss->TargetDebuffComponent); Row->AddToViewport(); }
+            }
             if (!Row.IsValid()) return Fail(TEXT("Client widget"));
-            Row->SetTargetDebuffSource(Boss->TargetDebuffComponent);
-            Row->AddToViewport();
         }
         Row->RefreshPresentation();
         const auto& Items=Row->GetDisplayedDebuffs();

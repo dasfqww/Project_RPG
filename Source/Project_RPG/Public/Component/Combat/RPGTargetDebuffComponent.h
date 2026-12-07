@@ -1,8 +1,13 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
+#include "GameplayEffectTypes.h"
 #include "UI/Debuffs/RPGDebuffPresentation.h"
 #include "RPGTargetDebuffComponent.generated.h"
+
+class UAbilitySystemComponent;
+struct FGameplayEffectSpec;
+struct FActiveGameplayEffect;
 
 /** Presentation-only projection of the authoritative ASC, not replicated GameplayEffects. */
 USTRUCT()
@@ -37,6 +42,13 @@ public:
 	const TArray<FRPGTargetDebuffEntry>& GetSnapshot() const { return Snapshot; }
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
+	void ObserveASC(UAbilitySystemComponent* ASC);
+	void UnbindASC();
+	void OnEffectAdded(UAbilitySystemComponent*, const FGameplayEffectSpec&, FActiveGameplayEffectHandle);
+	void OnEffectRemoved(const FActiveGameplayEffect&);
+	TWeakObjectPtr<UAbilitySystemComponent> ObservedASC;
+	FDelegateHandle AddedHandle, RemovedHandle;
 	UPROPERTY(Replicated) TArray<FRPGTargetDebuffEntry> Snapshot;
 };

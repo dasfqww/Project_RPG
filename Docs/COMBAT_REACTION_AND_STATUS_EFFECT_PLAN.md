@@ -1797,3 +1797,13 @@ Vitals 사본에 새 자식을 저장·별도 Cmd 재로드/추가 저장0을 �
 동일 설치 DLL의 Iris 전용서버/원격 클라이언트(UDP19726, 80~160ms 지연·5% 패킷 손실)에서 권한 boss base의 직접 fixture GE를 사용했다. 원격 Minimal ASC 활성 GE 수0인데도 중독2층/218.912초 → 중독1층+출혈19.9042초 → 빈 UI를 관측했고 두 역할 종료0이다. 실제 BP 공격/자연 적중 또는 GPU 렌더링 검사는 아니다. 최초 native는 무관한 Hitreact 에셋 구조 오류 및 fixture의 자동 AI 빙의 ensure, 최초 network도 동일 fixture ensure로 실패했다. 격리 world 및 AI를 비활성화한 deferred fixture로 수정한 결과를 최종 성공으로 구분한다. 초기 `Visibility` 이름 충돌과 타 담당 Bow CPP/검사 두 컴파일 오류도 별도 기록했다.
 
 결과 및 검증 당시 해시·명령은 `Saved/BuildChecks/BossDebuffHUD06/Completion.json`, `NetworkProof.json`에 보존했다. 검증용 Temp는 67,618,628바이트, reparse point·자기 실행 잔류0을 확인했으나 안전 경로 확인 후 두 차례의 재귀 삭제 도구 호출이 정책에 의해 거절되어 삭제하지 못했다. 원본 Binaries/Intermediate 및 타 담당 입력은 변경·삭제하지 않았다.
+
+## 50. 일반 NPC 머리 위 디버프 표시 — 2026-12-07
+
+- 기존 `WBP_NPC_HealthBar` 에셋(Overlay 중앙의 190×18 HP 표시)이나 캐릭터 BP를 변경하지 않는다. 일반 NPC의 기존 HP `UWidgetComponent`와 동일한 장착 위치·위젯 공간·로컬 플레이어를 사용하는 비충돌 표시 전용 컴포넌트를 별도로 만들고, 실제 중앙 HP 표시 하단에서 4단위 아래로 정렬한다. 원래 HP 위젯의 클래스, draw size와 pivot을 변경하지 않는다. 보스는 기존 상단 HP HUD만 사용하므로 머리 위 디버프 행을 중복 추가하지 않는다.
+- 소형 행은 이미 만든 12종 디버프 아이콘·종료시간·스택·잔여시간 막대를 재사용한다. 38단위 높이 및 240~320단위 너비 내에서 축소하되 확대하지 않으며, 활성 상태가 없으면 그릴 아이콘도 없다. 재부착은 동일 NPC에서 하나의 행만 유지한다.
+- `TargetDebuffComponent`를 기존과 같은 기본 subobject 이름으로 NPC 기반 클래스에서 생성해 일반 NPC와 보스에 한 개씩 둔다. GAS는 기존 `Minimal` 복제를 유지하고 클라이언트는 권한 ASC를 직접 적용/변경하지 않는다. 권한 서버는 ASC add/remove 이벤트에서 관찰 틱을 깨우며, 활성 GE가 없는 동안에는 주기 조회를 쉬고 활성 GE가 존재할 때만 0.1초 주기로 중첩·만료·억제 상태를 확인한다. 표시 데이터가 달라졌을 때만 스냅샷을 갱신한다.
+
+정상 UE5.8.4 Editor 빌드 및 최종 설치 DLL `9CF31D0A0F757B0634645DF91A4DB063568C4637A1445A66DC0B500E1508A570`의 NPC UI와 기존 플레이어·보스 UI native 5/5 Success(검사 오류·경고0). 실제 저장 WBP의 원본 위젯 보존, 500×500 draw rect 내 중앙 18단위 HP 하단4단위 정렬, 별도 행·무충돌·중복 방지, 권한 GE 부여 시 idle 관찰 깨움 및 중첩2→1→0과 idle 복귀, 보스 단일 피드/상단 HUD 유지 확인. 최초 컴파일의 `Slot` shadow와 검사 API 오류 수정, 최초 native의 실제 작성 높이와 초기 Slate desired size 불일치 수정 후 통과했다.
+
+동일 설치 DLL을 로드한 Iris 전용서버와 원격 클라이언트(UDP19727, 80~160ms·5% loss)에서 일반 NPC native fixture와 기존 HP WBP를 사용해 실제 표시 행의 부착·원본 HP 유지, 원격 Minimal 활성 GE0에서 중독2/217.037초→중독1+출혈19.9532초→빈 행을 확인했다. 두 역할과 native 종료0. 운영 BP의 자연 공격 및 GPU 화면 확인은 이번 검증 범위가 아니다. 결과·명령·소스/모듈 해시는 `Saved/BuildChecks/NPCDebuffHUD07/Completion.json`, `NetworkProof.json`에 보존한다. 자기 Temp 6,509,446바이트, reparse/실행0이며 삭제 도구 정책 거절로 잔류했다. 원본 또는 다른 담당의 임시 파일은 변경·삭제하지 않았다.

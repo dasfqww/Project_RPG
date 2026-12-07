@@ -1,6 +1,5 @@
 #include "Character/RPGBossCharacter.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
-#include "Component/Combat/RPGTargetDebuffComponent.h"
 
 #include "AI/RPGBossAIComponent.h"
 #include "AI/RPGBossDefinition.h"
@@ -31,7 +30,6 @@ ARPGBossCharacter::ARPGBossCharacter()
 	BossDashComponent = CreateDefaultSubobject<URPGBossDashComponent>(TEXT("BossDashComponent"));
 	BossSummonComponent = CreateDefaultSubobject<URPGBossSummonComponent>(TEXT("BossSummonComponent"));
 	BossSummonObjectiveComponent = CreateDefaultSubobject<URPGBossSummonObjectiveComponent>(TEXT("BossSummonObjectiveComponent"));
-	TargetDebuffComponent = CreateDefaultSubobject<URPGTargetDebuffComponent>(TEXT("TargetDebuffComponent"));
 }
 
 void ARPGBossCharacter::BeginPlay()
