@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
@@ -153,19 +154,41 @@ void URPGPlayerDebuffBarWidget::ApplyPresentation()
 			Entries.Add({Item.Kind});
 		}
 	}
-	// Keep all 12 effects inside the authored 390-unit Vitals slot rather than overflowing into other HUDs.
-	const float CellWidth = FMath::Min(42.f, 390.f / FMath::Max(1, Displayed.Num()) - 5.f);
+	// Fit the actual allotted player slot, not its pre-layout CanvasPanelSlot
+	// defaults. Leave the authored anchors/offsets intact. The compact target
+	// and party hosts already provide their own scale boxes.
+	float RowWidth = 390.f;
+	if (bAutoBindOwningPawn && Cast<UCanvasPanelSlot>(Slot))
+	{
+		const FVector2D Allotted = GetCachedGeometry().GetLocalSize();
+		if (Allotted.X >= 32. && Allotted.Y >= 8.)
+		{
+			RowWidth = FMath::Min(RowWidth, float(Allotted.X));
+			// Keep the row's bottom edge above the mana bar even if the
+			// authored slot is shorter than the icon and timer together.
+			const FVector2D Translation(0., -FMath::Max(0., 58. - Allotted.Y));
+			if (!DebuffList->GetRenderTransform().Translation.Equals(Translation))
+				DebuffList->SetRenderTranslation(Translation);
+		}
+	}
+	const float CellWidth = FMath::Max(1.f, FMath::Min(42.f, RowWidth / FMath::Max(1, Displayed.Num()) - 5.f));
 	for (const auto& Item : Displayed)
 	{
 		const int32 Index = int32(Item.Kind);
 		if (!CellPool.IsValidIndex(Index)) continue;
-		if (bChanged && CellPool[Index])
+		if (CellPool[Index] && (bChanged || !FMath::IsNearlyEqual(CellPool[Index]->GetWidthOverride(), CellWidth)))
 		{
 			CellPool[Index]->SetWidthOverride(CellWidth);
 			if (auto* Size = IconSizePool[Index].Get())
 			{
 				const float IconWidth = FMath::Min(36.f, CellWidth);
 				Size->SetWidthOverride(IconWidth); Size->SetHeightOverride(IconWidth);
+			}
+			if (auto* Timer = TimerPool[Index].Get())
+			{
+				auto Font = Timer->GetFont();
+				const int32 FontSize = CellWidth < 24.f ? 10 : 12;
+				if (Font.Size != FontSize) { Font.Size = FontSize; Timer->SetFont(Font); }
 			}
 		}
 		if (auto* Time = TimerPool[Index].Get())

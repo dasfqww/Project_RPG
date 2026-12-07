@@ -15,6 +15,16 @@ public:
 		int32 Layer, const FWidgetStyle& Style, bool) const override
 	{
 		const FVector2D Size = G.GetLocalSize();
+		const FVector2D AbsoluteSize = G.GetAbsoluteSize();
+		// A screen-space WidgetComponent can paint its newly populated ScaleBox before
+		// the next layout pass. Do not submit an empty line batch to Slate in that frame.
+		if (!FMath::IsFinite(Size.X) || !FMath::IsFinite(Size.Y)
+			|| !FMath::IsFinite(AbsoluteSize.X) || !FMath::IsFinite(AbsoluteSize.Y)
+			|| Size.X <= UE_SMALL_NUMBER || Size.Y <= UE_SMALL_NUMBER
+			|| AbsoluteSize.X < 1. || AbsoluteSize.Y < 1.)
+		{
+			return Layer;
+		}
 		const FLinearColor Tint = Style.GetColorAndOpacityTint();
 		const FLinearColor Color = RPGDebuffPresentation::Color(Kind) * Tint;
 		FSlateDrawElement::MakeBox(List, Layer, G.ToPaintGeometry(), FCoreStyle::Get().GetBrush("WhiteBrush"),
@@ -22,8 +32,16 @@ public:
 		auto Line = [&](std::initializer_list<FVector2D> Points, FLinearColor Ink, float Width = 2.f)
 		{
 			TArray<FVector2D> Scaled;
-			for (const auto& P : Points) Scaled.Add(FVector2D(P.X * Size.X, P.Y * Size.Y));
-			FSlateDrawElement::MakeLines(List, Layer + 1, G.ToPaintGeometry(), Scaled, ESlateDrawEffect::None, Ink, true, Width);
+			for (const auto& P : Points)
+			{
+				const FVector2D Local(P.X * Size.X, P.Y * Size.Y);
+				// In particular, the countdown strip can shrink below a pixel just
+				// before expiration. Avoid coincident/subpixel line endpoints.
+				if (Scaled.IsEmpty() || FVector2D::DistSquared(G.LocalToAbsolute(Scaled.Last()), G.LocalToAbsolute(Local)) >= .25 * .25)
+					Scaled.Add(Local);
+			}
+			if (Scaled.Num() >= 2)
+				FSlateDrawElement::MakeLines(List, Layer + 1, G.ToPaintGeometry(), Scaled, ESlateDrawEffect::None, Ink, true, Width);
 		};
 		// Common dark-ruby frame marks a harmful effect; pictogram hue identifies the type.
 		Line({{.02,.02},{.98,.02},{.98,.98},{.02,.98},{.02,.02}}, FLinearColor(.65f,.17f,.21f,.95f) * Tint, 1.5f);
@@ -78,7 +96,7 @@ private:
 void URPGDebuffIconWidget::SetKind(ERPGHUDDebuffKind Value) { Kind = Value; if (Icon) Icon->SetKind(Kind); }
 void URPGDebuffIconWidget::SetRemainingFraction(float Value)
 {
-	Value = FMath::Clamp(Value, 0.f, 1.f);
+	Value = FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.f, 1.f) : 0.f;
 	if (FMath::IsNearlyEqual(RemainingFraction, Value, .001f)) return;
 	RemainingFraction = Value;
 	if (Icon) Icon->SetRemainingFraction(Value);
