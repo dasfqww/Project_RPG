@@ -11,7 +11,7 @@ class UStaticMeshComponent;
 
 /** Stylized game projectile; clients display replicated movement only. */
 UCLASS()
-class PROJECT_RPG_API ARPGBowArrowProjectile final : public ARPGProjectileBase
+class PROJECT_RPG_API ARPGBowArrowProjectile : public ARPGProjectileBase
 {
 	GENERATED_BODY()
 

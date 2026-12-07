@@ -214,3 +214,26 @@ GAS의 LocalPredicted 몽타주 재생으로 입력한 플레이어의 연출을
 
 
 인계 재개 후 기존 검증 후보 두 CPP의 SHA 및 원본 설치 에셋 두 개의 SHA가 일치함을 확인했다. 정상 UE5.8.4 Editor UBT 1054작업 성공 및 실제 설치 DLL 12E65C8B…F97F에서 Bow1/1·Animation12/12·WeaponLoadout5/5 성공(기존 경고7, 실패0). 공통 ABP·대검/궁수 무기/레이어·입력·기본 모션 및 팩의 보호 해시 8개 불변. 정상 검증 임시 923,566바이트 정리(잔류0). 근거: Saved/BuildChecks/BowMovingShot05/NormalVerification.json.
+
+## 14. 궁수 구현 6단계: 첫 장착 스킬 후퇴 사격
+
+후퇴 사격(`Player.Ability.Skill.Bow.RetreatShot`)은 기본 이동 사격과 별개인 첫 직업 소유 장착 스킬이다. `URPGBowRetreatShotAbility`는 기존 `URPGGameplayAbility_SkillContainer`와 Instant 실행·카메라/타깃 고정 방향 정책을 사용한다. 무기 BP에 추가 Ability를 부여하지 않으며 클래스 소속·습득·현재 슬롯·활 장비 조건을 공통 서버 승인 경로로 검사한다. 기존 8개 퀵스킬 입력/쿨다운을 사용하고 `IMC_Bow`, 공통 ABP, 대검 Ability 및 에셋은 수정하지 않는다.
+
+| 항목 | 개발용 초기 계약 |
+|---|---|
+| 애니메이션 | `Bow/Attack_Jump/AS_Bow_Attack_Jump_B`를 Manny에 리타게팅한 `A_BowRetreatShot` |
+| 몽타주 | `AM_BowRetreatShot`, FullBodySlot, 1.667초(기존 공격 속도 적용), 0.75초 `BowRetreatShotRelease` |
+| 이동 | 원본 리타게팅 Root의 수평 후방 이동 약 649 게임 cm를 320 게임 cm로 스케일. 기존 CharacterMovement의 Root Motion 및 캡슐 충돌로 이동, 벽을 통과하는 위치 강제 변경 없음 |
+| 피해/대기시간 | 잠정 게임 피해 스칼라 30, 기본 재사용 대기시간 6초, 초기 개발용 마나 소비 0·고유 자원 획득 0. 무적/회피 판정은 부여하지 않음 |
+
+발동에는 살아 있고 지면에 있는 캐릭터, 활성 스냅샷의 본인 활, 유효한 FullBodySlot Root Motion 몽타주, 현재 직업 소속·습득·편성, 기존 GAS 행동/쿨다운 승인이 필요하다. 기존 제어 상태, 이동 불가/다른 Root Motion, 사망, 무기 장비 해제에서는 후퇴 동작을 거절한다. 클래스로부터 부여받은 Spec의 SourceObject는 Pawn이며, 시전마다 실제 활성 활과 몽타주 인스턴스를 기록한다. 서버 자신의 몽타주 이벤트와 스켈레탈 메시, 인스턴스 ID가 모두 일치할 때만 단일 게임 투사체를 생성한다. 클라이언트 적중 보고를 받지 않는다. 기본 사격의 궁수 전용 발광 외형·복제·비충돌 클라이언트 표현을 재사용하고, 충돌/가드/적대 판정 및 공통 SkillContainer의 활성화 봉인 피해·보스 인카운터 승인 경로를 사용한다. 취소·사망·활 회수·직업 권한 상실 후 다음 피해를 승인하지 않으며 몽타주 종료 때 남은 스킬 투사체를 제거한다.
+
+`Scripts/Editor/ConfigureBowRetreatShot.py`의 `animation` → `skill` → `verify` 단계는 명시적으로 선택한 독립 물리 프로젝트에서만 신규 로컬 7개 패키지를 작성·검사한다. 공유 스킬 테이블은 읽기만 하고 별도 `DT_BowRetreatShot`의 단일 행, 스킬 정의, Ability BP, 클래스 정의 `BowArcher`, 개발 프로필을 작성한다. 유료 애니메이션 파생 에셋의 공개 하드 참조를 남기지 않기 위해 이 프로필 그래프 전체는 `/Game/LocalRPGAnimations/Bow/Skills/RetreatShot` 아래에 두고 기존 Git 제외 정책을 유지한다. 네이티브 구현·재현 저작 스크립트는 게시한다.
+
+개발 확인 경로는 기존 미인증 개발 클래스 프로필 옵션 `-RPGDevelopmentClassProfile=/Game/LocalRPGAnimations/Bow/Skills/RetreatShot/DA_Bow_Development.DA_Bow_Development`와 개발용 활 장비를 함께 사용하는 것이다. 프로필이 명시적으로 후퇴 사격 레벨1을 습득시켜 첫 퀵스킬 슬롯에 장착한다. 프로덕션 생성 기본 슬롯은 비어 있으며, 프로덕션 캐릭터 선택/백엔드 카탈로그·습득/등록·쿠킹은 이번 초기 구현에 포함하지 않는다.
+
+독립 검증: UE5.8.4 UHT/CPP/link, 새 프로세스 애니메이션/스킬·직업·프로필 데이터 Valid3. 실제 공유 ABP 및 BP_Player의 메시 변환, Bow 장비 스냅샷, 기존 직업 및 퀵슬롯 복원 fixture에서 실제 캡슐 이동 X0→-308.53, 발사 시점 X-131.97, 적 HP1000→970, 단일 발사, 중복 입력·잘못된 활성 장비/미편성 거절, 클래스 쿨다운, 발사 전 취소 및 벽 충돌 차단을 확인했다. Bow2/2·Animation12/12·WeaponLoadout5/5 성공(Loadout 기존 fixture 경고7). 결과: `Saved/BuildChecks/BowRetreatShot06/NativeRetry.result.json`, `Reload.json`.
+
+별도 Iris 전용 서버 및 원격 소유/관찰 2클라이언트(35~65ms 지연, 손실 0%)에서 기존 퀵스킬 슬롯 입력 경로로 시전했다. 서버 HP1000→970, 실제 후퇴 캡슐 307.89 게임 cm, 서버·원격 각 단일 투사체 및 원격 위치 복제/충돌 비활성 확인. 최초 준비 시간 초과와 다음 fixture의 활 액터 복제 누락은 제품 코드가 아니라 검사 생성 경로에서 수정했다. 근거: Saved/BuildChecks/BowRetreatShot06/NetworkFinal.result.json. 기존 서버 영속 아이템 지급이나 GPU 화면 품질 검증은 아니다.
+
+원본 설치 후 정상 UE5.8.4 Editor UHT/10작업 빌드 성공, 실제 설치 DLL B638806A…1A2E의 새 프로세스에서 Bow2/2·Animation12/12·WeaponLoadout5/5 통과(기존 fixture 경고7, 오류0). 후퇴 사격 단독 검사 경고/오류0, 실제 캡슐/발사/HP 결과가 독립 검사와 동일했다. 원본 소스 6개/로컬 에셋 7개 해시 일치 및 보호 입력 8개 불변을 확인했다. 독립 Temp3,664,671,419바이트·정션52와 정상 Temp443,298바이트를 정리했다(잔류0). 근거: Saved/BuildChecks/BowRetreatShot06/NormalVerification.json.
