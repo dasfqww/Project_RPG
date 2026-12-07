@@ -3,6 +3,7 @@
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
 #include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
 #include "Ability/RPGComboSkillAbility.h"
+#include "Ability/Player/RPGBowBasicShotAbility.h"
 #include "Animation/AnimClassInterface.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
@@ -133,7 +134,9 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Bow owns its authored layer"), Weapon->PlayerWeaponData.WeaponAnimLayerToLink.Get(), BowClass);
 	TestEqual(TEXT("Existing sword remains its own family"), Sword->PlayerWeaponData.WeaponAnimLayerToLink.Get(), GreatSwordClass);
 	TestEqual(TEXT("Bow actor identity"), Weapon->GetWeaponType(), ERPGGladiatorWeaponType::Bow);
-	TestTrue(TEXT("Placeholder has no weapon abilities"), Weapon->PlayerWeaponData.DefaultWeaponAbilities.IsEmpty()
+	TestTrue(TEXT("Bow has one independent basic-shot ability and no sword specials"),
+		Weapon->PlayerWeaponData.DefaultWeaponAbilities.Num() == 1
+		&& Weapon->PlayerWeaponData.DefaultWeaponAbilities[0].AbilityToGrant == URPGBowBasicShotAbility::StaticClass()
 		&& Weapon->PlayerWeaponData.SpecialWeaponAbilities.IsEmpty());
 	TestTrue(TEXT("Actual saved cosmetic mesh assigned"), Weapon->GetWeaponMesh()->GetStaticMesh() != nullptr);
 	TestEqual(TEXT("Cosmetic root collision disabled"), Weapon->GetWeaponMesh()->GetCollisionEnabled(), ECollisionEnabled::NoCollision);

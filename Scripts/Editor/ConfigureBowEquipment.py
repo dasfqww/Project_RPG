@@ -9,6 +9,7 @@ explicit physical RPG_BOW_PRIVATE_ROOT and never overwrites content.
 import json
 import math
 import os
+import sys
 from pathlib import Path
 import unreal as ue
 
@@ -182,8 +183,17 @@ def verify_equipment():
         require(cdo.get_editor_property(name).get_collision_enabled() == ue.CollisionEnabled.NO_COLLISION, "Cosmetic prop must have no collision")
     data = cdo.get_editor_property("player_weapon_data")
     require(data.get_editor_property("weapon_anim_layer_to_link") == load(LAYER).generated_class(), "Wrong equipment layer")
-    require(not data.get_editor_property("default_weapon_abilities") and not data.get_editor_property("special_weapon_abilities")
-            and data.get_editor_property("weapon_input_mapping_context") is None, "Placeholder must not grant attack/input")
+    # Stage 2 remains reproducible in a fresh private project. Stage 4 extends
+    # the same cosmetic actor with one actual weapon-granted basic shot.
+    attack_grants = data.get_editor_property("default_weapon_abilities")
+    if attack_grants:
+        sys.path.insert(0, str(Path(__file__).parent))
+        from ConfigureBowBasicShot import verify_equipment as verify_basic_shot
+        verify_basic_shot()
+    else:
+        require(not data.get_editor_property("special_weapon_abilities")
+                and data.get_editor_property("weapon_input_mapping_context") is None,
+                "Unconfigured placeholder must not grant attack/input")
     require(definition.get_editor_property("item_tag").export_text() == make_tag(ITEM_TAG).export_text()
             and definition.get_editor_property("item_category") == ue.ItemCategory.EQUIP
             and definition.get_editor_property("max_stack_size") == 1, "Wrong development item identity")
@@ -214,7 +224,7 @@ def verify_equipment():
     problems, validation = ue.get_editor_subsystem(ue.EditorValidatorSubsystem).validate_assets_with_settings([asset_data], settings)
     require(not problems and validation.get_editor_property("num_valid") == 1, "Bow item definition failed engine validation")
     return {"actor": ACTOR, "item": ITEM, "layer": LAYER, "drawn": "hand_l", "stowed": "WeaponBackSocket",
-            "legacy_sword_montage": False, "attack_abilities": 0, "server_catalog_registered": False,
+            "legacy_sword_montage": False, "attack_abilities": len(attack_grants), "server_catalog_registered": False,
             "definition_valid": True}
 
 
