@@ -143,11 +143,13 @@ URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebu
 	auto* Panel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), Name(TEXT("PartyDebuffPanel")));
 	Panel->SetVisibility(ESlateVisibility::Collapsed);
 	Parent.AddChildToVerticalBox(Panel)->SetPadding(FMargin(0.f, 3.f, 0.f, 4.f));
-	auto* Height = WidgetTree->ConstructWidget<USizeBox>(); Height->SetHeightOverride(34.f);
-	Panel->AddChildToVerticalBox(Height);
+	// A fixed 34-unit host shrank all twelve debuffs to near-unreadable size.
+	// Let the shared presentation reserve a second six-column row when needed.
+	// DownOnly remains a guard for unusually narrow designer-authored cards.
 	auto* Scale = WidgetTree->ConstructWidget<UScaleBox>(); Scale->SetStretch(EStretch::ScaleToFit); Scale->SetStretchDirection(EStretchDirection::DownOnly);
-	Height->SetContent(Scale);
+	Panel->AddChildToVerticalBox(Scale);
 	auto* Icons = WidgetTree->ConstructWidget<URPGPlayerDebuffBarWidget>(URPGPlayerDebuffBarWidget::StaticClass(), Name(TEXT("PartyDebuffIcons")));
+	Icons->UsePartyLayout();
 	Icons->SetExternalPresentation({}, true);
 	if (auto* ScaleSlot = Cast<UScaleBoxSlot>(Scale->AddChild(Icons)))
 	{
@@ -155,10 +157,11 @@ URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebu
 	}
 	auto* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name(TEXT("PartyCleanseHint")));
 	Hint->SetText(NSLOCTEXT("RPGPartyCombat", "CleanseNeeded", "정화 필요"));
-	auto Font = Hint->GetFont(); Font.Size = 10; Hint->SetFont(Font);
-	Hint->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.72f,.33f)));
+	auto Font = Hint->GetFont(); Font.Size = 12; Hint->SetFont(Font);
+	Hint->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.80f,.44f)));
+	Hint->SetShadowColorAndOpacity(FLinearColor::Black); Hint->SetShadowOffset(FVector2D(1,1));
 	Hint->SetVisibility(ESlateVisibility::Collapsed);
-	Panel->AddChildToVerticalBox(Hint);
+	Panel->AddChildToVerticalBox(Hint)->SetPadding(FMargin(0,2,0,0));
 	Entry.Panel = Panel; Entry.Icons = Icons; Entry.CleanseHint = Hint;
 	return Entry;
 }

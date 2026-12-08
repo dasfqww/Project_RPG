@@ -1,6 +1,8 @@
 #include "UI/Debuffs/RPGDebuffIconWidget.h"
+#include "Engine/Texture2D.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Widgets/SLeafWidget.h"
 
 class SRPGDebuffIcon : public SLeafWidget
@@ -8,8 +10,29 @@ class SRPGDebuffIcon : public SLeafWidget
 public:
 	SLATE_BEGIN_ARGS(SRPGDebuffIcon) {} SLATE_END_ARGS()
 	void Construct(const FArguments&) {}
-	void SetKind(ERPGHUDDebuffKind Value) { Kind = Value; Invalidate(EInvalidateWidgetReason::Paint); }
-	void SetRemainingFraction(float Value) { RemainingFraction = Value; Invalidate(EInvalidateWidgetReason::Paint); }
+	void SetAtlas(UTexture2D* Texture)
+	{
+		AtlasBrush.SetResourceObject(Texture);
+		AtlasBrush.DrawAs = ESlateBrushDrawType::Image;
+		AtlasBrush.ImageType = ESlateBrushImageType::FullColor;
+	}
+	void SetKind(ERPGHUDDebuffKind Value)
+	{
+		Kind = Value;
+		// The authored 1448x1086 sheet has four equal columns and measured row seams.
+		// Inset by two texels to keep linear sampling away from adjacent artwork.
+		const int32 Index = FMath::Clamp(int32(Value), 0, int32(ERPGHUDDebuffKind::Count)-1);
+		constexpr float Rows[] = {0.f, 360.f, 698.f, 1086.f};
+		const int32 Col = Index % 4, Row = Index / 4;
+		AtlasBrush.SetUVRegion(FBox2f(FVector2f((362.f*Col+2.f)/1448.f, (Rows[Row]+2.f)/1086.f),
+			FVector2f((362.f*(Col+1)-2.f)/1448.f, (Rows[Row+1]-2.f)/1086.f)));
+		Invalidate(EInvalidateWidgetReason::Paint);
+	}
+	void SetTiming(float Fraction, bool bExpiring, double ArrivalTime)
+	{
+		RemainingFraction = Fraction; bNearExpiry = bExpiring; LastArrivalTime = ArrivalTime;
+		Invalidate(EInvalidateWidgetReason::Paint);
+	}
 	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(36,36); }
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& List,
 		int32 Layer, const FWidgetStyle& Style, bool) const override
@@ -26,9 +49,29 @@ public:
 			return Layer;
 		}
 		const FLinearColor Tint = Style.GetColorAndOpacityTint();
-		const FLinearColor Color = RPGDebuffPresentation::Color(Kind) * Tint;
-		FSlateDrawElement::MakeBox(List, Layer, G.ToPaintGeometry(), FCoreStyle::Get().GetBrush("WhiteBrush"),
-			ESlateDrawEffect::None, FLinearColor(.025f,.035f,.055f,.94f) * Tint);
+		const FLinearColor Accent = RPGDebuffPresentation::Color(Kind);
+		const FLinearColor Color = Accent * Tint;
+		const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+		auto Box = [&](int32 AtLayer, float X, float Y, float W, float H, FLinearColor Ink, const FSlateBrush* Brush)
+		{
+			if (W <= 0.f || H <= 0.f) return;
+			FSlateDrawElement::MakeBox(List, AtLayer, G.ToPaintGeometry(FVector2f(Size.X*W,Size.Y*H),
+				FSlateLayoutTransform(FVector2f(Size.X*X,Size.Y*Y))), Brush, ESlateDrawEffect::None, Ink * Tint);
+		};
+		const double Now = FPlatformTime::Seconds();
+		const float Arrival = LastArrivalTime >= 0. ? float(FMath::Clamp(1. - (Now-LastArrivalTime)/.85,0.,1.)) : 0.f;
+		// Low-frequency warning pulse, preserving the artwork and timer contrast.
+		const float Warning = bNearExpiry ? .68f + .32f * FMath::Sin(float(Now - FMath::FloorToDouble(Now)) * 2.f * UE_PI) : 0.f;
+		FLinearColor Frame = FLinearColor::LerpUsingHSV(FLinearColor(.25f,.16f,.16f), Accent, .45f);
+		if (bNearExpiry) Frame = FMath::Lerp(FLinearColor(.72f,.24f,.035f), FLinearColor(1.f,.76f,.22f), Warning);
+		if (Arrival > 0.f) Frame = FMath::Lerp(Frame, FLinearColor(1.f,.93f,.68f), Arrival);
+		Box(Layer, 0,0,1,1, FLinearColor(.009f,.008f,.012f,.98f), White);
+		Box(Layer, .035f,.035f,.93f,.93f, Frame, White);
+		Box(Layer+1, .075f,.075f,.85f,.85f, FLinearColor(.025f,.035f,.055f,.98f), White);
+		if (AtlasBrush.GetResourceObject())
+		{
+			Box(Layer+2, .075f,.075f,.85f,.85f, FLinearColor::White, &AtlasBrush);
+		}
 		auto Line = [&](std::initializer_list<FVector2D> Points, FLinearColor Ink, float Width = 2.f)
 		{
 			TArray<FVector2D> Scaled;
@@ -43,9 +86,8 @@ public:
 			if (Scaled.Num() >= 2)
 				FSlateDrawElement::MakeLines(List, Layer + 1, G.ToPaintGeometry(), Scaled, ESlateDrawEffect::None, Ink, true, Width);
 		};
-		// Common dark-ruby frame marks a harmful effect; pictogram hue identifies the type.
-		Line({{.02,.02},{.98,.02},{.98,.98},{.02,.98},{.02,.02}}, FLinearColor(.65f,.17f,.21f,.95f) * Tint, 1.5f);
-		switch (Kind)
+		// Keep the original silhouette fallback for missing/unavailable artwork.
+		if (!AtlasBrush.GetResourceObject()) switch (Kind)
 		{
 		case ERPGHUDDebuffKind::Poison:
 			Line({{.32,.19},{.68,.19},{.68,.35},{.83,.67},{.73,.81},{.27,.81},{.17,.67},{.32,.35},{.32,.19}},Color);
@@ -82,24 +124,46 @@ public:
 		default:
 			Line({{.16,.55},{.34,.55},{.42,.27},{.55,.76},{.65,.45},{.84,.45}},Color); break;
 		}
-		// The remaining-time strip is purely presentation, based on the latest active layer.
-		Line({{.06,.94},{.94,.94}}, FLinearColor(.15f,.13f,.17f,1.f) * Tint, 2.f);
-		if (RemainingFraction > 0.f)
-			Line({{.06,.94},{.06+.88*RemainingFraction,.94}}, Color, 2.f);
-		return Layer + 1;
+		// Bottom countdown rail stays readable even over bright artwork. New and<br>
+		// expiring effects have a stronger edge, without scaling/moving the slot.
+		Box(Layer+3, .075f,.86f,.85f,.065f, FLinearColor(.014f,.012f,.019f,.98f), White);
+		Box(Layer+4, .075f,.86f,.85f*RemainingFraction,.065f, bNearExpiry ? FLinearColor(1.f,.68f,.16f) : Accent, White);
+		if (Arrival > 0.f)
+		{
+			const FLinearColor Glint(1.f,.94f,.72f,Arrival);
+			Box(Layer+4, .035f,.035f,.33f,.05f, Glint, White);
+			Box(Layer+4, .035f,.035f,.05f,.33f, Glint, White);
+			Box(Layer+4, .635f,.915f,.33f,.05f, Glint, White);
+			Box(Layer+4, .915f,.635f,.05f,.33f, Glint, White);
+		}
+		return Layer + 4;
 	}
 private:
 	ERPGHUDDebuffKind Kind = ERPGHUDDebuffKind::Slow;
 	float RemainingFraction = 1.f;
+	bool bNearExpiry = false;
+	double LastArrivalTime = -1.;
+	FSlateBrush AtlasBrush;
 };
 
+URPGDebuffIconWidget::URPGDebuffIconWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+{
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Assets/Textures/UI/Debuffs/T_DebuffAtlas.T_DebuffAtlas"));
+	Atlas = Artwork.Object;
+}
 void URPGDebuffIconWidget::SetKind(ERPGHUDDebuffKind Value) { Kind = Value; if (Icon) Icon->SetKind(Kind); }
-void URPGDebuffIconWidget::SetRemainingFraction(float Value)
+void URPGDebuffIconWidget::SetTiming(float Value, bool bExpiring, bool bNewlyApplied)
 {
 	Value = FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.f, 1.f) : 0.f;
-	if (FMath::IsNearlyEqual(RemainingFraction, Value, .001f)) return;
+	if (bNewlyApplied) LastArrivalTime = FPlatformTime::Seconds();
 	RemainingFraction = Value;
-	if (Icon) Icon->SetRemainingFraction(Value);
+	bNearExpiry = bExpiring;
+	if (Icon) Icon->SetTiming(Value, bNearExpiry, LastArrivalTime);
 }
-TSharedRef<SWidget> URPGDebuffIconWidget::RebuildWidget() { SAssignNew(Icon, SRPGDebuffIcon); Icon->SetKind(Kind); Icon->SetRemainingFraction(RemainingFraction); return Icon.ToSharedRef(); }
+TSharedRef<SWidget> URPGDebuffIconWidget::RebuildWidget()
+{
+	SAssignNew(Icon, SRPGDebuffIcon);
+	Icon->SetAtlas(Atlas); Icon->SetKind(Kind); Icon->SetTiming(RemainingFraction, bNearExpiry, LastArrivalTime);
+	return Icon.ToSharedRef();
+}
 void URPGDebuffIconWidget::ReleaseSlateResources(bool bReleaseChildren) { Super::ReleaseSlateResources(bReleaseChildren); Icon.Reset(); }

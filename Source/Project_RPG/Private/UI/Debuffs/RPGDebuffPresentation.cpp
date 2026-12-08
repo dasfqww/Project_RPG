@@ -111,15 +111,18 @@ FLinearColor RPGDebuffPresentation::Color(ERPGHUDDebuffKind Kind)
 {
 	switch (Kind)
 	{
-	case ERPGHUDDebuffKind::Poison: return FLinearColor(.42f, 1.f, .20f);
-	case ERPGHUDDebuffKind::Bleed: return FLinearColor(.94f, .08f, .18f);
-	case ERPGHUDDebuffKind::Silence: return FLinearColor(.58f, .65f, 1.f);
-	case ERPGHUDDebuffKind::Root: return FLinearColor(1.f, .68f, .20f);
-	case ERPGHUDDebuffKind::Slow: return FLinearColor(.3f,.8f,1.f);
-	case ERPGHUDDebuffKind::Burn: return FLinearColor(1.f,.42f,.12f);
-	case ERPGHUDDebuffKind::DefenseReduction: return FLinearColor(.68f,.52f,1.f);
-	case ERPGHUDDebuffKind::DamageTakenIncrease: return FLinearColor(1.f,.25f,.37f);
-	case ERPGHUDDebuffKind::Stun: return FLinearColor(1.f,.85f,.25f);
-	default: return FLinearColor(.83f,.72f,1.f);
+	case ERPGHUDDebuffKind::Stagger: return FLinearColor(1.f,.44f,.51f);
+	case ERPGHUDDebuffKind::Stun: return FLinearColor(1.f,.84f,.20f);
+	case ERPGHUDDebuffKind::Knockback: return FLinearColor(.59f,.86f,1.f);
+	case ERPGHUDDebuffKind::Knockdown: return FLinearColor(.22f,.39f,1.f);
+	case ERPGHUDDebuffKind::Slow: return FLinearColor(.12f,.9f,1.f);
+	case ERPGHUDDebuffKind::Burn: return FLinearColor(1.f,.38f,.06f);
+	case ERPGHUDDebuffKind::DefenseReduction: return FLinearColor(.65f,.33f,1.f);
+	case ERPGHUDDebuffKind::DamageTakenIncrease: return FLinearColor(1.f,.11f,.54f);
+	case ERPGHUDDebuffKind::Poison: return FLinearColor(.58f,1.f,.12f);
+	case ERPGHUDDebuffKind::Bleed: return FLinearColor(.96f,.065f,.09f);
+	case ERPGHUDDebuffKind::Silence: return FLinearColor(.86f,.65f,1.f);
+	case ERPGHUDDebuffKind::Root: return FLinearColor(.93f,.55f,.16f);
+	default: return FLinearColor::White;
 	}
 }

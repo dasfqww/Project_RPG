@@ -2,6 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "UI/Debuffs/RPGDebuffPresentation.h"
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
+#include "UI/Debuffs/RPGDebuffIconWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Combat/RPGSlowTypes.h"
@@ -187,6 +188,45 @@ bool FDebuffHUDAllKindsTest::RunTest(const FString&)
 	TestEqual(TEXT("Authoritative death clears the target snapshot"), Target->GetSnapshot().Num(), 0);
 	TestEqual(TEXT("Target row clears on death"), Row->GetChildrenCount(), 0);
 	F.View->SetDebuffSource(nullptr);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDebuffHUDArtFeedbackTest, "ProjectRPG.UI.PlayerDebuffs.ArtworkAndFeedback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FDebuffHUDArtFeedbackTest::RunTest(const FString&)
+{
+	FDebuffFixture F; if (!TestTrue(TEXT("World"),F.Init())) return false;
+	F.View.Reset(NewObject<URPGPlayerDebuffBarWidget>(F.World));
+	if (!TestTrue(TEXT("Initialize"),F.View->Initialize())) return false;
+	TArray<FRPGHUDDebuff> Items;
+	for (int32 Index=0; Index<int32(ERPGHUDDebuffKind::Count); ++Index)
+	{
+		auto& Item = Items.AddDefaulted_GetRef(); Item.Kind = ERPGHUDDebuffKind(Index);
+		Item.RemainingSeconds=8.; Item.DurationSeconds=10.; Item.StackCount=1;
+	}
+	F.View->SetExternalPresentation(Items,true); F.Slate=F.View->TakeWidget();
+	for (int32 Index=0; Index<Items.Num(); ++Index)
+	{
+		auto* Icon = Cast<URPGDebuffIconWidget>(F.View->GetWidgetFromName(FName(*FString::Printf(TEXT("DebuffIcon_%d"),Index))));
+		TestTrue(TEXT("Each of twelve types loads the cooked-reference texture and receives arrival feedback"),Icon && Icon->HasArtwork() && Icon->GetLastArrivalTime()>=0. && !Icon->IsExpiring());
+	}
+	auto* Burn = Cast<URPGDebuffIconWidget>(F.View->GetWidgetFromName(TEXT("DebuffIcon_5")));
+	if (!TestNotNull(TEXT("Burn icon"),Burn)) return false;
+	const double OriginalArrival = Burn->GetLastArrivalTime();
+	Items[5].RemainingSeconds=3.; F.View->SetExternalPresentation(Items);
+	TestTrue(TEXT("Three seconds marks expiry warning without replaying arrival"),Burn->IsExpiring() && Burn->GetLastArrivalTime()==OriginalArrival);
+	Items[5].bTimed=false; F.View->SetExternalPresentation(Items);
+	TestFalse(TEXT("Untimed status never receives expiry warning"),Burn->IsExpiring());
+	Items[5].bTimed=true; Items[5].RemainingSeconds=8.; Items[5].StackCount=2; F.View->SetExternalPresentation(Items);
+	const double StackedArrival=Burn->GetLastArrivalTime();
+	TestTrue(TEXT("A newly observed stack receives arrival feedback"),StackedArrival>OriginalArrival && !Burn->IsExpiring());
+	F.View->SetExternalPresentation(Items);
+	TestEqual(TEXT("Identical snapshot does not restart the animation"),Burn->GetLastArrivalTime(),StackedArrival);
+	const FRPGHUDDebuff Saved=Items[5]; Items.RemoveAt(5); F.View->SetExternalPresentation(Items);
+	Items.Add(Saved); F.View->SetExternalPresentation(Items);
+	TestTrue(TEXT("Returning type reuses its widget with new arrival feedback"),Burn->GetLastArrivalTime()>StackedArrival);
+	F.View->SetExternalPresentation(Items,true);
+	TestTrue(TEXT("Member/source replacement marks its own newly observed statuses"),Burn->GetLastArrivalTime()>StackedArrival);
 	return true;
 }
 

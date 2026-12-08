@@ -23,6 +23,8 @@ public:
 	void SetTargetDebuffSource(URPGTargetDebuffComponent* Value);
 	/** For an owner-only party snapshot; no direct peer ASC or component binding. */
 	void SetExternalPresentation(const TArray<FRPGHUDDebuff>& Current, bool bResetOrder = false);
+	/** Called by the party host before its first TakeWidget; six full-size cells per row. */
+	void UsePartyLayout() { bPartyLayout = true; }
 	void RefreshPresentation();
 	const TArray<FRPGHUDDebuff>& GetDisplayedDebuffs() const { return Displayed; }
 protected:
@@ -33,7 +35,8 @@ protected:
 	virtual void NativeTick(const FGeometry& Geometry, float DeltaSeconds) override;
 	UPROPERTY(EditDefaultsOnly, Category="Debuffs") bool bAutoBindOwningPawn = true;
 private:
-	struct FEntry { ERPGHUDDebuffKind Kind; };
+	struct FEntry { ERPGHUDDebuffKind Kind; int32 StackCount = 0; };
+	void ResetDisplayed() { Displayed.Reset(); bResetVisualState = true; }
 	void FollowOwner();
 	void UnbindController();
 	void ApplyPresentation();
@@ -42,6 +45,7 @@ private:
 	TWeakObjectPtr<URPGTargetDebuffComponent> TargetSource;
 	TWeakObjectPtr<APlayerController> BoundController;
 	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> DebuffList;
+	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> DebuffListOverflow;
 	UPROPERTY(Transient) TArray<TObjectPtr<USizeBox>> CellPool;
 	TArray<TWeakObjectPtr<UTextBlock>> TimerPool;
 	TArray<TWeakObjectPtr<UTextBlock>> StackPool;
@@ -50,5 +54,7 @@ private:
 	TArray<FRPGHUDDebuff> Displayed;
 	TArray<FEntry> Entries;
 	bool bExternalPresentation = false;
+	bool bPartyLayout = false;
+	bool bResetVisualState = true;
 	float RefreshElapsed = 0.f;
 };

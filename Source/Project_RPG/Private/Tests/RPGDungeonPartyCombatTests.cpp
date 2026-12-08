@@ -11,6 +11,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Component/RPGDungeonPartyCombatComponent.h"
 #include "Components/TextBlock.h"
+#include "Components/HorizontalBox.h"
 #include "Components/VerticalBox.h"
 #include "Controller/RPGPlayerController.h"
 #include "Engine/Engine.h"
@@ -227,6 +228,18 @@ bool FRPGDungeonPartyAuthoredDebuffTest::RunTest(const FString&)
 	TestEqual(TEXT("Expired cleanse hint is hidden"),Hint->GetVisibility(),ESlateVisibility::Collapsed);
 	Widget->SetPartySnapshot(Snapshot,109.);
 	TestEqual(TEXT("Expired status collapses the full panel"),Panel->GetVisibility(),ESlateVisibility::Collapsed);
+	Snapshot.Members[0].Debuffs.Reset();
+	for (int32 Index=0; Index<int32(ERPGHUDDebuffKind::Count); ++Index)
+	{
+		Entry.Kind=uint8(Index); Entry.EndServerTime=120.; Snapshot.Members[0].Debuffs.Add(Entry);
+	}
+	Widget->SetPartySnapshot(Snapshot,110.);
+	auto* First = Cast<UHorizontalBox>(Icons->GetWidgetFromName(TEXT("DebuffList")));
+	auto* Second = Cast<UHorizontalBox>(Icons->GetWidgetFromName(TEXT("DebuffListOverflow")));
+	if (!TestNotNull(TEXT("Party first row"),First) || !TestNotNull(TEXT("Party overflow row"),Second)) return false;
+	TestTrue(TEXT("All twelve types remain visible at six cells per row"),Icons->GetDisplayedDebuffs().Num()==12 && First->GetChildrenCount()==6 && Second->GetChildrenCount()==6 && Second->IsVisible());
+	Snapshot.Members[0].Debuffs.SetNum(4); Widget->SetPartySnapshot(Snapshot,110.);
+	TestTrue(TEXT("The second row collapses when no longer needed"),First->GetChildrenCount()==4 && Second->GetChildrenCount()==0 && Second->GetVisibility()==ESlateVisibility::Collapsed);
 	Snapshot.Members[0].Presence=ERPGDungeonPartyPresence::ReconnectGrace; Widget->SetPartySnapshot(Snapshot,101.);
 	TestTrue(TEXT("Reconnecting row cannot resurrect cached effects"),Icons->GetDisplayedDebuffs().IsEmpty());
 	Snapshot.Members.Empty(); Widget->SetPartySnapshot(Snapshot,101.);
