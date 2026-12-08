@@ -237,3 +237,22 @@ GAS의 LocalPredicted 몽타주 재생으로 입력한 플레이어의 연출을
 별도 Iris 전용 서버 및 원격 소유/관찰 2클라이언트(35~65ms 지연, 손실 0%)에서 기존 퀵스킬 슬롯 입력 경로로 시전했다. 서버 HP1000→970, 실제 후퇴 캡슐 307.89 게임 cm, 서버·원격 각 단일 투사체 및 원격 위치 복제/충돌 비활성 확인. 최초 준비 시간 초과와 다음 fixture의 활 액터 복제 누락은 제품 코드가 아니라 검사 생성 경로에서 수정했다. 근거: Saved/BuildChecks/BowRetreatShot06/NetworkFinal.result.json. 기존 서버 영속 아이템 지급이나 GPU 화면 품질 검증은 아니다.
 
 원본 설치 후 정상 UE5.8.4 Editor UHT/10작업 빌드 성공, 실제 설치 DLL B638806A…1A2E의 새 프로세스에서 Bow2/2·Animation12/12·WeaponLoadout5/5 통과(기존 fixture 경고7, 오류0). 후퇴 사격 단독 검사 경고/오류0, 실제 캡슐/발사/HP 결과가 독립 검사와 동일했다. 원본 소스 6개/로컬 에셋 7개 해시 일치 및 보호 입력 8개 불변을 확인했다. 독립 Temp3,664,671,419바이트·정션52와 정상 Temp443,298바이트를 정리했다(잔류0). 근거: Saved/BuildChecks/BowRetreatShot06/NormalVerification.json.
+
+
+## 15. 궁수 구현 7단계: 두 번째 장착 스킬 연속 사격
+
+연속 사격(`Player.Ability.Skill.Bow.RapidShot`)은 한 번의 장착 스킬 입력으로 세 발을 발사하는 이동형 Instant 스킬이다. `URPGBowRapidShotAbility`는 기존 직업 소속·습득·편성·활 장비 승인, 시전 시 확정된 카메라/타깃 방향, GAS 비용·쿨다운 및 스킬 실행 정책을 사용한다. 개발용 수치는 한 발의 기본 피해 15, 세 발 합계 45, 쿨다운 5초, 마나 비용 0으로 잠정 설정한다. 사격마다 별도의 비용·쿨다운을 적용하거나 무기에 별도 스킬을 부여하지 않는다.
+
+소유한 로컬 팩의 Bow Skill 1~11 InPlace 포즈를 샘플링해 세 차례 반복 동작이 있는 `Bow/Skill/InPlace/AS_Bow_Skill_7_InPlace`를 선택했다. 기존 Manny 스켈레톤으로 리타게팅한 `A_BowRapidShot` 및 `AM_BowRapidShot`은 1.667초·Root Motion 해제/Root Lock·공유 `UpperBodySlot`이며, 0.50/0.70/0.92초의 독립 `BowRapidShotRelease1/2/3` 큐에서만 발사한다. 기존 공격 속도 재생률과 공유 상체/이동 하체 블렌딩을 사용하므로 기본 이동 사격 및 타깃 고정 방향 이동을 그대로 유지한다. 공통 ABP·ALI·대검·기본 사격 및 후퇴 사격의 런타임 코드는 변경하지 않는다.
+
+서버의 같은 몽타주 인스턴스·메시·시전 세대와 일치하는 세 큐를 각각 한 번만 소비한다. `ARPGBowRapidArrowProjectile`은 이전 Bow 투사체의 게임 이동/표시/복제·적대/가드/충돌 계약을 재사용하며, 스킬에 등록된 발사체마다 한 번의 서버 승인 피해를 적용한다. 동일 적에게도 세 번 적중할 수 있지만 한 시전의 승인 피해는 최대 3회(정의가 더 작으면 그 상한)다. 시전 종료/취소 및 캐릭터 수명·권한 회수 이후의 릴리즈/피해를 거절하고, 각 큐 및 적중에서 현재 행동 가능 상태·활 장비·직업 편성 조건을 다시 확인한다. 종료 시 아직 비행 중인 시전 소유 투사체를 정리하는 기존 후퇴 사격 수명 계약을 유지한다.
+
+`ConfigureBowRapidShot.py`는 기존 독립 물리 프로젝트의 신규 RapidShot 경로에 모션·몽타주·독립 스킬 테이블/정의/BP를 작성하고, 기존 RetreatShot 경로의 `DA_Class_BowArcher`와 `DA_Bow_Development`의 두 번째 항목만 추가한다. 첫 스킬과 슬롯은 보존하고 생성 기본 편성은 비어 있다. 기본 실행은 저장본 검증이며 `RPG_BOW_RAPID_STAGE=animation` → `skill`에서만 작성한다. 로컬 팩/파생 에셋은 이전 추적 제외 규칙을 적용하고, 네이티브 구현·재현 스크립트는 게시한다.
+
+개발 확인에는 기존 `-RPGDevelopmentClassProfile=/Game/LocalRPGAnimations/Bow/Skills/RetreatShot/DA_Bow_Development.DA_Bow_Development`를 그대로 사용한다. 같은 프로필에서 후퇴 사격은 첫 번째, 연속 사격은 두 번째 퀵스킬 슬롯에 레벨 1로 편성된다. 기존 단계와 마찬가지로 실제 영속 직업 선택·백엔드 습득/품목 지급·쿠킹 및 최종 아트는 범위 밖이다.
+
+독립 검증: UE5.8.4 UHT/CPP/link 성공, 새 프로세스 재로드에서 후퇴/연속 정의·공통 Bow 직업·개발 프로필 Valid4. 실제 BP_Player 메시/공유 ABP·Bow 장비 인스턴스와 기존 직업/퀵슬롯 복원 fixture에서 Bow3/3·Animation12/12·WeaponLoadout5/5(총20/20, 실패0)를 통과했다. 연속 사격 HP1000→955·세 발, 중복 입력/미편성/잘못된 무장·발사 전/첫 발 이후 취소·활 장비 회수·쿨다운 재사용을 확인했다. 이동 중 캡슐 677.46 게임 cm 진행, 상체 슬롯 평가·FullBodySlot 미사용·하체 발 변화 13.73 게임 cm, 세 릴리즈 유지. Rapid의 기존 태그 로그 경고5와 WeaponLoadout 기존 모형 경고7, 엔진 기동 시 AutomationTest Condition failed 로그15는 별도이며 20개 선택 검사 오류0. 첫 테스트 CPP 컴파일의 누락 include는 검사에서만 보완했다.
+
+Iris 전용 서버/소유/관찰 2클라이언트(지연35~65ms, 손실0)에서 실제 BP_PlayerController의 Enhanced Input 이동과 두 번째 퀵스킬 슬롯 입력으로 시전했다. 서버 HP1000→955, 서버/소유/관찰 모두 3발, 이동량 651.07/651.07/671.60 게임 cm, 원격 투사체의 이동 복제·충돌 비활성을 확인했다. 세 프로세스의 오류0 및 정상 종료. 최초 검사의 native controller에 이동 입력 구성 누락을 확인해 검사 fixture만 실제 authored controller로 교체했다. 검증 모듈 DA780634…1740(native), 920E8C3E…DA63(Iris, 검사 전용 probe만 변경), 보호15입력 SHA 불변. 영속 지급/실제 운영 서버 및 GPU 렌더 품질 검증은 아니다. 근거: Saved/BuildChecks/BowRapidShot07의 verify.json, NativePrivate.result.json, NetworkRetry.result.json. 독립 임시 3,627,180,574바이트 및 정션46 정리(잔류0).
+
+원본 반영: 선행 raid-grab 정상 Editor 1016작업에서 신규 두 제품 CPP 컴파일 성공, 인계 후 두 차례 4작업 증분 빌드 성공. 첫 원본 native 19/20은 사본 CPP의 이전 수정시각을 보존해 기존 후퇴 검사 OBJ가 재사용된 결과였다. 원본 테스트 수정시각만 갱신(내용 SHA 불변)하고 정상 재컴파일해 최종 설치 DLL 4FABF1F4…E86E의 새 프로세스에서 20/20 통과(실패·미실행0, 기존 태그/Loadout 경고12, 기동 로그15 별도). 연속 사격 HP1000→955/세 발/이동677.46/하체13.73, 후퇴 사격 HP1000→970/후퇴308.53 재확인. 원본 6소스·7로컬 에셋·스크립트2 해시 일치, 보호15입력 불변. 정상 Temp 15,151,764바이트 포함 총 3,642,332,338바이트 및 정션46 정리. 실행/대형 사본/캐시 잔류0; 도구 삭제 정책 거절로 이미 설치한 후보의 작은 중복 사본 536,819바이트만 Git 제외 상태로 보존. 근거: Saved/BuildChecks/BowRapidShot07/NativeNormalRetry.summary.json, FinalHashCheck.json, Completion.json.

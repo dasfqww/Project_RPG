@@ -61,7 +61,7 @@ bool FRPGBowRetreatShotLifecycle::RunTest(const FString&)
 	FText Error;
 	if (!TestTrue(TEXT("Explicit development restore validates"), Profile->BuildRestoreData(Record, Error))) return false;
 	auto* Class = Profile->ClassDefinition.Get();
-	if (!TestTrue(TEXT("Only the first independent Bow skill"), Class && Class->Skills.Num() == 1
+	if (!TestTrue(TEXT("Independent Bow class and first skill"), Class && (Class->Skills.Num() == 1 || Class->Skills.Num() == 2)
 		&& Class->AllowedWeaponTypes.Num() == 1 && Class->AllowedWeaponTypes[0] == ERPGGladiatorWeaponType::Bow
 		&& Class->DefaultSkillSlots.IsEmpty() && !Class->IdentityAbility)) return false;
 	const auto* Skill = Class->Skills[0].Definition.Get();

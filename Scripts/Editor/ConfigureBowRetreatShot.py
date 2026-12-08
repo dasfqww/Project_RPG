@@ -222,15 +222,20 @@ def verify_skill():
             and prop(definition, "skill_montage") == load(MONTAGE)
             and abs(prop(definition, "base_cooldown") - COOLDOWN) < .001
             and not prop(definition, "great_sword_rage_skill"), "Wrong skill data")
-    require(len(binding) == 1 and prop(binding[0], "definition") == definition
+    require(len(binding) in (1, 2) and prop(binding[0], "definition") == definition
             and prop(binding[0], "ability_class") == ability.generated_class()
             and prop(ue.get_default_object(ability.generated_class()), "skill_definition") == definition
             and str(prop(archer, "class_id")) == "BowArcher"
             and list(prop(archer, "allowed_weapon_types")) == [ue.RPGGladiatorWeaponType.BOW]
             and not prop(archer, "default_skill_slots"), "Wrong Bow class binding")
-    require(prop(dev, "class_definition") == archer and len(acquired) == 1
-            and prop(acquired[0], "skill_tag").export_text() == tag and len(slots) == 1
+    require(prop(dev, "class_definition") == archer and len(acquired) == len(slots) == len(binding)
+            and prop(acquired[0], "skill_tag").export_text() == tag
             and slots[0].export_text() == tag, "Wrong explicit development grant")
+    if len(binding) == 2:
+        rapid = make_tag("Player.Ability.Skill.Bow.RapidShot").export_text()
+        require(prop(prop(binding[1], "definition"), "skill_tag").export_text() == rapid
+                and prop(acquired[1], "skill_tag").export_text() == rapid
+                and slots[1].export_text() == rapid, "Wrong second Bow skill extension")
     return {"skill": TAG, "cooldown": COOLDOWN, "damage": DAMAGE, "class": CLASS,
             "profile": PROFILE, "development_slot": 1, "creation_slots": 0}
 
