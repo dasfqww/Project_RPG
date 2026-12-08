@@ -2,6 +2,8 @@
 
 
 #include "Controller/RPGPlayerController.h"
+#include "AI/RPGBossGrabHold.h"
+#include "InputKeyEventArgs.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "RegionTravel/RPGRegionTravelComponent.h"
 #include "Item/Loot/RPGLootInteractionComponent.h"
@@ -1144,9 +1146,31 @@ void ARPGPlayerController::Input_ShowEquipmentWidget(const FInputActionValue& Va
 	ToggleInventory();
 }
 
+bool ARPGPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	// A held pawn may have its normal ability input suspended. Resolve the
+	// live dodge binding at the controller before dispatching gameplay input.
+	if (Params.Event == IE_Pressed && IsLocalController() && GetPawn() && !WindowInputState->HasOpenWindows())
+	{
+		auto* Hold = GetPawn()->FindComponentByClass<URPGBossGrabHold>();
+		if (Hold && Hold->IsHeld() && Params.Key == GetCurrentKeyForTag(RPGGameplayTags::InputTag_Roll))
+		{
+			Hold->RequestResist();
+			return true;
+		}
+	}
+	return Super::InputKey(Params);
+}
+
 void ARPGPlayerController::Input_AbilityInputPressed(FGameplayTag InInputTag)
 {
 	if (WindowInputState->HasOpenWindows()) return;
+	if (InInputTag == RPGGameplayTags::InputTag_Roll && GetPawn())
+		if (auto* Hold = GetPawn()->FindComponentByClass<URPGBossGrabHold>(); Hold && Hold->IsHeld())
+		{
+			Hold->RequestResist();
+			return;
+		}
 	if (InInputTag == RPGGameplayTags::InputTag_MustBeHeld_Block)
 	{
 		// The old action is now an edge-triggered universal defense, not a held GAS block.

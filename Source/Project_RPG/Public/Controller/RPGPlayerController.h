@@ -126,6 +126,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Input")
 	FKey GetCurrentKeyForTag(FGameplayTag InTag) const;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	/** Fixed gameplay toggle. Returns an invalid key while an active Enhanced Input mapping owns it. */
 	bool CanCallQuickSlotMount() const;
 	void CallQuickSlotMount(int32 SlotIndex);

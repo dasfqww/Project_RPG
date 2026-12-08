@@ -1,4 +1,5 @@
 #include "Combat/RPGCombatControlTypes.h"
+#include "AI/RPGBossGrabHold.h"
 #include "Combat/RPGKnockbackTypes.h"
 #include "Combat/RPGAirborneTypes.h"
 #include "Combat/RPGStaggerTypes.h"
@@ -35,6 +36,8 @@ bool RPGCombatControl::IsStunAffectedAbility(const UGameplayAbility* Ability)
 
 bool RPGCombatControl::IsActionBlocked(const AActor* Actor)
 {
+	if (IsValid(Actor))
+		if (const auto* Hold = Actor->FindComponentByClass<URPGBossGrabHold>(); Hold && Hold->IsHeld()) return true;
 	const auto* ASC = IsValid(Actor) ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(Actor)) : nullptr;
 	return ASC && ASC->AbilityActorInfo.IsValid() && ASC->GetAvatarActor() == Actor
 		&& (ASC->HasMatchingGameplayTag(TAG_Stun) || ASC->HasMatchingGameplayTag(RPGStagger::StatusTag()) || ASC->HasMatchingGameplayTag(RPGKnockback::StatusTag())
