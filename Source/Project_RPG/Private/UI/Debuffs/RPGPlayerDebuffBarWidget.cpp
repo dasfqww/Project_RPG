@@ -21,10 +21,11 @@
 
 namespace
 {
-	constexpr int32 PartyColumns = 6;
-	constexpr float PartyCellWidth = 36.f;
-	constexpr float PartyCellHeight = 50.f;
-	constexpr float PartyCellGap = 4.f;
+	// The authored party card has 260 layout units beneath its HP bar.
+	// All twelve effects fit at a fixed size without copying the personal HUD's timer row.
+	constexpr float PartyCellWidth = 20.5f;
+	constexpr float PartyCellGap = 1.f;
+	static_assert((PartyCellWidth + PartyCellGap) * int32(ERPGHUDDebuffKind::Count) <= 260.f);
 	constexpr double ExpiryWarningSeconds = 3.;
 }
 
@@ -108,17 +109,7 @@ TSharedRef<SWidget> URPGPlayerDebuffBarWidget::RebuildWidget()
 	if (WidgetTree && !WidgetTree->RootWidget)
 	{
 		DebuffList = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("DebuffList"));
-		if (bPartyLayout)
-		{
-			auto* Rows = WidgetTree->ConstructWidget<UVerticalBox>();
-			WidgetTree->RootWidget = Rows;
-			Rows->AddChildToVerticalBox(DebuffList)->SetHorizontalAlignment(HAlign_Left);
-			DebuffListOverflow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("DebuffListOverflow"));
-			auto* Second = Rows->AddChildToVerticalBox(DebuffListOverflow);
-			Second->SetHorizontalAlignment(HAlign_Left); Second->SetPadding(FMargin(0,2,0,0));
-			DebuffListOverflow->SetVisibility(ESlateVisibility::Collapsed);
-		}
-		else WidgetTree->RootWidget = DebuffList;
+		WidgetTree->RootWidget = DebuffList;
 		const int32 Count = int32(ERPGHUDDebuffKind::Count);
 		CellPool.SetNum(Count); TimerPool.SetNum(Count); StackPool.SetNum(Count);
 		IconSizePool.SetNum(Count); IconPool.SetNum(Count);
@@ -136,56 +127,63 @@ void URPGPlayerDebuffBarWidget::ApplyPresentation()
 	if (bChanged)
 	{
 		DebuffList->ClearChildren(); Entries.Reset();
-		if (DebuffListOverflow) DebuffListOverflow->ClearChildren();
 		const FMargin CellPadding(0,0,bPartyLayout ? PartyCellGap : 5.f,0);
 		for (const auto& Item : Displayed)
 		{
 			const int32 Index = int32(Item.Kind);
 			if (!CellPool.IsValidIndex(Index)) continue;
-			UHorizontalBox* Row = DebuffListOverflow && Entries.Num() >= PartyColumns ? DebuffListOverflow.Get() : DebuffList.Get();
 			if (CellPool[Index])
 			{
-				auto* CellSlot = Row->AddChildToHorizontalBox(CellPool[Index]);
+				auto* CellSlot = DebuffList->AddChildToHorizontalBox(CellPool[Index]);
 				CellSlot->SetPadding(CellPadding); CellSlot->SetVerticalAlignment(VAlign_Top);
 				Entries.Add({Item.Kind}); continue;
 			}
 			const FString Suffix = FString::FromInt(int32(Item.Kind));
 			auto* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), FName(TEXT("DebuffCell_") + Suffix));
-			Box->SetWidthOverride(bPartyLayout ? PartyCellWidth : 42.f); Box->SetHeightOverride(bPartyLayout ? PartyCellHeight : 58.f);
+			Box->SetWidthOverride(bPartyLayout ? PartyCellWidth : 42.f); Box->SetHeightOverride(bPartyLayout ? PartyCellWidth : 58.f);
 			Box->SetToolTipText(RPGDebuffPresentation::Name(Item.Kind));
-			auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(); Box->AddChild(Column);
 			auto* Icon = WidgetTree->ConstructWidget<URPGDebuffIconWidget>(URPGDebuffIconWidget::StaticClass(), FName(TEXT("DebuffIcon_") + Suffix));
 			Icon->SetKind(Item.Kind);
-			auto* IconSize = WidgetTree->ConstructWidget<USizeBox>(); IconSize->SetWidthOverride(36); IconSize->SetHeightOverride(36);
+			auto* IconSize = WidgetTree->ConstructWidget<USizeBox>();
+			IconSize->SetWidthOverride(bPartyLayout ? PartyCellWidth : 36.f); IconSize->SetHeightOverride(bPartyLayout ? PartyCellWidth : 36.f);
 			auto* Picture = WidgetTree->ConstructWidget<UOverlay>(); IconSize->AddChild(Picture);
 			auto* PictureSlot = Picture->AddChildToOverlay(Icon);
 			PictureSlot->SetHorizontalAlignment(HAlign_Fill); PictureSlot->SetVerticalAlignment(VAlign_Fill);
 			auto* Stack = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(TEXT("DebuffStack_") + Suffix));
-			auto StackFont = Stack->GetFont(); StackFont.Size = 11; Stack->SetFont(StackFont);
+			auto StackFont = Stack->GetFont(); StackFont.Size = bPartyLayout ? 9 : 11; Stack->SetFont(StackFont);
 			Stack->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.95f,.8f)));
 			Stack->SetShadowColorAndOpacity(FLinearColor::Black); Stack->SetShadowOffset(FVector2D(1,1));
 			Stack->SetVisibility(ESlateVisibility::Collapsed);
 			auto* Badge = WidgetTree->ConstructWidget<UBorder>();
-			Badge->SetBrushColor(FLinearColor(.009f,.009f,.014f,.96f)); Badge->SetPadding(FMargin(2,0,2,0));
+			Badge->SetBrushColor(FLinearColor(.009f,.009f,.014f,.96f)); Badge->SetPadding(bPartyLayout ? FMargin(1,0,1,0) : FMargin(2,0,2,0));
 			Badge->SetContent(Stack); Badge->SetVisibility(ESlateVisibility::Collapsed);
 			auto* BadgeSlot = Picture->AddChildToOverlay(Badge); BadgeSlot->SetHorizontalAlignment(HAlign_Right);
 			BadgeSlot->SetVerticalAlignment(VAlign_Top); BadgeSlot->SetPadding(FMargin(0,1,1,0));
-			auto* IconSlot = Column->AddChildToVerticalBox(IconSize); IconSlot->SetHorizontalAlignment(HAlign_Center);
-			auto* Time = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(TEXT("DebuffTime_") + Suffix));
-			auto Font = Time->GetFont(); Font.Size = 12; Time->SetFont(Font);
-			Time->SetJustification(ETextJustify::Center); Time->SetColorAndOpacity(FSlateColor(FLinearColor(.95f,.96f,1.f)));
-			Time->SetShadowColorAndOpacity(FLinearColor::Black); Time->SetShadowOffset(FVector2D(1,1));
-			auto* TimePlate = WidgetTree->ConstructWidget<UBorder>();
-			TimePlate->SetBrushColor(FLinearColor(.008f,.01f,.016f,.9f)); TimePlate->SetPadding(FMargin(1,0,1,0));
-			TimePlate->SetContent(Time);
-			auto* TextSlot = Column->AddChildToVerticalBox(TimePlate); TextSlot->SetHorizontalAlignment(HAlign_Fill); TextSlot->SetPadding(FMargin(0,1,0,0));
-			auto* CellSlot = Row->AddChildToHorizontalBox(Box); CellSlot->SetPadding(CellPadding); CellSlot->SetVerticalAlignment(VAlign_Top);
-			CellPool[Index] = Box; TimerPool[Index] = Time; StackPool[Index] = Stack;
+			if (bPartyLayout)
+			{
+				// Party frames communicate status at a glance: artwork, stack badge and
+				// the icon's remaining-time rail/expiry border, never a second timer row.
+				Box->AddChild(IconSize);
+			}
+			else
+			{
+				auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(); Box->AddChild(Column);
+				auto* IconSlot = Column->AddChildToVerticalBox(IconSize); IconSlot->SetHorizontalAlignment(HAlign_Center);
+				auto* Time = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), FName(TEXT("DebuffTime_") + Suffix));
+				auto Font = Time->GetFont(); Font.Size = 12; Time->SetFont(Font);
+				Time->SetJustification(ETextJustify::Center); Time->SetColorAndOpacity(FSlateColor(FLinearColor(.95f,.96f,1.f)));
+				Time->SetShadowColorAndOpacity(FLinearColor::Black); Time->SetShadowOffset(FVector2D(1,1));
+				auto* TimePlate = WidgetTree->ConstructWidget<UBorder>();
+				TimePlate->SetBrushColor(FLinearColor(.008f,.01f,.016f,.9f)); TimePlate->SetPadding(FMargin(1,0,1,0));
+				TimePlate->SetContent(Time);
+				auto* TextSlot = Column->AddChildToVerticalBox(TimePlate); TextSlot->SetHorizontalAlignment(HAlign_Fill); TextSlot->SetPadding(FMargin(0,1,0,0));
+				TimerPool[Index] = Time;
+			}
+			auto* CellSlot = DebuffList->AddChildToHorizontalBox(Box); CellSlot->SetPadding(CellPadding); CellSlot->SetVerticalAlignment(VAlign_Top);
+			CellPool[Index] = Box; StackPool[Index] = Stack;
 			IconSizePool[Index] = IconSize; IconPool[Index] = Icon;
 			Entries.Add({Item.Kind});
 		}
-		if (DebuffListOverflow)
-			DebuffListOverflow->SetVisibility(DebuffListOverflow->GetChildrenCount() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	// Fit the actual allotted player slot, not its pre-layout CanvasPanelSlot
 	// defaults. Leave the authored anchors/offsets intact. The compact target
@@ -214,7 +212,7 @@ void URPGPlayerDebuffBarWidget::ApplyPresentation()
 			CellPool[Index]->SetWidthOverride(CellWidth);
 			if (auto* Size = IconSizePool[Index].Get())
 			{
-				const float IconWidth = FMath::Min(bPartyLayout ? 32.f : 36.f, CellWidth);
+				const float IconWidth = FMath::Min(bPartyLayout ? PartyCellWidth : 36.f, CellWidth);
 				Size->SetWidthOverride(IconWidth); Size->SetHeightOverride(IconWidth);
 			}
 			if (auto* Timer = TimerPool[Index].Get())

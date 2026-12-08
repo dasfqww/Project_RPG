@@ -8,10 +8,13 @@
 #include "Tests/RPGCombatControlTestFixture.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
+#include "UI/Debuffs/RPGDebuffIconWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Component/RPGDungeonPartyCombatComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/SizeBox.h"
 #include "Components/VerticalBox.h"
 #include "Controller/RPGPlayerController.h"
 #include "Engine/Engine.h"
@@ -226,6 +229,8 @@ bool FRPGDungeonPartyAuthoredDebuffTest::RunTest(const FString&)
 	Widget->SetPartySnapshot(Snapshot,107.);
 	TestTrue(TEXT("Remaining foreign layer stays visible after cleanse deadline"), Panel->IsVisible() && Icons->GetDisplayedDebuffs().Num()==1);
 	TestEqual(TEXT("Expired cleanse hint is hidden"),Hint->GetVisibility(),ESlateVisibility::Collapsed);
+	auto* PoisonIcon = Cast<URPGDebuffIconWidget>(Icons->GetWidgetFromName(TEXT("DebuffIcon_8")));
+	TestTrue(TEXT("Compact party icon retains its expiry warning without seconds text"),PoisonIcon && PoisonIcon->IsExpiring() && !Icons->GetWidgetFromName(TEXT("DebuffTime_8")));
 	Widget->SetPartySnapshot(Snapshot,109.);
 	TestEqual(TEXT("Expired status collapses the full panel"),Panel->GetVisibility(),ESlateVisibility::Collapsed);
 	Snapshot.Members[0].Debuffs.Reset();
@@ -234,12 +239,23 @@ bool FRPGDungeonPartyAuthoredDebuffTest::RunTest(const FString&)
 		Entry.Kind=uint8(Index); Entry.EndServerTime=120.; Snapshot.Members[0].Debuffs.Add(Entry);
 	}
 	Widget->SetPartySnapshot(Snapshot,110.);
-	auto* First = Cast<UHorizontalBox>(Icons->GetWidgetFromName(TEXT("DebuffList")));
-	auto* Second = Cast<UHorizontalBox>(Icons->GetWidgetFromName(TEXT("DebuffListOverflow")));
-	if (!TestNotNull(TEXT("Party first row"),First) || !TestNotNull(TEXT("Party overflow row"),Second)) return false;
-	TestTrue(TEXT("All twelve types remain visible at six cells per row"),Icons->GetDisplayedDebuffs().Num()==12 && First->GetChildrenCount()==6 && Second->GetChildrenCount()==6 && Second->IsVisible());
+	auto* Strip = Cast<UHorizontalBox>(Icons->GetWidgetFromName(TEXT("DebuffList")));
+	if (!TestNotNull(TEXT("Independent compact party status strip"),Strip)) return false;
+	TestTrue(TEXT("All twelve types remain visible in a single strip"),Icons->GetDisplayedDebuffs().Num()==12 && Strip->GetChildrenCount()==12 && !Icons->GetWidgetFromName(TEXT("DebuffListOverflow")));
+	float TotalWidth = 0.f;
+	for (int32 Index=0; Index<int32(ERPGHUDDebuffKind::Count); ++Index)
+	{
+		const FString Suffix = FString::FromInt(Index);
+		auto* Cell = Cast<USizeBox>(Icons->GetWidgetFromName(FName(TEXT("DebuffCell_")+Suffix)));
+		auto* Slot = Cell ? Cast<UHorizontalBoxSlot>(Cell->Slot) : nullptr;
+		if (!TestTrue(TEXT("Square compact icon cell"),Cell && Slot && FMath::IsNearlyEqual(Cell->GetWidthOverride(),20.5f) && FMath::IsNearlyEqual(Cell->GetHeightOverride(),20.5f))) return false;
+		TotalWidth += Cell->GetWidthOverride()+Slot->GetPadding().Left+Slot->GetPadding().Right;
+		TestNull(TEXT("Party strip does not create personal countdown labels"),Icons->GetWidgetFromName(FName(TEXT("DebuffTime_")+Suffix)));
+		TestNotNull(TEXT("Stack badge stays available"),Icons->GetWidgetFromName(FName(TEXT("DebuffStack_")+Suffix)));
+	}
+	TestTrue(TEXT("Twelve fixed cells fit within the authored 260-unit member card"),TotalWidth<=260.f);
 	Snapshot.Members[0].Debuffs.SetNum(4); Widget->SetPartySnapshot(Snapshot,110.);
-	TestTrue(TEXT("The second row collapses when no longer needed"),First->GetChildrenCount()==4 && Second->GetChildrenCount()==0 && Second->GetVisibility()==ESlateVisibility::Collapsed);
+	TestTrue(TEXT("Removal keeps a single fixed-size strip with only active types"),Strip->GetChildrenCount()==4 && Icons->GetDisplayedDebuffs().Num()==4);
 	Snapshot.Members[0].Presence=ERPGDungeonPartyPresence::ReconnectGrace; Widget->SetPartySnapshot(Snapshot,101.);
 	TestTrue(TEXT("Reconnecting row cannot resurrect cached effects"),Icons->GetDisplayedDebuffs().IsEmpty());
 	Snapshot.Members.Empty(); Widget->SetPartySnapshot(Snapshot,101.);

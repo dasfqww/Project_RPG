@@ -142,10 +142,9 @@ URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebu
 	FDebuffPanel Entry;
 	auto* Panel = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), Name(TEXT("PartyDebuffPanel")));
 	Panel->SetVisibility(ESlateVisibility::Collapsed);
-	Parent.AddChildToVerticalBox(Panel)->SetPadding(FMargin(0.f, 3.f, 0.f, 4.f));
-	// A fixed 34-unit host shrank all twelve debuffs to near-unreadable size.
-	// Let the shared presentation reserve a second six-column row when needed.
-	// DownOnly remains a guard for unusually narrow designer-authored cards.
+	Parent.AddChildToVerticalBox(Panel)->SetPadding(FMargin(0.f, 2.f, 0.f, 2.f));
+	// The party view has its own compact, icon-only strip directly beneath HP.
+	// DownOnly handles unusually narrow designer cards; all twelve fit the default card.
 	auto* Scale = WidgetTree->ConstructWidget<UScaleBox>(); Scale->SetStretch(EStretch::ScaleToFit); Scale->SetStretchDirection(EStretchDirection::DownOnly);
 	Panel->AddChildToVerticalBox(Scale);
 	auto* Icons = WidgetTree->ConstructWidget<URPGPlayerDebuffBarWidget>(URPGPlayerDebuffBarWidget::StaticClass(), Name(TEXT("PartyDebuffIcons")));
@@ -157,11 +156,11 @@ URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebu
 	}
 	auto* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), Name(TEXT("PartyCleanseHint")));
 	Hint->SetText(NSLOCTEXT("RPGPartyCombat", "CleanseNeeded", "정화 필요"));
-	auto Font = Hint->GetFont(); Font.Size = 12; Hint->SetFont(Font);
+	auto Font = Hint->GetFont(); Font.Size = 10; Hint->SetFont(Font);
 	Hint->SetColorAndOpacity(FSlateColor(FLinearColor(1.f,.80f,.44f)));
 	Hint->SetShadowColorAndOpacity(FLinearColor::Black); Hint->SetShadowOffset(FVector2D(1,1));
 	Hint->SetVisibility(ESlateVisibility::Collapsed);
-	Panel->AddChildToVerticalBox(Hint)->SetPadding(FMargin(0,2,0,0));
+	Panel->AddChildToVerticalBox(Hint)->SetPadding(FMargin(0,1,0,0));
 	Entry.Panel = Panel; Entry.Icons = Icons; Entry.CleanseHint = Hint;
 	return Entry;
 }

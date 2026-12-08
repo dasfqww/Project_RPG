@@ -23,7 +23,7 @@ public:
 	void SetTargetDebuffSource(URPGTargetDebuffComponent* Value);
 	/** For an owner-only party snapshot; no direct peer ASC or component binding. */
 	void SetExternalPresentation(const TArray<FRPGHUDDebuff>& Current, bool bResetOrder = false);
-	/** Called by the party host before its first TakeWidget; six full-size cells per row. */
+	/** Called by the party host before its first TakeWidget; one compact icon-only strip. */
 	void UsePartyLayout() { bPartyLayout = true; }
 	void RefreshPresentation();
 	const TArray<FRPGHUDDebuff>& GetDisplayedDebuffs() const { return Displayed; }
@@ -45,7 +45,6 @@ private:
 	TWeakObjectPtr<URPGTargetDebuffComponent> TargetSource;
 	TWeakObjectPtr<APlayerController> BoundController;
 	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> DebuffList;
-	UPROPERTY(Transient) TObjectPtr<UHorizontalBox> DebuffListOverflow;
 	UPROPERTY(Transient) TArray<TObjectPtr<USizeBox>> CellPool;
 	TArray<TWeakObjectPtr<UTextBlock>> TimerPool;
 	TArray<TWeakObjectPtr<UTextBlock>> StackPool;
