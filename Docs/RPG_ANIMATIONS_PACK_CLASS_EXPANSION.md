@@ -282,6 +282,8 @@ Iris 전용 서버/소유/관찰 클라이언트 2개(35~65ms, 손실 0%)의 독
 
 `ConfigureBowFocusAim.py`는 기존 네 장착 스킬 및 슬롯을 유지하며 궁수 클래스에 고유 능력을 연결한다. `ConfigureBowFocusPose.py`는 보유 팩의 `AS_Bow_Attack_A_1_Start`와 `AS_Bow_Attack_A_1_Loop`를 Manny에 리타기팅해 `UpperBodySlot`의 `AM_BowFocusAim`을 저작한다. 준비 구간은 1초, 다음 구간은 유지 자세 반복이다. 능력 종료 시 블렌드 아웃하거나 사격 몽타주로 전환한다. 준비→유지와 유지 반복 경계에서 측정한 양손·머리의 최대 위치 차이는 각각 0.011, 0.014 게임 cm 이내다.
 
+활을 장착한 상태에서 기본 **X**는 공용 `IA_IdentitySkill`을 통해 집중 조준을 시작한다. 궁수 고유 능력의 부여 명세가 컨트롤러의 `InputTag.MustBeHeld.Charge.IdentitySkill`과 직업의 `InputTag.IdentitySkill`을 함께 받는다. 키를 놓아도 서버 조준 시간이 진행된다. **왼쪽 Ctrl**은 활이 장착 중 지급하는 공용 타깃 고정 능력을 사용한다. 개발 프로필의 **F**는 공용 세 번째 스킬 슬롯에 배치된 관통 사격이다.
+
 ## 19. 궁수 구르기·점프·발도·수납
 
 `Scripts/Editor/ConfigureBowActionMotions.py`는 사본 프로젝트에서 `clips` → `profile` → `bind` 순으로 실행한다. 새 에디터 프로세스에서 `verify`로 바인딩과 실제 에셋을 다시 읽는다. 궁수 장비는 로컬 프로필 `/Game/LocalRPGAnimations/Bow/Actions/DA_BowActions`를 조회한다. 프로필을 사용할 수 없는 환경에서는 기존 동작으로 폴백한다.

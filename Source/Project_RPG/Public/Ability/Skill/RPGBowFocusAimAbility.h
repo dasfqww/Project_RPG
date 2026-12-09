@@ -39,6 +39,7 @@ public:
 	virtual void OnClassSkillHitConfirmed(URPGGameplayAbility_SkillContainer&) const override {}
 
 private:
+	virtual void OnGiveAbility(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnAvatarSet(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec) override;
 	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec) override;
 	void OnOwnerAimChanged(FGameplayTag Tag, int32 NewCount);

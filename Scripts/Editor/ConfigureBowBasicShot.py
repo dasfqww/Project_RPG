@@ -26,6 +26,8 @@ ACTOR = "/Game/Blueprints/Weapon/BP_PlayerBow"
 BOW_LAYER = "/Game/Blueprints/Character/Player/Anim/AnimLayer/AnimLayer_Bow"
 CONTEXT = INPUT_ROOT + "/IMC_Bow"
 ACTION = INPUT_ROOT + "/Actions/IA_LightAttack_Weapon"
+LOCK_ABILITY = "/Game/Blueprints/Character/Player/Abilities/GA_Player_TargetLock.GA_Player_TargetLock_C"
+SHARED_ACTIONS = (ACTION, INPUT_ROOT + "/Actions/IA_IdentitySkill", INPUT_ROOT + "/Actions/IA_TargetLock")
 ABILITY = "/Script/Project_RPG.RPGBowBasicShotAbility"
 # Sampled the authored pose timeline: transition to the release/follow-through
 # occurs between 1.167 and 1.283 seconds. This is an animation cue, not physics.
@@ -120,9 +122,14 @@ def mappings(context):
     return prop(prop(context, "default_key_mappings"), "mappings")
 
 
-def light_action_mapping(context):
-    action = load(ACTION)
-    return [m for m in mappings(context) if prop(m, "action") == action]
+def weapon_mappings():
+    actions = {load(path) for path in SHARED_ACTIONS}
+    reference = [m for m in mappings(load(INPUT_ROOT + "/IMC_GreatSword")) if prop(m, "action") in actions]
+    require({prop(m, "action") for m in reference} == actions, "Shared weapon bindings are incomplete")
+    # Object references in these rows are shared input actions, not instanced triggers owned by the source IMC.
+    require(all(not prop(m, "modifiers") and not prop(m, "triggers")
+                and not prop(m, "player_mappable_key_settings") for m in reference), "Unexpected instanced binding settings")
+    return reference
 
 
 def author_equipment():
@@ -135,24 +142,19 @@ def author_equipment():
     data = prop(cdo, "player_weapon_data")
     require(prop(data, "weapon_anim_layer_to_link") == load(BOW_LAYER).generated_class(),
             "Preserve the existing independent Bow Linked AnimLayer")
-    require(not prop(data, "default_weapon_abilities") and not prop(data, "special_weapon_abilities")
-            and prop(data, "weapon_input_mapping_context") is None, "Preserve existing weapon grants")
-    # Preserve the existing remappable light-attack action/key contract. The
-    # common configuration's historical tag names the sword; the grant is Bow-only.
-    original = load(INPUT_ROOT + "/IMC_GreatSword")
-    # Resume after an interrupted first authoring run only if the private
-    # context is already exactly the intended independent mapping.
+    require(not prop(data, "special_weapon_abilities"), "Preserve existing weapon grants")
+    reference = weapon_mappings()
     if ASSETS.does_asset_exist(CONTEXT):
         context = load(CONTEXT)
-        require(len(mappings(context)) == len(light_action_mapping(context))
-                and len(mappings(context)) > 0, "Preserve unrecognized Bow context")
+        expected = {m.export_text() for m in reference}
+        require(all(m.export_text() in expected for m in mappings(context)), "Preserve unrecognized Bow context")
     else:
-        context = ASSETS.duplicate_asset(original.get_path_name().split(".")[0], CONTEXT)
-        require(context is not None and light_action_mapping(context), "Light attack mapping missing")
-        for action in set(prop(m, "action") for m in mappings(context) if prop(m, "action") != load(ACTION)):
-            context.unmap_all_keys_from_action(action)
+        context = ASSETS.duplicate_asset(INPUT_ROOT + "/IMC_GreatSword", CONTEXT)
         context.set_editor_property("mapping_profile_overrides", {})
-        save(context)
+    group = prop(context, "default_key_mappings")
+    group.set_editor_property("mappings", reference)
+    context.set_editor_property("default_key_mappings", group)
+    save(context)
     entry = ue.RPGPlayerAbilitySet()
     # EditDefaultsOnly members on detached structs are not writable through
     # set_editor_property. Import the full native defaults struct instead.
@@ -160,7 +162,14 @@ def author_equipment():
                               'AbilityToGrant="/Script/Project_RPG.RPGBowBasicShotAbility")'),
             "Could not initialize the Bow grant struct")
     require(prop(entry, "ability_to_grant") == ability, "Wrong imported ability class")
-    data.set_editor_property("default_weapon_abilities", [entry])
+    existing = list(prop(data, "default_weapon_abilities"))
+    require(all(prop(e, "ability_to_grant") and prop(e, "ability_to_grant").get_path_name() in (ABILITY, LOCK_ABILITY)
+                for e in existing), "Preserve unrecognized Bow ability")
+    sword = ue.get_default_object(load("/Game/Blueprints/Weapon/BP_PlayerWeapon").generated_class())
+    lock = [e for e in prop(prop(sword, "player_weapon_data"), "default_weapon_abilities")
+            if prop(e, "ability_to_grant") and prop(e, "ability_to_grant").get_path_name() == LOCK_ABILITY]
+    require(len(lock) == 1, "Expected the existing target-lock weapon grant")
+    data.set_editor_property("default_weapon_abilities", [entry, lock[0]])
     data.set_editor_property("weapon_input_mapping_context", context)
     damage = prop(data, "weapon_base_damage")
     damage.set_editor_property("value", BASE_DAMAGE)
@@ -180,16 +189,18 @@ def verify_equipment():
             "Preserve the existing independent Bow Linked AnimLayer")
     context = load(CONTEXT)
     entries = prop(data, "default_weapon_abilities")
-    require(len(entries) == 1 and not prop(data, "special_weapon_abilities")
+    require(len(entries) == 2 and not prop(data, "special_weapon_abilities")
             and prop(entries[0], "ability_to_grant").get_path_name() == ABILITY
             and prop(entries[0], "input_tag").export_text() == make_tag("InputTag.LightAttack.GreatSword").export_text()
-            and prop(data, "weapon_input_mapping_context") == context,
-            "Wrong Bow-only basic attack grant")
-    require(len(mappings(context)) > 0 and len(mappings(context)) == len(light_action_mapping(context)),
-            "Bow context must map light attack only")
+            and prop(entries[1], "ability_to_grant").get_path_name() == LOCK_ABILITY
+            and prop(entries[1], "input_tag").export_text() == make_tag("InputTag.Toggleable.TargetLock").export_text()
+            and prop(data, "weapon_input_mapping_context") == context, "Incorrect Bow weapon grants")
+    require(sorted(m.export_text() for m in mappings(context)) == sorted(m.export_text() for m in weapon_mappings()),
+            "Bow weapon bindings differ from the shared attack, identity or target-lock actions")
     require(abs(prop(prop(data, "weapon_base_damage"), "value")-BASE_DAMAGE) < .001, "Wrong Bow base scalar")
     return {"actor": ACTOR, "ability": ABILITY, "input": CONTEXT,
-            "keys": [str(prop(m, "key")) for m in mappings(context)], "base_damage": BASE_DAMAGE}
+            "bindings": [{"action": prop(m, "action").get_name(), "key": prop(m, "key").export_text()}
+                         for m in mappings(context)], "base_damage": BASE_DAMAGE}
 
 
 def main():

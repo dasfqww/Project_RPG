@@ -27,6 +27,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "InputMappingContext.h"
+#include "DataAsset/Input/DataAsset_InputConfig.h"
 #include "Item/RPGBowArrowProjectile.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Misc/AutomationTest.h"
@@ -51,14 +52,30 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 		|| !TestNotNull(TEXT("Unchanged shared ABP"), AnimClass)) return false;
 	const auto* Bow = BowClass->GetDefaultObject<ARPGPlayerWeapon>();
 	const auto& Grants = Bow->PlayerWeaponData.DefaultWeaponAbilities;
-	if (!TestEqual(TEXT("Exactly one Bow attack"), Grants.Num(), 1)) return false;
+	if (!TestEqual(TEXT("Bow grants one attack and shared target lock"), Grants.Num(), 2)) return false;
 	TestEqual(TEXT("Independent native Bow ability"), Grants[0].AbilityToGrant.Get(), URPGBowBasicShotAbility::StaticClass());
 	TestEqual(TEXT("Existing light action route"), Grants[0].InputTag, RPGGameplayTags::InputTag_LightAttack_GreatSword.GetTag());
 	const auto* Context = Bow->PlayerWeaponData.WeaponInputMappingContext.Get();
 	if (!TestNotNull(TEXT("Independent Bow input context"), Context)) return false;
-	TestTrue(TEXT("At least one light attack binding"), !Context->GetMappings().IsEmpty());
-	for (const auto& Mapping : Context->GetMappings())
-		TestEqual(TEXT("Only the existing generic light action"), GetNameSafe(Mapping.Action), FString(TEXT("IA_LightAttack_Weapon")));
+	const auto* Config = LoadObject<UDataAsset_InputConfig>(nullptr,
+		TEXT("/Game/Blueprints/Character/Player/Input/DA_InputConfig.DA_InputConfig"));
+	if (!TestNotNull(TEXT("Controller input configuration"), Config)) return false;
+	const auto HasBinding = [](const UInputMappingContext* IMC, const UInputAction* Action, FKey Key)
+	{
+		return IMC && Action && IMC->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& M)
+		{
+			return M.Action == Action && M.Key == Key;
+		});
+	};
+	TestTrue(TEXT("Bow light attack key"), HasBinding(Context, Config->FindInputActionByTag(Grants[0].InputTag), EKeys::LeftMouseButton));
+	TestTrue(TEXT("Bow identity uses the configured X action"), HasBinding(Context,
+		Config->FindAbilityInputActionByTag(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill), EKeys::X));
+	TestEqual(TEXT("Target-lock grant accepts its controller action"), Grants[1].InputTag, RPGGameplayTags::InputTag_Toggleable_TargetLock.GetTag());
+	TestEqual(TEXT("Shared target-lock ability"), GetPathNameSafe(Grants[1].AbilityToGrant.Get()),
+		FString(TEXT("/Game/Blueprints/Character/Player/Abilities/GA_Player_TargetLock.GA_Player_TargetLock_C")));
+	TestTrue(TEXT("Bow target-lock key"), HasBinding(Context, Config->FindInputActionByTag(Grants[1].InputTag), EKeys::LeftControl));
+	TestTrue(TEXT("Shared F binding still addresses skill slot three"), HasBinding(Config->DefaultMappingContext,
+		Config->FindNativeInputActionByTag(RPGGameplayTags::InputTag_QuickSkill_3), EKeys::F));
 
 	const auto Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false);
 	auto* World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()),

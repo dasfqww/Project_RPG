@@ -152,6 +152,18 @@ void URPGBowFocusAimAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, 
 	}
 }
 
+void URPGBowFocusAimAbility::OnGiveAbility(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec)
+{
+	// Existing class saves use the canonical identity tag. The shared controller sends the authored action's tag.
+	if (Info && Info->IsNetAuthority() && Info->AbilitySystemComponent.IsValid()
+		&& Spec.GetDynamicSpecSourceTags().HasTagExact(RPGGameplayTags::InputTag_IdentitySkill))
+	{
+		if (auto* Granted = Info->AbilitySystemComponent->FindAbilitySpecFromHandle(Spec.Handle))
+			Granted->GetDynamicSpecSourceTags().AddTag(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill);
+	}
+	Super::OnGiveAbility(Info, Spec);
+}
+
 void URPGBowFocusAimAbility::OnAvatarSet(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec)
 {
 	Super::OnAvatarSet(Info, Spec);

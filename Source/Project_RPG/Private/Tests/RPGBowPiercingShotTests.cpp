@@ -356,12 +356,14 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 		const auto FocusHandle = FocusSpec->Handle;
 		TestTrue(TEXT("Identity is bound independently of combat slots"),
 			FocusSpec->GetDynamicSpecSourceTags().HasTagExact(RPGGameplayTags::InputTag_IdentitySkill));
+		TestTrue(TEXT("Bow class grant accepts the configured controller identity action"),
+			FocusSpec->GetDynamicSpecSourceTags().HasTagExact(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill));
 		const auto AimingTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Identity.Bow.Aiming"));
 		const auto ReadyTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Identity.Bow.Aiming.Ready"));
 		auto BeginFocus = [&]()
 		{
-			ASC->OnAbilityInputPressed(RPGGameplayTags::InputTag_IdentitySkill);
-			ASC->OnAbilityInputReleased(RPGGameplayTags::InputTag_IdentitySkill);
+			ASC->OnAbilityInputPressed(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill);
+			ASC->OnAbilityInputReleased(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill);
 		};
 		WaitCooldown();
 		Player->SetActorLocation(Start);
