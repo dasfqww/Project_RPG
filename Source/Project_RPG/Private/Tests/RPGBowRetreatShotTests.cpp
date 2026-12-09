@@ -63,7 +63,7 @@ bool FRPGBowRetreatShotLifecycle::RunTest(const FString&)
 	auto* Class = Profile->ClassDefinition.Get();
 	if (!TestTrue(TEXT("Independent Bow class and first skill"), Class && Class->Skills.Num() >= 1
 		&& Class->AllowedWeaponTypes.Num() == 1 && Class->AllowedWeaponTypes[0] == ERPGGladiatorWeaponType::Bow
-		&& Class->DefaultSkillSlots.IsEmpty() && !Class->IdentityAbility)) return false;
+		&& Class->DefaultSkillSlots.IsEmpty())) return false;
 	const auto* Skill = Class->Skills[0].Definition.Get();
 	const auto AbilityClass = Class->Skills[0].AbilityClass;
 	if (!TestTrue(TEXT("Root motion full-body skill definition"), Skill && Skill->SkillMontage

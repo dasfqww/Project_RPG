@@ -1,6 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 
 #include "Ability/Skill/RPGBowPiercingShotAbility.h"
+#include "Ability/Skill/RPGBowFocusAimAbility.h"
 #include "AIController.h"
 #include "Ability/Player/RPGGameplayAbility_WeaponStance.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
@@ -68,7 +69,7 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	auto* Class = Profile->ClassDefinition.Get();
 	if (!TestTrue(TEXT("Three independent Bow skills"), Class && Class->Skills.Num() >= 3
 		&& Class->AllowedWeaponTypes.Num() == 1 && Class->AllowedWeaponTypes[0] == ERPGGladiatorWeaponType::Bow
-		&& Class->DefaultSkillSlots.IsEmpty() && !Class->IdentityAbility)) return false;
+		&& Class->DefaultSkillSlots.IsEmpty())) return false;
 	const auto* Skill = Class->Skills[2].Definition.Get();
 	const auto AbilityClass = Class->Skills[2].AbilityClass;
 	if (!TestTrue(TEXT("In-place upper-body class skill definition"), Skill && Skill->SkillMontage
@@ -346,6 +347,74 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	TestTrue(TEXT("Physical capsule continues moving"), Player->GetActorLocation().Y > BeforeMove.Y + 100.f);
 	TestEqual(TEXT("Movement preserves single release"), Seen.Num(), 1);
 	TestFalse(TEXT("Moving cast completes"), Instance->IsActive());
+
+	// Exercise the authored identity through the same input and class restore as the third slot.
+	if (Class->IdentityAbility == URPGBowFocusAimAbility::StaticClass())
+	{
+		const auto* FocusSpec = ASC->FindAbilitySpecFromClass(Class->IdentityAbility);
+		if (!TestNotNull(TEXT("Class owns the focused aim grant"), FocusSpec)) return false;
+		const auto FocusHandle = FocusSpec->Handle;
+		TestTrue(TEXT("Identity is bound independently of combat slots"),
+			FocusSpec->GetDynamicSpecSourceTags().HasTagExact(RPGGameplayTags::InputTag_IdentitySkill));
+		const auto AimingTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Identity.Bow.Aiming"));
+		const auto ReadyTag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Identity.Bow.Aiming.Ready"));
+		auto BeginFocus = [&]()
+		{
+			ASC->OnAbilityInputPressed(RPGGameplayTags::InputTag_IdentitySkill);
+			ASC->OnAbilityInputReleased(RPGGameplayTags::InputTag_IdentitySkill);
+		};
+		WaitCooldown();
+		Player->SetActorLocation(Start);
+		Tick(5);
+		First->SetActorLocation(Start + FVector(350,0,0));
+		Second->SetActorLocation(Start + FVector(650,0,0));
+		Third->SetActorLocation(Start + FVector(950,0,0));
+		Equipment->SetActiveEquipState(EEquipState::WeaponSet_Secondary);
+		TestFalse(TEXT("Identity requires the active Bow"), ASC->TryActivateAbility(FocusHandle));
+		Equipment->SetActiveEquipState(EEquipState::WeaponSet_Primary);
+		BeginFocus();
+		TestTrue(TEXT("Identity input starts the aim stance"), ASC->HasMatchingGameplayTag(AimingTag));
+		UAnimMontage* AimMontage = nullptr;
+		if (FPackageName::DoesPackageExist(TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim")))
+		{
+			AimMontage = LoadObject<UAnimMontage>(nullptr, TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim.AM_BowFocusAim"));
+			TestTrue(TEXT("Focus starts the authored upper-body montage"), AimMontage && ASC->GetCurrentMontage() == AimMontage);
+		}
+		Tick(20);
+		TestFalse(TEXT("Windup cannot award an early bonus"), ASC->HasMatchingGameplayTag(ReadyTag));
+		Player->SetActorLocation(Start + FVector(0,120,0));
+		Tick(6);
+		TestFalse(TEXT("Large displacement breaks the aim stance"), ASC->HasMatchingGameplayTag(AimingTag));
+		Player->SetActorLocation(Start);
+		Tick(5);
+		BeginFocus();
+		Tick(75);
+		TestTrue(TEXT("Stationary aim arms one precision shot"), ASC->HasMatchingGameplayTag(ReadyTag));
+		const float BeforeFocus = HP(First), BeforeSecond = HP(Second);
+		Press();
+		TestTrue(TEXT("Ready aim permits third-slot commit"), Instance->IsActive());
+		TestFalse(TEXT("Commit consumes stance immediately"), ASC->HasMatchingGameplayTag(AimingTag));
+		if (AimMontage) TestTrue(TEXT("Shot montage takes over after focus consumption"), ASC->GetCurrentMontage() == Skill->SkillMontage);
+		Tick(MontageTicks + 15);
+		TestEqual(TEXT("Empowered first target receives integer-scaled 55 x 1.5"), HP(First), BeforeFocus - 82.f);
+		TestEqual(TEXT("Same empowered shot carries its frozen multiplier"), HP(Second), BeforeSecond - 82.f);
+		WaitCooldown();
+		const float BeforePlain = HP(First);
+		Press();
+		Tick(MontageTicks + 15);
+		TestEqual(TEXT("Subsequent unfocused precision shot has base damage"), HP(First), BeforePlain - 55.f);
+		BeginFocus();
+		Tick(75);
+		Equipment->SetActiveEquipState(EEquipState::WeaponSet_Secondary);
+		Tick(4);
+		TestFalse(TEXT("Losing the active Bow clears aim and ready"), ASC->HasMatchingGameplayTag(AimingTag));
+		Equipment->SetActiveEquipState(EEquipState::WeaponSet_Primary);
+		BeginFocus();
+		Tick(440);
+		TestFalse(TEXT("Unused focus expires"), ASC->HasMatchingGameplayTag(AimingTag));
+		AddInfo(FString::Printf(TEXT("Focus input/windup, 82/82 game damage, next shot %.0f, movement/equipment/expiry"),
+			BeforePlain - HP(First)));
+	}
 
 	return true;
 }

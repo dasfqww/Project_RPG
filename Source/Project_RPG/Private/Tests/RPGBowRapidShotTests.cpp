@@ -68,7 +68,7 @@ bool FRPGBowRapidShotLifecycle::RunTest(const FString&)
 	auto* Class = Profile->ClassDefinition.Get();
 	if (!TestTrue(TEXT("Both independent Bow skills"), Class && Class->Skills.Num() >= 2
 		&& Class->AllowedWeaponTypes.Num() == 1 && Class->AllowedWeaponTypes[0] == ERPGGladiatorWeaponType::Bow
-		&& Class->DefaultSkillSlots.IsEmpty() && !Class->IdentityAbility)) return false;
+		&& Class->DefaultSkillSlots.IsEmpty())) return false;
 	const auto* Skill = Class->Skills[1].Definition.Get();
 	const auto AbilityClass = Class->Skills[1].AbilityClass;
 	if (!TestTrue(TEXT("In-place upper-body class skill definition"), Skill && Skill->SkillMontage
