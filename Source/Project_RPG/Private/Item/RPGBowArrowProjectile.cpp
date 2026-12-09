@@ -37,14 +37,13 @@ ARPGBowArrowProjectile::ARPGBowArrowProjectile()
 	SecurityProfile.MaximumTargetsPerQuery = 1;
 	SecurityProfile.MaximumHitsPerActivation = 1;
 
-	// Intentionally abstract, non-physical fantasy tracer silhouette.
+	// Purely cosmetic comet mesh shared by weapon and class-owned Bow shots.
 	ShotVisual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ShotVisual"));
 	ShotVisual->SetupAttachment(GetRootComponent());
 	ShotVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ShotVisual->SetGenerateOverlapEvents(false);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Game/Assets/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
 	ShotVisual->SetStaticMesh(Mesh.Object);
-	ShotVisual->SetRelativeScale3D(FVector(.42f, .045f, .045f));
 	ShotVisual->SetCastShadow(false);
 	// Independent emissive fantasy presentation. No collision, speed, or hit
 	// settings are changed by the visual treatment.

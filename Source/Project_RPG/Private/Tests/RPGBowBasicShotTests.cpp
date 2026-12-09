@@ -18,6 +18,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
@@ -281,6 +282,8 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 	{
 		auto* Visual = It->FindComponentByClass<UStaticMeshComponent>();
 		if (!TestNotNull(TEXT("Actual projectile presentation"), Visual)) return false;
+		TestTrue(TEXT("Flight uses the authored comet mesh"), Visual->GetStaticMesh() &&
+			Visual->GetStaticMesh()->GetPathName() == TEXT("/Game/Assets/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
 		TestTrue(TEXT("Projectile glow is the independent Bow material"), Visual->GetMaterial(0) &&
 			Visual->GetMaterial(0)->GetPathName() == TEXT("/Game/Effects/Bow/M_BowShotGlow.M_BowShotGlow"));
 		TestEqual(TEXT("Cosmetic glow has no collision"), Visual->GetCollisionEnabled(), ECollisionEnabled::NoCollision);

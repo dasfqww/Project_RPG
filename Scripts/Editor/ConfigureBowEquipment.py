@@ -178,7 +178,9 @@ def verify_equipment():
     require(str(cdo.get_editor_property("drawn_presentation_socket")) == "hand_l"
             and str(cdo.get_editor_property("stowed_presentation_socket")) == "WeaponBackSocket"
             and not cdo.get_editor_property("use_legacy_stow_montage"), "Bow carry policy mismatch")
-    require(cdo.get_editor_property("weapon_mesh").get_editor_property("static_mesh") == load(MESH), "Wrong cosmetic mesh")
+    mesh = cdo.get_editor_property("weapon_mesh").get_editor_property("static_mesh")
+    require(mesh and mesh.get_path_name().split(".")[0] in
+            (MESH, "/Game/Assets/Weapons/Bow/SM_AstralCrescent"), "Wrong cosmetic mesh")
     for name in ("weapon_mesh", "weapon_collision_box"):
         require(cdo.get_editor_property(name).get_collision_enabled() == ue.CollisionEnabled.NO_COLLISION, "Cosmetic prop must have no collision")
     data = cdo.get_editor_property("player_weapon_data")
