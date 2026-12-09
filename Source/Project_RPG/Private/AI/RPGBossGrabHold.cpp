@@ -19,12 +19,19 @@
 #include "RPGGameplayTags.h"
 #include "UObject/ConstructorHelpers.h"
 
-const FName URPGBossGrabHold::Hand(TEXT("hand_l"));
+const FName URPGBossGrabHold::WeaponBone(TEXT("weapon"));
+
+FVector URPGBossGrabHold::GetBladePoint(const ACharacter& Boss, float Fraction)
+{
+	// SwordMan's skinned sword runs along weapon-local +Z. The pommel is at -25 cm.
+	return Boss.GetMesh()->GetSocketTransform(WeaponBone).TransformPosition(
+		FVector(0, 0, FMath::Lerp(10.f, 106.3f, Fraction)));
+}
 
 URPGBossGrabHold::URPGBossGrabHold()
 {
 	SetIsReplicatedByDefault(true);
-	static ConstructorHelpers::FObjectFinder<UAnimMontage> Pose(TEXT("/Game/Blueprints/Combat/Reactions/AM_Player_Airborne"));
+	static ConstructorHelpers::FObjectFinder<UAnimMontage> Pose(TEXT("/Game/Blueprints/Character/NPC/Raid/SwordManCombo/Presentation/AM_RaidImpaledPlayer"));
 	HeldPose = Pose.Object;
 }
 
@@ -43,7 +50,7 @@ bool URPGBossGrabHold::BeginHold(ACharacter& Boss)
 		|| IsHeld() || Player->GetAttachParentActor() || !Player->GetCharacterMovement()->IsMovingOnGround()
 		|| ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible)
 		|| ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)
-		|| !Boss.GetMesh()->DoesSocketExist(Hand)) return false;
+		|| !Boss.GetMesh()->DoesSocketExist(WeaponBone)) return false;
 
 	TArray<FGameplayAbilitySpecHandle> Interrupt;
 	for (const auto& Spec : ASC->GetActivatableAbilities())
@@ -71,18 +78,23 @@ bool URPGBossGrabHold::BeginHold(ACharacter& Boss)
 	Move->StopMovementImmediately();
 	Move->DisableMovement();
 	bOwnsMovement = true;
-	if (!Player->AttachToComponent(Boss.GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Hand))
+	const FVector Hilt = GetBladePoint(Boss, 0.f);
+	const FVector Blade = GetBladePoint(Boss, 1.f) - Hilt;
+	const double Depth = FMath::Clamp(FVector::DotProduct(Player->GetActorLocation() - Hilt, Blade)
+		/ FMath::Max(1., Blade.SizeSquared()), .2, .83);
+	if (!Player->AttachToComponent(Boss.GetMesh(), FAttachmentTransformRules::KeepWorldTransform, WeaponBone))
 	{
 		Release(Sequence);
 		return false;
 	}
-	Player->SetActorRotation(FRotator(0, Boss.GetActorRotation().Yaw + 180.f, 0));
+	Player->SetActorLocationAndRotation(Hilt + Depth * Blade - FVector::UpVector * 12.f,
+		FRotator(0, Boss.GetActorRotation().Yaw + 180.f, 0));
 	Player->ForceNetUpdate();
 	OnRep_State();
 	return true;
 }
 
-void URPGBossGrabHold::Release(uint32 Sequence)
+void URPGBossGrabHold::Release(uint32 Sequence, bool bDropAtBlade)
 {
 	if (!GetOwner()->HasAuthority() || !IsHeld() || State.Sequence != Sequence) return;
 	ACharacter* Player = CastChecked<ACharacter>(GetOwner());
@@ -95,7 +107,8 @@ void URPGBossGrabHold::Release(uint32 Sequence)
 		Player->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 		if (!Player->IsActorBeingDestroyed())
 		{
-			Player->TeleportTo(ReleaseTransform.GetLocation(), ReleaseTransform.Rotator());
+			if (!bDropAtBlade || !Player->TeleportTo(Player->GetActorLocation(), ReleaseTransform.Rotator()))
+				Player->TeleportTo(ReleaseTransform.GetLocation(), ReleaseTransform.Rotator());
 			if (Player->GetCharacterMovement()->MovementMode == MOVE_None)
 				Player->GetCharacterMovement()->SetDefaultMovementMode();
 		}
@@ -147,9 +160,10 @@ void URPGBossGrabHold::OnRep_State()
 	}
 	if (auto* Anim = CastChecked<ACharacter>(GetOwner())->GetMesh()->GetAnimInstance(); Anim && HeldPose)
 	{
-		if (Anim->Montage_Play(HeldPose, 1.f, EMontagePlayReturnType::MontageLength, HeldPose->GetPlayLength() * .35f, false) > 0)
+		// The reaction settles at 0.18 s and holds that pose for the remaining capture.
+		const float StartPosition = FMath::Clamp(float(GetPresentationElapsed()), 0.f, .18f);
+		if (Anim->Montage_Play(HeldPose, 1.f, EMontagePlayReturnType::MontageLength, StartPosition, false) > 0)
 		{
-			Anim->Montage_Pause(HeldPose);
 			PoseInstance = Anim;
 			if (auto* Inst = Anim->GetActiveInstanceForMontage(HeldPose)) PoseId = Inst->GetInstanceID();
 		}
@@ -200,7 +214,7 @@ void URPGBossGrabHold::DrawPrompt(AHUD* HUD, UCanvas* Canvas)
 	if (bVictim)
 	{
 		if (State.bExtended) Text = NSLOCTEXT("RaidGrab", "Extended", "저항 성공 · 구출 시간 연장");
-		else if (State.bAttempted || Elapsed > ResistEnd) Text = NSLOCTEXT("RaidGrab", "Wait", "붙잡힘 · 동료가 구출할 수 있습니다");
+		else if (State.bAttempted || Elapsed > ResistEnd) Text = NSLOCTEXT("RaidGrab", "Impaled", "검에 꿰임 · 동료가 구출할 수 있습니다");
 		else if (!bNow) Text = NSLOCTEXT("RaidGrab", "Ready", "회피 키로 저항할 준비");
 		else Text = FText::Format(NSLOCTEXT("RaidGrab", "Press", "지금 저항 [{0}]"), PC->GetCurrentKeyForTag(RPGGameplayTags::InputTag_Roll).GetDisplayName());
 	}

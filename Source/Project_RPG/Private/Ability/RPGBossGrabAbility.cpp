@@ -3,9 +3,11 @@
 #include "AI/RPGBossGrabHold.h"
 #include "AI/RPGBossThreatComponent.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatContributionComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "FunctionLibrary/RPGAbilityFunctionLibrary.h"
 #include "GameFramework/Character.h"
@@ -21,7 +23,7 @@ namespace
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(GrabAction, "Boss.Action.Grab");
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(GrabCooldown, "Cooldown.Boss.Grab");
 	constexpr float Windup = 1.15f;
-	constexpr float Reach = 330.f;
+	constexpr float Reach = 280.f;
 	constexpr float SlamTravel = .35f;
 }
 
@@ -43,8 +45,8 @@ bool URPGBossGrabAbility::CanActivateAbility(FGameplayAbilitySpecHandle Handle, 
 	const APawn* Aim = Threats ? Threats->GetCurrentTarget() : nullptr;
 	const auto* Encounter = BossCharacter ? BossCharacter->FindComponentByClass<URPGBossAIComponent>() : nullptr;
 	return Encounter && Encounter->GetBossState().PhaseIndex == 0 && Aim && Receiver && !Receiver->GetReceiverProfile().bEnabled && ReachMontage && SlamEffect
-		&& FMath::IsFinite(ReachTime) && ReachTime > 0.f && ReachTime < ReachMontage->GetPlayLength()
-		&& !ReachMontage->HasRootMotion() && BossCharacter->GetMesh()->DoesSocketExist(URPGBossGrabHold::Hand)
+		&& ReachTime > 0.f && ReachTime + 1.f < ReachMontage->GetPlayLength()
+		&& !ReachMontage->HasRootMotion() && BossCharacter->GetMesh()->DoesSocketExist(URPGBossGrabHold::WeaponBone)
 		&& FVector::DistSquared2D(BossCharacter->GetActorLocation(), Aim->GetActorLocation()) <= FMath::Square(Reach)
 		&& BossCharacter->GetController()->LineOfSightTo(Aim);
 }
@@ -67,10 +69,9 @@ void URPGBossGrabAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, con
 	CatchQuery.SourceActor = BossCharacter;
 	CatchQuery.QueryTransform = FTransform(Direction, BossCharacter->GetActorLocation());
 	auto& Profile = CatchQuery.Profile;
-	Profile.Shape.Type = ERPGHitQueryShape::Sector;
-	Profile.Shape.Radius = Reach;
-	Profile.Shape.AngleDegrees = 60.f;
-	Profile.Shape.HalfHeight = 110.f;
+	Profile.Shape.Type = ERPGHitQueryShape::Box;
+	Profile.Shape.BoxHalfExtent = FVector(Reach * .5f, 46.f, 100.f);
+	Profile.Shape.LocalOffset.X = Reach * .5f;
 	Profile.Filter.TargetPointMode = ERPGHitQueryTargetPointMode::ActorOrigin;
 	Profile.Filter.bRequireLineOfSight = true;
 	Profile.Filter.BlockedTargetTags.AddTag(RPGGameplayTags::Shared_Status_Death);
@@ -102,11 +103,19 @@ void URPGBossGrabAbility::Catch(uint64 Serial)
 	auto* Receiver = BossCharacter->FindComponentByClass<URPGCombatContributionComponent>();
 	if (!Threats || !Receiver || Receiver->GetReceiverProfile().bEnabled || !Queries) { Finish(true); return; }
 	Queries->ExecuteHitQuery(CatchQuery, Hits);
+	const FVector Hilt = URPGBossGrabHold::GetBladePoint(*BossCharacter, 0.f);
+	const FVector Tip = URPGBossGrabHold::GetBladePoint(*BossCharacter, 1.f);
 	for (const auto& Hit : Hits)
 	{
-		auto* Player = Cast<APawn>(Hit.TargetActor);
+		auto* Player = Cast<ACharacter>(Hit.TargetActor);
 		auto* Candidate = Player ? Player->FindComponentByClass<URPGBossGrabHold>() : nullptr;
 		if (!Candidate || Threats->GetThreatForTarget(Player) <= 0) continue;
+		const UCapsuleComponent* Capsule = Player->GetCapsuleComponent();
+		const FVector Axis = Capsule->GetUpVector() * (Capsule->GetScaledCapsuleHalfHeight() - Capsule->GetScaledCapsuleRadius());
+		FVector OnBlade, OnCapsule;
+		FMath::SegmentDistToSegmentSafe(Hilt, Tip, Player->GetActorLocation() - Axis,
+			Player->GetActorLocation() + Axis, OnBlade, OnCapsule);
+		if (FVector::DistSquared(OnBlade, OnCapsule) > FMath::Square(Capsule->GetScaledCapsuleRadius() + 4.f)) continue;
 		const bool bCaught = Candidate->BeginHold(*BossCharacter);
 		if (!IsActive() || GetBossExecutionSerial() != Serial)
 		{
@@ -121,11 +130,13 @@ void URPGBossGrabAbility::Catch(uint64 Serial)
 	}
 	if (!Hold.IsValid())
 	{
+		auto* ASC = GetAbilitySystemComponentFromActorInfo();
+		if (ASC->GetAnimatingAbility() == this) ASC->CurrentMontageSetPlayRate(-2.5f);
 		GetWorld()->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateUObject(this, &ThisClass::Finish, false), .5f, false);
 		return;
 	}
 	auto* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (ASC->GetAnimatingAbility() == this) ASC->CurrentMontageSetPlayRate(0.f);
+	if (ASC->GetAnimatingAbility() == this) ASC->CurrentMontageSetPlayRate(1.f);
 	PreviousProfile = Receiver->GetReceiverProfile();
 	auto Profile = PreviousProfile;
 	Profile.bEnabled = true;
@@ -160,19 +171,43 @@ void URPGBossGrabAbility::CheckHold(uint64 Serial)
 		|| !Threats || Threats->GetThreatForTarget(Player) <= 0 || !Hold->IsHeld() || Hold->GetState().Sequence != HoldSequence
 		|| Player->GetAttachParentActor() != BossCharacter || !Meter.IsValid() || Meter->GetContributionState().Generation != MeterGeneration)
 	{ Finish(true); return; }
-	if (bRescued) { Finish(false); return; }
 	const double Remaining = Hold->GetState().Deadline - GetWorld()->GetTimeSeconds();
 	auto* ASC = GetAbilitySystemComponentFromActorInfo();
+	auto* Anim = CastChecked<ACharacter>(BossCharacter)->GetMesh()->GetAnimInstance();
+	if (bRescued)
+	{
+		if (ASC->GetAnimatingAbility() == this && Anim && Anim->Montage_GetPosition(ReachMontage) > ReachTime + .05f)
+		{
+			if (Anim->Montage_GetPlayRate(ReachMontage) >= 0.f) ASC->CurrentMontageSetPlayRate(-2.f);
+			return;
+		}
+		Hold->Release(HoldSequence, true);
+		Finish(false);
+		return;
+	}
 	if (Remaining <= 0 && !bSlamming)
 	{
 		bSlamming = true;
 		if (ASC->GetAnimatingAbility() == this) ASC->CurrentMontageSetPlayRate(1.5f);
 	}
+	else if (!bSlamming && GetWorld()->GetTimeSeconds() - Hold->GetState().StartTime >= .45
+		&& ASC->GetAnimatingAbility() == this)
+	{
+		if (Anim && Anim->Montage_GetPlayRate(ReachMontage) > 0.f)
+			ASC->CurrentMontageSetPlayRate(0.f);
+	}
 	if (Remaining <= -SlamTravel)
 	{
 		GetWorld()->GetTimerManager().ClearTimer(Timer);
 		Slam(*Player);
-		if (IsActive() && GetBossExecutionSerial() == Serial) Finish(false);
+		if (!IsActive() || GetBossExecutionSerial() != Serial) return;
+		if (Hold.IsValid() && Hold->IsHeld() && Hold->GetState().Sequence == HoldSequence)
+		{
+			Hold->Release(HoldSequence, true);
+			if (auto* Character = Cast<ACharacter>(Player); IsValid(Character) && !Character->GetAttachParentActor())
+				Character->LaunchCharacter(BossCharacter->GetActorRightVector() * 520.f + FVector::UpVector * 210.f, true, true);
+		}
+		Finish(false);
 	}
 }
 

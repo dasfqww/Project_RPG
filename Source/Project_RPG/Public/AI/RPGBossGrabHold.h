@@ -28,7 +28,7 @@ class PROJECT_RPG_API URPGBossGrabHold : public UActorComponent
 public:
 	URPGBossGrabHold();
 	bool BeginHold(ACharacter& Boss);
-	void Release(uint32 Sequence);
+	void Release(uint32 Sequence, bool bDropAtBlade = false);
 	bool IsHeld() const { return State.StartTime < State.Deadline; }
 	const FRPGBossGrabState& GetState() const { return State; }
 	void RequestResist();
@@ -40,7 +40,8 @@ public:
 	static constexpr double ResistStart = 0.85;
 	static constexpr double ResistEnd = 1.75;
 	static constexpr double BonusSeconds = 1.25;
-	static const FName Hand;
+	static const FName WeaponBone;
+	static FVector GetBladePoint(const ACharacter& Boss, float Fraction);
 private:
 	UPROPERTY(ReplicatedUsing=OnRep_State) FRPGBossGrabState State;
 	UPROPERTY() TObjectPtr<UAnimMontage> HeldPose;
