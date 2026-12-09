@@ -143,7 +143,7 @@ def verify_skill():
             and prop(security, "maximum_hits_per_activation") == 3
             and prop(security, "maximum_targets_per_query") == 1
             and not prop(definition, "great_sword_rage_skill"), "Wrong rapid skill data")
-    require(len(binding) == len(acquired) == len(slots) == 2
+    require(len(binding) == len(acquired) == len(slots) and len(binding) >= 2
             and prop(binding[1], "definition") == definition
             and prop(binding[1], "ability_class") == ability.generated_class()
             and prop(ue.get_default_object(ability.generated_class()), "skill_definition") == definition

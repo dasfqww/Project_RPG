@@ -297,7 +297,7 @@ void ARPGProjectileBase::MulticastFlightImpact_Implementation(FVector_NetQuantiz
 
 void ARPGProjectileBase::OnProjectileHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
-	ProcessProjectileImpact(OtherActor, OtherComp, Hit);
+	ProcessProjectileImpact(OtherActor, OtherComp, Hit, [] { return false; });
 }
 
 void ARPGProjectileBase::OnProjectileBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
@@ -306,13 +306,20 @@ void ARPGProjectileBase::OnProjectileBeginOverlap(UPrimitiveComponent* Overlappe
 	{
 		return;
 	}
-	ProcessProjectileImpact(OtherActor, OtherComp, SweepResult);
+	ProcessProjectileImpact(OtherActor, OtherComp, SweepResult, [] { return false; });
+}
+
+void ARPGProjectileBase::ProcessContinuingOverlap(AActor* OtherActor, UPrimitiveComponent* OtherComponent,
+	const FHitResult& HitResult, TFunctionRef<bool()> ShouldContinue)
+{
+	if (ProjectileDamagePolicy == EProjectileDamagePolicy::OnBeginOverlap)
+		ProcessProjectileImpact(OtherActor, OtherComponent, HitResult, ShouldContinue);
 }
 
 void ARPGProjectileBase::ProcessProjectileImpact(
 	AActor* OtherActor,
 	UPrimitiveComponent* OtherComponent,
-	const FHitResult& HitResult)
+	const FHitResult& HitResult, TFunctionRef<bool()> ShouldContinue)
 {
 	if (bImpactHandled || !IsValid(OtherActor) || OtherActor == GetInstigator())
 	{
@@ -377,6 +384,12 @@ void ARPGProjectileBase::ProcessProjectileImpact(
 	Data.Target = HitPawn;
 	HandleApplyProjectileDamage(HitPawn, ServerHit, Data);
 
+	if (!IsValid(this) || IsActorBeingDestroyed()) return;
+	if (ShouldContinue())
+	{
+		bImpactHandled = false;
+		return;
+	}
 	EndFlight();
 }
 

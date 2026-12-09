@@ -95,6 +95,11 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, meta = (DisplayName = "On Spawn Projectile Hit FX"))
 		void BP_OnSpawnProjectileHitFX(const FVector& HitLocation);
 
+	/** Opt-in for projectiles that survive hostile overlaps. Blocking impacts,
+	 * non-hostile contacts and successful guards always end the flight. */
+	void ProcessContinuingOverlap(AActor* OtherActor, UPrimitiveComponent* OtherComponent, const FHitResult& HitResult,
+		TFunctionRef<bool()> ShouldContinue);
+
 	/** Called once for an authoritative, hostile, unblocked impact. */
 	virtual bool ApplyDamageFromImpact(APawn* Target, const FHitResult& ServerHit);
 
@@ -114,7 +119,7 @@ private:
 	void ProcessProjectileImpact(
 		AActor* OtherActor,
 		UPrimitiveComponent* OtherComponent,
-		const FHitResult& HitResult);
+		const FHitResult& HitResult, TFunctionRef<bool()> ShouldContinue);
 	void HandleApplyProjectileDamage(
 		APawn* InHitPawn,
 		const FHitResult& ServerHit,
