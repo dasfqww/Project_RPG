@@ -23,7 +23,8 @@ enum class ERPGWeaponCarryState : uint8
 {
 	Stowed,
 	Drawn,
-	Sheathing
+	Sheathing,
+	Drawing
 };
 
 /** Public appearance only: no persistent item IDs, stats, or inventory records. */
@@ -60,8 +61,10 @@ public:
 	bool IsNativeManaged() const { return Presentation.bNativeManaged; }
 	/** Game-thread presentation queries; a stowed weapon remains an active loadout. */
 	bool HasActiveWeapon() const;
+	ARPGPlayerWeapon* GetPresentationWeapon() const { return Presentation.ActiveWeapon.Get(); }
 	ERPGWeaponCarryState GetCarryState() const;
 	/** Called only for accepted GAS attacks and each actual attack montage/combination step. */
+	void RequestWeaponDraw();
 	void NotifyAttackStarted(const UGameplayAbility* Ability);
 	static bool IsAttackAbility(const UGameplayAbility* Ability);
 
@@ -75,6 +78,8 @@ private:
 	void ApplyCarryPresentation();
 	void ScheduleAutoStow(float Delay);
 	void TryAutoStow();
+	UFUNCTION(Server, Unreliable)
+	void ServerRequestWeaponDraw();
 	void HandleStowEvent(const FGameplayEventData* Data);
 	void HandleStowMontageEnded(UAnimMontage* Montage, bool bInterrupted);
 	void ReleaseAutoStow();

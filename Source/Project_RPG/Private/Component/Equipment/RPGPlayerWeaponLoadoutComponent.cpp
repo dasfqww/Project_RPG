@@ -6,6 +6,7 @@
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/RPGWeaponActionProfile.h"
 #include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
 #include "Component/Combat/PawnCombatComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
@@ -15,6 +16,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "InputMappingContext.h"
@@ -274,8 +276,11 @@ void URPGPlayerWeaponLoadoutComponent::RefreshLoadout()
 	{
 		ReleaseAutoStow();
 		EventASC = ASC;
-		if (ASC) StowEventHandle = ASC->GenericGameplayEventCallbacks.FindOrAdd(RPGAutoStow::EventTag())
-			.AddUObject(this, &ThisClass::HandleStowEvent);
+		if (ASC)
+		{
+			StowEventHandle = ASC->GenericGameplayEventCallbacks.FindOrAdd(RPGAutoStow::EventTag())
+				.AddUObject(this, &ThisClass::HandleStowEvent);
+		}
 	}
 	int32 Level = 0;
 	const bool bReady = Weapon && ASC && ASC->IsOwnerActorAuthoritative()
@@ -291,6 +296,12 @@ void URPGPlayerWeaponLoadoutComponent::RefreshLoadout()
 	if (Presentation.bNativeManaged != bNative || Presentation.ActiveWeapon != Presented)
 	{
 		if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(AutoStowTimer);
+		if (auto* Previous = PlayingStowMontage.Get())
+		{
+			PlayingStowMontage = nullptr;
+			if (auto* Character = Cast<ACharacter>(GetOwner()))
+				if (auto* Anim = Character->GetMesh()->GetAnimInstance()) Anim->Montage_Stop(.08f, Previous);
+		}
 		Presentation.CarryState = ERPGWeaponCarryState::Stowed;
 		Presentation.bNativeManaged = bNative;
 		Presentation.ActiveWeapon = Presented;
@@ -465,6 +476,33 @@ void URPGPlayerWeaponLoadoutComponent::ScheduleAutoStow(const float Delay)
 	if (GetWorld()) GetWorld()->GetTimerManager().SetTimer(AutoStowTimer, this, &ThisClass::TryAutoStow, Delay, false);
 }
 
+void URPGPlayerWeaponLoadoutComponent::RequestWeaponDraw()
+{
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	if (!Pawn || (!Pawn->HasAuthority() && !Pawn->IsLocallyControlled())
+		|| GetCarryState() != ERPGWeaponCarryState::Stowed || !HasActiveWeapon()) return;
+	const auto* Profile = Presentation.ActiveWeapon->GetActionProfile();
+	if (Profile && Profile->Draw) ServerRequestWeaponDraw();
+}
+
+void URPGPlayerWeaponLoadoutComponent::ServerRequestWeaponDraw_Implementation()
+{
+	// A local target lock can request a visual draw. The server chooses the
+	// equipped weapon and montage and grants no tag, target, or attack authority.
+	if (!GetOwner() || !GetOwner()->HasAuthority() || !HasActiveWeapon()
+		|| Presentation.CarryState != ERPGWeaponCarryState::Stowed || IsDungeonGameplayRevoked(GetOwner())
+		|| RPGCombatControl::IsActionBlocked(GetOwner())
+		|| !EventASC.IsValid() || EventASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)) return;
+	const auto* Profile = Presentation.ActiveWeapon->GetActionProfile();
+	const auto* Character = Cast<ACharacter>(GetOwner());
+	auto* Anim = Character && Character->GetMesh() ? Character->GetMesh()->GetAnimInstance() : nullptr;
+	if (!Profile || !Profile->Draw || !Anim || Anim->IsAnyMontagePlaying()
+		|| !Character->GetCharacterMovement() || !Character->GetCharacterMovement()->IsMovingOnGround()) return;
+	Presentation.CarryState = ERPGWeaponCarryState::Drawing;
+	ApplyCarryPresentation();
+	GetOwner()->ForceNetUpdate();
+}
+
 void URPGPlayerWeaponLoadoutComponent::TryAutoStow()
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !Presentation.ActiveWeapon
@@ -481,7 +519,8 @@ void URPGPlayerWeaponLoadoutComponent::TryAutoStow()
 		return;
 	}
 	// A different weapon family must not play the legacy sword montage.
-	Presentation.CarryState = Presentation.ActiveWeapon->bUseLegacyStowMontage
+	const auto* Profile = Presentation.ActiveWeapon->GetActionProfile();
+	Presentation.CarryState = (Profile && Profile->Stow) || Presentation.ActiveWeapon->bUseLegacyStowMontage
 		? ERPGWeaponCarryState::Sheathing : ERPGWeaponCarryState::Stowed;
 	ApplyCarryPresentation();
 	GetOwner()->ForceNetUpdate();
@@ -494,34 +533,47 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 	auto* Weapon = Presentation.ActiveWeapon.Get();
 	if (!Mesh || !IsValid(Weapon)) return;
 	auto* Anim = Mesh->GetAnimInstance();
-	if ((Presentation.CarryState == ERPGWeaponCarryState::Drawn || !Weapon->bUseLegacyStowMontage) && PlayingStowMontage)
+	const bool bDrawing = Presentation.CarryState == ERPGWeaponCarryState::Drawing;
+	const bool bSheathing = Presentation.CarryState == ERPGWeaponCarryState::Sheathing;
+	const auto* Profile = Weapon->GetActionProfile();
+	UAnimMontage* Desired = nullptr;
+	bool bLegacy = false;
+	if (bDrawing && Profile) Desired = Profile->Draw;
+	if (bSheathing)
+	{
+		Desired = Profile ? Profile->Stow.Get() : nullptr;
+		if (!Desired && Weapon->bUseLegacyStowMontage)
+		{
+			Desired = StowMontage.LoadSynchronous();
+			bLegacy = true;
+		}
+	}
+	if (PlayingStowMontage && Desired != PlayingStowMontage && Presentation.CarryState != ERPGWeaponCarryState::Stowed)
 	{
 		UAnimMontage* Previous = PlayingStowMontage;
-		PlayingStowMontage = nullptr; // Ignore the interrupted end callback on an immediate re-attack.
-		if (Anim) Anim->Montage_Stop(0.1f, Previous);
+		PlayingStowMontage = nullptr;
+		if (Anim) Anim->Montage_Stop(.08f, Previous);
 	}
-	if (Presentation.CarryState == ERPGWeaponCarryState::Sheathing)
+	if ((bDrawing || bSheathing) && !PlayingStowMontage)
 	{
-		if (PlayingStowMontage) return;
-		UAnimMontage* Montage = Anim && Weapon->bUseLegacyStowMontage ? StowMontage.LoadSynchronous() : nullptr;
-		if (Anim && Montage && Montage->GetSectionIndex(RPGAutoStow::Section) != INDEX_NONE)
+		if (Anim && Desired && (!bLegacy || Desired->GetSectionIndex(RPGAutoStow::Section) != INDEX_NONE)
+			&& !Anim->IsAnyMontagePlaying() && Anim->Montage_Play(Desired) > 0.f)
 		{
-			PlayingStowMontage = Montage;
-			if (Anim->Montage_Play(Montage) > 0.f)
-			{
-				Anim->Montage_JumpToSection(RPGAutoStow::Section, Montage);
-				FOnMontageEnded End;
-				End.BindUObject(this, &ThisClass::HandleStowMontageEnded);
-				Anim->Montage_SetEndDelegate(End, Montage);
-				return; // Authored gameplay-event notify moves the sword during the animation.
-			}
-			PlayingStowMontage = nullptr;
+			PlayingStowMontage = Desired;
+			if (bLegacy) Anim->Montage_JumpToSection(RPGAutoStow::Section, Desired);
+			FOnMontageEnded End;
+			End.BindUObject(this, &ThisClass::HandleStowMontageEnded);
+			Anim->Montage_SetEndDelegate(End, Desired);
 		}
-		if (!GetOwner()->HasAuthority()) return;
-		Presentation.CarryState = ERPGWeaponCarryState::Stowed;
-		GetOwner()->ForceNetUpdate();
+		else if (GetOwner()->HasAuthority())
+		{
+			Presentation.CarryState = bDrawing ? ERPGWeaponCarryState::Drawn : ERPGWeaponCarryState::Stowed;
+			if (bDrawing) ScheduleAutoStow(RPGAutoStow::IdleSeconds);
+			GetOwner()->ForceNetUpdate();
+		}
 	}
-	const bool bDrawn = Presentation.CarryState == ERPGWeaponCarryState::Drawn;
+	// Hand attachment persists through sheathing, and starts at the first frame of the draw half.
+	const bool bDrawn = Presentation.CarryState != ERPGWeaponCarryState::Stowed;
 	const FName Socket = bDrawn ? Weapon->DrawnPresentationSocket : Weapon->StowedPresentationSocket;
 	const FTransform& Offset = bDrawn ? Weapon->DrawnPresentationOffset : Weapon->StowedPresentationOffset;
 	if (Mesh->DoesSocketExist(Socket)
@@ -534,7 +586,7 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 void URPGPlayerWeaponLoadoutComponent::HandleStowEvent(const FGameplayEventData*)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || Presentation.CarryState != ERPGWeaponCarryState::Sheathing
-		|| !PlayingStowMontage) return;
+		|| !PlayingStowMontage || !Presentation.ActiveWeapon || !Presentation.ActiveWeapon->bUseLegacyStowMontage) return;
 	Presentation.CarryState = ERPGWeaponCarryState::Stowed;
 	ApplyCarryPresentation();
 	GetOwner()->ForceNetUpdate();
@@ -544,7 +596,16 @@ void URPGPlayerWeaponLoadoutComponent::HandleStowMontageEnded(UAnimMontage* Mont
 {
 	if (PlayingStowMontage != Montage) return;
 	PlayingStowMontage = nullptr;
-	if (!GetOwner() || !GetOwner()->HasAuthority() || Presentation.CarryState != ERPGWeaponCarryState::Sheathing) return;
+	if (!GetOwner() || !GetOwner()->HasAuthority()) return;
+	if (Presentation.CarryState == ERPGWeaponCarryState::Drawing)
+	{
+		Presentation.CarryState = ERPGWeaponCarryState::Drawn;
+		ApplyCarryPresentation();
+		GetOwner()->ForceNetUpdate();
+		ScheduleAutoStow(RPGAutoStow::IdleSeconds);
+		return;
+	}
+	if (Presentation.CarryState != ERPGWeaponCarryState::Sheathing) return;
 	Presentation.CarryState = bInterrupted ? ERPGWeaponCarryState::Drawn : ERPGWeaponCarryState::Stowed;
 	ApplyCarryPresentation(); // Completion fallback for a montage with a missing/disabled notify.
 	GetOwner()->ForceNetUpdate();
@@ -555,7 +616,9 @@ void URPGPlayerWeaponLoadoutComponent::ReleaseAutoStow()
 {
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(AutoStowTimer);
 	if (auto* ASC = EventASC.Get())
+	{
 		if (auto* Event = ASC->GenericGameplayEventCallbacks.Find(RPGAutoStow::EventTag())) Event->Remove(StowEventHandle);
+	}
 	EventASC.Reset();
 	StowEventHandle.Reset();
 	if (auto* Character = Cast<ACharacter>(GetOwner()))

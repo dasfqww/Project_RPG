@@ -15,6 +15,7 @@
 #include "Kismet/KismetMathLibrary.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Component/RPGCharacterMovementComponent.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "EnhancedInputSubsystems.h"
 
 #include "RPGDebugHelper.h"
@@ -38,6 +39,8 @@ void UPlayerGameplayAbility_TargetLock::ActivateAbility(const FGameplayAbilitySp
 		return;
 	}
 	InitTargetLockMovement();
+	if (auto* Loadout = GetPlayerCharacterFromActorInfo()->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>())
+		Loadout->RequestWeaponDraw();
 
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 }

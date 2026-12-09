@@ -6,6 +6,8 @@
 #include "Ability/Player/RPGBowBasicShotAbility.h"
 #include "Animation/AnimClassInterface.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/RPGWeaponActionProfile.h"
 #include "Animation/BlendSpace1D.h"
 #include "AnimNodes/AnimNode_BlendSpacePlayer.h"
 #include "AnimNotify/RPGAnimNotify_Footstep.h"
@@ -264,16 +266,48 @@ bool FRPGBowLocomotionTest::RunTest(const FString& Parameters)
 	auto* Armed = FindFProperty<FBoolProperty>(MainClass, TEXT("bUseArmedLocomotion"));
 	if (!TestNotNull(TEXT("Common carry-state selector"), Armed)) return false;
 	TestTrue(TEXT("Drawn selects armed pose"), Armed->GetPropertyValue_InContainer(Main));
-	// Exercise the same authoritative timer without invoking an attack or a montage.
+	const auto* Actions = Weapon->GetActionProfile();
+	const bool bActionsInstalled = FPackageName::DoesPackageExist(TEXT("/Game/LocalRPGAnimations/Bow/Actions/DA_BowActions"));
+	if (bActionsInstalled && !TestNotNull(TEXT("Installed Bow action profile"), Actions)) return false;
+	if (Actions)
+	{
+		if (!TestEqual(TEXT("Complete Bow jump set"), Actions->JumpClips.Num(), FRPGUnarmedJumpState::Count)) return false;
+		auto* Jump = FindFProperty<FBoolProperty>(BowClass, TEXT("bUseWeaponJumpPose"));
+		auto* Clip = FindFProperty<FObjectPropertyBase>(BowClass, TEXT("WeaponJumpAnimation"));
+		if (!Jump || !Clip) return false;
+		Player->LaunchCharacter(FVector(0,0,360), true, true);
+		Tick(2);
+		TestTrue(TEXT("Bow jump starts with a physical launch"), Jump->GetPropertyValue_InContainer(Linked));
+		TestTrue(TEXT("Idle takeoff reaches Bow layer"), Clip->GetObjectPropertyValue_InContainer(Linked) == Actions->JumpClips[0]);
+		Tick(20);
+		TestTrue(TEXT("Airborne Bow loop follows movement"), Clip->GetObjectPropertyValue_InContainer(Linked) == Actions->JumpClips[2]);
+		Tick(80);
+		TestFalse(TEXT("Landing returns to armed gait"), Jump->GetPropertyValue_InContainer(Linked));
+	}
+	// Exercise the authoritative timer and the real saved Bow action montages.
 	for (const float Delta : { 0.f, 10.1f })
 	{
 		TGuardValue<uint64> Guard(GFrameCounter, ++Frame);
 		World->GetTimerManager().Tick(Delta);
 	}
-	Tick(30);
-	TestEqual(TEXT("Bow uses direct idle stow, not sword sheathing"), Presentation->CarryState, ERPGWeaponCarryState::Stowed);
+	if (Actions)
+	{
+		TestEqual(TEXT("Idle starts Bow sheathing"), Presentation->CarryState, ERPGWeaponCarryState::Sheathing);
+		TestTrue(TEXT("Equipped Bow plays its stow montage"), Main->Montage_IsPlaying(Actions->Stow));
+	}
+	Tick(60);
+	TestEqual(TEXT("Idle stow completes"), Presentation->CarryState, ERPGWeaponCarryState::Stowed);
 	TestEqual(TEXT("Bow returns to back socket"), Weapon->GetAttachParentSocketName(), FName(TEXT("WeaponBackSocket")));
 	TestFalse(TEXT("Stowed selects unarmed pose"), Armed->GetPropertyValue_InContainer(Main));
+	if (Actions)
+	{
+		Loadout->RequestWeaponDraw();
+		TestEqual(TEXT("Target acquisition starts Bow draw"), Presentation->CarryState, ERPGWeaponCarryState::Drawing);
+		TestTrue(TEXT("Actual draw montage starts"), Main->Montage_IsPlaying(Actions->Draw));
+		Tick(60);
+		TestEqual(TEXT("Draw completes"), Presentation->CarryState, ERPGWeaponCarryState::Drawn);
+		TestEqual(TEXT("Draw ends in left hand"), Weapon->GetAttachParentSocketName(), FName(TEXT("hand_l")));
+	}
 	Presentation->ActiveWeapon = Sword;
 	Presentation->CarryState = ERPGWeaponCarryState::Drawn;
 	Loadout->RefreshPresentation();

@@ -2,6 +2,10 @@
 
 
 #include "Ability/RPGPlayerGameplayAbility.h"
+#include "Animation/RPGWeaponActionProfile.h"
+#include "Animation/AnimMontage.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
+#include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Skill/RPGClassSkillPolicy.h"
 #include "Character/RPGPlayer.h"
 #include "Controller/RPGPlayerController.h"
@@ -926,4 +930,16 @@ void URPGPlayerGameplayAbility::ProgessCompleted()
 			}
 		}
 	}
+}
+
+UAnimMontage* URPGPlayerGameplayAbility::ResolveWeaponRollMontage(UAnimMontage* Fallback) const
+{
+	const auto* Actor = GetAvatarActorFromActorInfo();
+	const auto* Loadout = Actor ? Actor->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>() : nullptr;
+	auto* Weapon = Loadout && Loadout->GetCarryState() == ERPGWeaponCarryState::Drawn ? Loadout->GetPresentationWeapon() : nullptr;
+	const auto* Profile = Weapon ? Weapon->GetActionProfile() : nullptr;
+	auto* Roll = Profile ? Profile->Roll.Get() : nullptr;
+	return Fallback && Roll && Roll->GetSkeleton() == Fallback->GetSkeleton() && Roll->HasRootMotion()
+		&& Roll->IsValidSlot(TEXT("FullBodySlot")) && FMath::IsNearlyEqual(Roll->GetPlayLength(), Fallback->GetPlayLength())
+		? Roll : Fallback;
 }

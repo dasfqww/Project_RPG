@@ -73,7 +73,7 @@ bool UProject_RPGEditorUtilities::RebuildCommonLocomotionBlendSpace(UBlendSpace*
 	return VerifyCommonLocomotionBlendSpace(Profile);
 }
 
-bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback)
+static bool InsertSequencePose(UBlueprint* Blueprint, UAnimSequence* Fallback, FName GraphName, FName OutputNode, FName InputPin, FName ExpectedOriginal)
 {
 	if (!Blueprint || !Fallback) return false;
 	TArray<UEdGraph*> Graphs;
@@ -81,30 +81,30 @@ bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blue
 	UEdGraph* Graph = nullptr;
 	for (UEdGraph* Candidate : Graphs)
 	{
-		if (Candidate && Candidate->GetFName() == TEXT("AnimGraph"))
+		if (Candidate && Candidate->GetFName() == GraphName)
 		{
 			if (Graph) return false;
 			Graph = Candidate;
 		}
 	}
 	if (!Graph || !Graph->GetSchema()) return false;
-	UEdGraphNode* ArmedSelect = nullptr;
+	UEdGraphNode* Output = nullptr;
 	for (UEdGraphNode* Node : Graph->Nodes)
 	{
-		if (Node && Node->GetFName() == TEXT("AnimGraphNode_BlendListByBool_0")) ArmedSelect = Node;
+		if (Node && Node->GetFName() == OutputNode) Output = Node;
 	}
-	if (!Cast<UAnimGraphNode_BlendListByBool>(ArmedSelect)) return false;
-	UEdGraphPin* Input = ArmedSelect->FindPin(TEXT("BlendPose_1"), EGPD_Input);
+	if (!Output) return false;
+	UEdGraphPin* Input = Output->FindPin(InputPin, EGPD_Input);
 	if (!Input || Input->LinkedTo.Num() != 1) return false;
 	UEdGraphPin* OriginalPose = Input->LinkedTo[0];
-	if (OriginalPose->GetOwningNode()->GetFName() != TEXT("AnimGraphNode_StateMachine_0")) return false;
+	if (OriginalPose->GetOwningNode()->GetFName() != ExpectedOriginal) return false;
 
 	Graph->Modify();
 	Blueprint->Modify();
 	FGraphNodeCreator<UAnimGraphNode_BlendListByBool> BlendCreator(*Graph);
 	UAnimGraphNode_BlendListByBool* Blend = BlendCreator.CreateNode(false);
-	Blend->NodePosX = ArmedSelect->NodePosX - 350;
-	Blend->NodePosY = ArmedSelect->NodePosY + 250;
+	Blend->NodePosX = Output->NodePosX - 350;
+	Blend->NodePosY = Output->NodePosY + 250;
 	BlendCreator.Finalize();
 	FGraphNodeCreator<UAnimGraphNode_SequenceEvaluator> EvalCreator(*Graph);
 	UAnimGraphNode_SequenceEvaluator* Eval = EvalCreator.CreateNode(false);
@@ -112,7 +112,7 @@ bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blue
 	Eval->NodePosY = Blend->NodePosY + 220;
 	static_cast<UAnimGraphNode_AssetPlayerBase*>(Eval)->SetAnimationAsset(Fallback);
 	EvalCreator.Finalize();
-	if (!ExposeAnimationNodeInput(Eval, TEXT("Sequence")) || !ExposeAnimationNodeInput(Eval, TEXT("ExplicitTime"))) return false;
+	if (!UProject_RPGEditorUtilities::ExposeAnimationNodeInput(Eval, TEXT("Sequence")) || !UProject_RPGEditorUtilities::ExposeAnimationNodeInput(Eval, TEXT("ExplicitTime"))) return false;
 	UEdGraphPin* TransitionPose = Eval->FindPin(TEXT("Pose"), EGPD_Output);
 	UEdGraphPin* BlendPose = Blend->FindPin(TEXT("Pose"), EGPD_Output);
 	UEdGraphPin* TruePose = Blend->FindPin(TEXT("BlendPose_0"), EGPD_Input);
@@ -125,6 +125,19 @@ bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blue
 		&& Schema->TryCreateConnection(BlendPose, Input);
 	if (bConnected) FBlueprintEditorUtils::MarkBlueprintAsModified(Blueprint);
 	return bConnected;
+}
+
+bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback)
+{
+	return InsertSequencePose(Blueprint, Fallback, TEXT("AnimGraph"), TEXT("AnimGraphNode_BlendListByBool_0"),
+		TEXT("BlendPose_1"), TEXT("AnimGraphNode_StateMachine_0"));
+}
+
+bool UProject_RPGEditorUtilities::AddBowWeaponJumpPose(UBlueprint* Blueprint, UAnimSequence* Fallback)
+{
+	if (!Blueprint || Blueprint->GetOutermost()->GetName() != TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")) return false;
+	return InsertSequencePose(Blueprint, Fallback, TEXT("ArmedLocomotionState"), TEXT("AnimGraphNode_Root_0"),
+		TEXT("Result"), TEXT("AnimGraphNode_BlendListByBool_0"));
 }
 
 bool UProject_RPGEditorUtilities::AddBowDirectionalPoseNodes(UBlueprint* Blueprint)

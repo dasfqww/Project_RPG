@@ -282,6 +282,14 @@ Iris 전용 서버/소유/관찰 클라이언트 2개(35~65ms, 손실 0%)의 독
 
 `ConfigureBowFocusAim.py`는 기존 네 장착 스킬 및 슬롯을 유지하며 궁수 클래스에 고유 능력을 연결한다. `ConfigureBowFocusPose.py`는 보유 팩의 `AS_Bow_Attack_A_1_Start`와 `AS_Bow_Attack_A_1_Loop`를 Manny에 리타기팅해 `UpperBodySlot`의 `AM_BowFocusAim`을 저작한다. 준비 구간은 1초, 다음 구간은 유지 자세 반복이다. 능력 종료 시 블렌드 아웃하거나 사격 몽타주로 전환한다. 준비→유지와 유지 반복 경계에서 측정한 양손·머리의 최대 위치 차이는 각각 0.011, 0.014 게임 cm 이내다.
 
+## 19. 궁수 구르기·점프·발도·수납
+
+`Scripts/Editor/ConfigureBowActionMotions.py`는 사본 프로젝트에서 `clips` → `profile` → `bind` 순으로 실행한다. 새 에디터 프로세스에서 `verify`로 바인딩과 실제 에셋을 다시 읽는다. 궁수 장비는 로컬 프로필 `/Game/LocalRPGAnimations/Bow/Actions/DA_BowActions`를 조회한다. 프로필을 사용할 수 없는 환경에서는 기존 동작으로 폴백한다.
+
+- 구르기는 팩의 `AS_Bow_Roll_F_InPlace`에서 자세를 가져오고, 기존 구르기 몽타주의 루트 트랙, 세 Notify 및 0.833초의 재생 시간을 보존한다. 기존 서버 이동 승인·거리 제한과 Motion Warping을 사용한다.
+- 발도·수납은 실제 `AS_Bow_Change_To_Bow_1`의 두 구간을 분리했다. 유효한 타깃 고정 성공 시 휴대 중인 활에 발도를 요청한다. 서버가 장비·지상·행동·몽타주 상태를 검사해 승인하면 왼손에 부착하고 0.5초 뒤 발도를 마친다. 직접 공격 입력은 발도가 끝날 때까지 기다리지 않는다. 자동 수납은 0.5초 수납 동작 뒤 등 소켓으로 복귀한다.
+- 발도 상태에서 정지/이동 도약, 공중 반복, 정지/걷기/달리기 착지의 여섯 모션을 사용한다. 궁수 Linked AnimLayer가 `CharacterMovement`의 지상·낙하·속도를 읽어 단계를 고른다. 공중 이동과 착지 판정은 기존 캐릭터 이동 컴포넌트가 담당한다.
+
 ## 궁수 장비 외형과 손 접촉
 
 `BP_PlayerBow`는 프로젝트 자체 제작 메시 `SM_AstralCrescent`와 머티리얼 `M_AstralCrescent`를 사용한다. 왼손 `hand_l`에 부착하고 손 좌표계에서 왼손 중지의 첫째·셋째 뼈 중점을 그립 중심으로 삼는다. 수납은 기존 `WeaponBackSocket`을 사용한다. 기본·후퇴·연속·관통 사격의 화살은 공통 투사체가 장착한 `SM_AstralBolt`와 기존 발광 머티리얼을 사용한다. 적중·이동·복제는 기존 서버 투사체가 담당한다.

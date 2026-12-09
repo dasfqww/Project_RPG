@@ -11,6 +11,8 @@
 /**
  * 
  */
+class URPGWeaponActionProfile;
+
 UCLASS()
 class PROJECT_RPG_API ARPGPlayerWeapon : public ARPGWeaponBase
 {
@@ -44,8 +46,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
 	FTransform StowedPresentationOffset = FTransform::Identity;
 
+	/** Optional licensed action profile, resolved and retained on the game thread. */
+	UPROPERTY(EditDefaultsOnly, Category = "WeaponData|Presentation")
+	FString OptionalActionProfilePath;
+	URPGWeaponActionProfile* GetActionProfile();
+
 	/** Opt out for another family until it has its own authored stow montage. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")
 	bool bUseLegacyStowMontage = true;
 
+
+private:
+	UPROPERTY(Transient) TObjectPtr<URPGWeaponActionProfile> ActionProfile;
+	bool bResolvedActionProfile = false;
 };

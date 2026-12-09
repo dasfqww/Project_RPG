@@ -49,8 +49,37 @@ def public_dependencies(path):
     return sorted(str(p) for p in dependencies)
 
 
+def strip_weapon_jump(nodes):
+    """Recognize only the authored Bow jump evaluator and its three native snapshot inputs."""
+    output = nodes[RESULT]["pins"]["Result"]["links"]
+    require(len(output) == 1, "Unexpected Bow result")
+    blend = output[0].split(":")[0]
+    pins = nodes[blend]["pins"]
+    if nodes[blend]["class"] != "AnimGraphNode_BlendListByBool":
+        return nodes, False
+    true_pose = pins["BlendPose_0"]["links"][0].split(":")[0]
+    if nodes[true_pose]["class"] != "AnimGraphNode_SequenceEvaluator":
+        return nodes, False
+    previous = pins["BlendPose_1"]["links"][0].split(":")[0]
+    require(nodes[previous]["class"] == "AnimGraphNode_BlendListByBool", "Expected existing directional gait")
+    removed = {blend, true_pose}
+    for var, owner, pin in (("bUseWeaponJumpPose", blend, "bActiveValue"),
+                            ("WeaponJumpTime", true_pose, "ExplicitTime"), ("WeaponJumpAnimation", true_pose, "Sequence")):
+        link = nodes[owner]["pins"][pin]["links"]
+        require(len(link) == 1 and link[0].endswith(":" + var), "Wrong Bow jump binding: " + var)
+        getter = link[0].split(":")[0]
+        require(nodes[getter]["class"] == "K2Node_VariableGet", "Expected a snapshot getter")
+        removed.add(getter)
+    require(len(removed) == 5, "Incomplete Bow jump branch")
+    result = copy.deepcopy({k: v for k, v in nodes.items() if k not in removed})
+    result[RESULT]["pins"]["Result"]["links"] = [previous + ":Pose"]
+    result[previous]["pins"]["Pose"]["links"] = [RESULT + ":Result"]
+    return result, True
+
+
 def strip_directional_branch(nodes):
-    """Normalize only the five explicitly wired optional directional nodes."""
+    """Normalize only the explicitly wired optional Bow presentation branches."""
+    nodes, _ = strip_weapon_jump(nodes)
     if nodes[RESULT]["pins"]["Result"]["links"] == [PLAYER + ":Pose"]:
         return nodes, False
     link = nodes[RESULT]["pins"]["Result"]["links"]

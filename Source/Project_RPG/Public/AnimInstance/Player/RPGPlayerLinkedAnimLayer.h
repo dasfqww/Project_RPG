@@ -4,10 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "AnimInstance/RPGBaseAnimInstance.h"
+#include "AnimInstance/Player/RPGUnarmedJumpState.h"
 #include "RPGPlayerLinkedAnimLayer.generated.h"
 
 class URPGPlayerAnimInstance;
 class UBlendSpace;
+class UAnimSequence;
+class URPGWeaponActionProfile;
 
 /**
  * 
@@ -38,6 +41,12 @@ public:
 	float GetArmedLocomotionDirection() const;
 
 protected:
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|Weapon")
+	TObjectPtr<UAnimSequence> WeaponJumpAnimation;
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|Weapon")
+	float WeaponJumpTime = 0.f;
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "AnimData|Weapon")
+	bool bUseWeaponJumpPose = false;
 	/** Optional per-weapon local content path; empty in unrelated layer families. */
 	UPROPERTY(EditDefaultsOnly, Category = "AnimData|LocomotionData")
 	FString OptionalArmedNormalLocomotionPath;
@@ -47,6 +56,12 @@ protected:
 private:
 	friend class FRPGGreatSwordLocomotionTest;
 	void ResolveArmedNormalLocomotion();
+	void UpdateWeaponJump(float DeltaSeconds);
+	void ResetWeaponJump();
+	FRPGUnarmedJumpState WeaponJumpState;
+	TWeakObjectPtr<URPGWeaponActionProfile> JumpProfile;
+	float JumpDurations[FRPGUnarmedJumpState::Count] = {};
+	bool bValidJumpClips = false;
 	static bool IsValidArmedNormalProfile(const UBlendSpace* Candidate);
 
 	UPROPERTY(Transient)

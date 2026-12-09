@@ -56,7 +56,15 @@ def main():
     compute = nodes.get("K2Node_CallFunction_2")
     end = nodes.get("K2Node_CallFunction_1")
     require(montage and compute and end, "Unexpected original Roll graph nodes")
-    require(montage.find_input_pin("MontageToPlay").get_pin_value() == MONTAGE,
+    asset_pin = montage.find_input_pin("MontageToPlay")
+    links = asset_pin.list_connected_pins()
+    if links:
+        source = links[0].get_owning_node()
+        require(len(links) == 1 and str(links[0].get_pin_name()) == "ReturnValue" and
+                str(source.get_node_title()).replace(" ", "").startswith("ResolveWeaponRollMontage"),
+                "Unexpected roll montage resolver")
+        asset_pin = source.find_input_pin("Fallback")
+    require(not asset_pin.list_connected_pins() and asset_pin.get_pin_value() == MONTAGE,
             "Roll montage changed; review its security budget")
     require(montage.find_input_pin("Rate").get_pin_value() == "1.000000",
             "Roll montage rate changed; review its security window")

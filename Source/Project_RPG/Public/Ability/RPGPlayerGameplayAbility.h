@@ -24,6 +24,9 @@ class PROJECT_RPG_API URPGPlayerGameplayAbility : public URPGGameplayAbility
 {
 	GENERATED_BODY()
 public:
+	/** The existing Roll ability keeps its movement authorization, rate, and cancellation ownership. */
+	UFUNCTION(BlueprintPure, Category="Weapon|Presentation")
+	UAnimMontage* ResolveWeaponRollMontage(UAnimMontage* Fallback) const;
 
 	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags,

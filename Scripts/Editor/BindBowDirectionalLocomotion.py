@@ -12,7 +12,7 @@ import unreal as ue
 sys.path.insert(0, str(Path(__file__).parent))
 from BindBowLocomotionProfile import (BOW_ROOT, BOW_CHILD, ROOT, COMMON, SPECIAL, NORMAL, FALLBACK, PLAYER, GETTER,
     SPEED, RESULT, layer_editor, compile_bp, graph, require, asset, public_dependencies,
-    strip_directional_branch, verify as verify_normal)
+    strip_directional_branch, strip_weapon_jump, verify as verify_normal)
 from ConfigureBowDirectionalLocomotion import PROFILE
 
 PROPERTY = "OptionalArmedDirectionalLocomotionPath"
@@ -32,7 +32,7 @@ def guard():
 
 
 def inspect(bp):
-    nodes = graph(bp)
+    nodes, _ = strip_weapon_jump(graph(bp))
     _, directional = strip_directional_branch(nodes)
     require(directional, "Missing target-lock branch")
     blend = nodes[RESULT]["pins"]["Result"]["links"][0].split(":")[0]

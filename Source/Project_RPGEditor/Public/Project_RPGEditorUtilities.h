@@ -31,6 +31,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool ExposeAnimationNodeInput(UEdGraphNode* Node, FName PropertyName);
 
+	/** Add the weapon jump evaluator to the Bow directional graph. */
+	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
+	static bool AddBowWeaponJumpPose(UBlueprint* Blueprint, UAnimSequence* Fallback);
+
 	/** Insert a cosmetic transition evaluator only on the existing unarmed pose branch. */
 	UFUNCTION(BlueprintCallable, Category = "ProjectRPG|Editor|Animation")
 	static bool AddUnarmedTransitionPoseNodes(UBlueprint* Blueprint, UAnimSequence* Fallback);

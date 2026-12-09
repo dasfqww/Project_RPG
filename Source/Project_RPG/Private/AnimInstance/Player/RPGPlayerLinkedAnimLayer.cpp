@@ -7,10 +7,19 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
 #include "Misc/PackageName.h"
+#include "Animation/RPGWeaponActionProfile.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
+#include "Combat/RPGCombatControlTypes.h"
+#include "Item/Weapon/RPGPlayerWeapon.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "RPGGameplayTags.h"
 
 void URPGPlayerLinkedAnimLayer::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
+	ResetWeaponJump();
 	ResolveArmedNormalLocomotion();
 	ResolveArmedDirectionalLocomotion();
 	bCapturedDirectionalTargetLock = false;
@@ -21,6 +30,7 @@ void URPGPlayerLinkedAnimLayer::NativeUpdateAnimation(float DeltaSeconds)
 {
 	Super::NativeUpdateAnimation(DeltaSeconds);
 	RefreshPlayerAnimInstance();
+	UpdateWeaponJump(DeltaSeconds);
 	// Read the base layer's game-thread tag snapshot, never a live ASC from graph evaluation.
 	bCapturedDirectionalTargetLock = ResolvedArmedDirectionalLocomotion && CachedPlayerAnimInstance
 		&& DoesOwnerHaveTag(FGameplayTag::RequestGameplayTag(TEXT("Player.Status.TargetLock")));
@@ -32,6 +42,7 @@ void URPGPlayerLinkedAnimLayer::NativeUninitializeAnimation()
 	ResolvedArmedNormalLocomotion = nullptr;
 	ResolvedArmedDirectionalLocomotion = nullptr;
 	bCapturedDirectionalTargetLock = false;
+	ResetWeaponJump();
 	Super::NativeUninitializeAnimation();
 }
 
@@ -175,4 +186,63 @@ float URPGPlayerLinkedAnimLayer::GetArmedLocomotionDirection() const
 {
 	const float Direction = CachedPlayerAnimInstance ? CachedPlayerAnimInstance->GetCapturedLocomotionDirection() : 0.f;
 	return FMath::IsFinite(Direction) ? FMath::Clamp(Direction, -180.f, 180.f) : 0.f;
+}
+
+void URPGPlayerLinkedAnimLayer::ResetWeaponJump()
+{
+	WeaponJumpState.Reset();
+	JumpProfile.Reset();
+	bValidJumpClips = false;
+	bUseWeaponJumpPose = false;
+	WeaponJumpAnimation = nullptr;
+	WeaponJumpTime = 0.f;
+}
+
+void URPGPlayerLinkedAnimLayer::UpdateWeaponJump(float DeltaSeconds)
+{
+	auto* Character = Cast<ACharacter>(TryGetPawnOwner());
+	auto* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	auto* Loadout = Character ? Character->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>() : nullptr;
+	auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
+	auto* Profile = Weapon ? Weapon->GetActionProfile() : nullptr;
+	if (!Profile)
+	{
+		if (WeaponJumpAnimation || JumpProfile.IsValid()) ResetWeaponJump();
+		return;
+	}
+	using Phase = ERPGUnarmedJumpPhase;
+	if (JumpProfile.Get() != Profile)
+	{
+		ResetWeaponJump();
+		JumpProfile = Profile;
+		const auto* Mesh = GetOwningComponent() ? GetOwningComponent()->GetSkeletalMeshAsset() : nullptr;
+		bValidJumpClips = Mesh && Profile->JumpClips.Num() == FRPGUnarmedJumpState::Count;
+		for (int32 Index = 0; bValidJumpClips && Index < FRPGUnarmedJumpState::Count; ++Index)
+		{
+			const auto* Clip = Profile->JumpClips[Index].Get();
+			bValidJumpClips = Clip && Clip->GetSkeleton() == Mesh->GetSkeleton() && !Clip->HasRootMotion()
+				&& Clip->bForceRootLock && FMath::IsFinite(Clip->GetPlayLength()) && Clip->GetPlayLength() > .1f;
+			if (bValidJumpClips)
+			{
+				const Phase State = static_cast<Phase>(Index);
+				const float Window = State < Phase::AirLoop ? .28f : .45f;
+				JumpDurations[Index] = State == Phase::AirLoop ? Clip->GetPlayLength() : FMath::Min(Window, Clip->GetPlayLength());
+			}
+		}
+	}
+	const bool bEligible = bValidJumpClips && Movement && !Character->bIsCrouched
+		&& Loadout->GetCarryState() == ERPGWeaponCarryState::Drawn && CachedPlayerAnimInstance
+		&& !CachedPlayerAnimInstance->IsAnyMontagePlaying() && !RPGCombatControl::IsActionBlocked(Character)
+		&& !DoesOwnerHaveTag(RPGGameplayTags::Shared_Status_Death);
+	WeaponJumpState.Update(Movement ? Movement->Velocity : FVector::ZeroVector, DeltaSeconds, bEligible,
+		Movement && Movement->IsMovingOnGround(), Movement && Movement->IsFalling(), JumpDurations);
+	bUseWeaponJumpPose = WeaponJumpState.IsActive();
+	if (bUseWeaponJumpPose)
+	{
+		const int32 Index = static_cast<int32>(WeaponJumpState.Phase);
+		WeaponJumpAnimation = Profile->JumpClips[Index];
+		WeaponJumpTime = WeaponJumpState.Elapsed;
+		if (WeaponJumpState.Phase < Phase::AirLoop)
+			WeaponJumpTime *= WeaponJumpAnimation->GetPlayLength() / JumpDurations[Index];
+	}
 }
