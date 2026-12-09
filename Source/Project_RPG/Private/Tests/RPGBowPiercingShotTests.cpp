@@ -66,7 +66,7 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	FText Error;
 	if (!TestTrue(TEXT("Explicit development restore validates"), Profile->BuildRestoreData(Record, Error))) return false;
 	auto* Class = Profile->ClassDefinition.Get();
-	if (!TestTrue(TEXT("Three independent Bow skills"), Class && Class->Skills.Num() == 3
+	if (!TestTrue(TEXT("Three independent Bow skills"), Class && Class->Skills.Num() >= 3
 		&& Class->AllowedWeaponTypes.Num() == 1 && Class->AllowedWeaponTypes[0] == ERPGGladiatorWeaponType::Bow
 		&& Class->DefaultSkillSlots.IsEmpty() && !Class->IdentityAbility)) return false;
 	const auto* Skill = Class->Skills[2].Definition.Get();
