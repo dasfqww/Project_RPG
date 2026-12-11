@@ -24,6 +24,10 @@ public class Project_RPG : ModuleRules
             "CommonUI", "CommonInput", "CommonCoroutine", "CommonUser","UIExtension", "GameFeatures", "CommonGame", "DeveloperSettings", "ModularGameplay" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "CommonLoadingScreen", "ApplicationCore", "RenderCore", "RPGMineWater", "RPGCoast", "Water" });
+		if (Target.Version.MajorVersion > 5 || (Target.Version.MajorVersion == 5 && Target.Version.MinorVersion >= 9))
+		{
+			PrivateDependencyModuleNames.Add("CascadeRuntime");
+		}
 		AddEngineThirdPartyPrivateStaticDependencies(Target, "OpenSSL");
 		if (Target.bCompileICU)
 		{
