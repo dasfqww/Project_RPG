@@ -14,10 +14,11 @@ DEST = "/Game/LocalRPGAnimations/Bow/Aim"
 INTRO = "A_BowFocusEnter"
 HOLD = "A_BowFocusHold"
 MONTAGE = DEST + "/AM_BowFocusAim"
-SOURCES = {INTRO: "Attack_A/AS_Bow_Attack_A_1_Start", HOLD: "Attack_A/AS_Bow_Attack_A_1_Loop"}
+SOURCES = {INTRO: "Attack_A/AS_Bow_Attack_A_1_Start", HOLD: "Attack_A/AS_Bow_Attack_A_1_Aim"}
 # Gameplay owns cancellation and timeout. Cover the one second preparation plus six second ready window.
 PRESENTATION_SECONDS = 8.0
 PREPARATION_SECONDS = 1.0
+HAND_BONES = ("hand_l", "hand_r", "middle_01_l", "middle_01_r")
 
 
 def verify():
@@ -45,9 +46,18 @@ def verify():
         return max((get_position(a, bone)-get_position(b, bone)).length() for bone in bones)
     entry_delta, loop_delta = max_delta(last, first), max_delta(first, loop_end)
     require(entry_delta < 4.0 and loop_delta < 4.0, "Discontinuous aim poses")
+    # A release-and-redraw clip can return to this same endpoint. Inspect the finger and hand paths throughout.
+    duration = hold.get_play_length()
+    intervals = max(2, math.ceil(duration * 60))
+    drift = {bone: 0.0 for bone in HAND_BONES}
+    for index in range(1, intervals + 1):
+        pose = sample_pose(hold, duration * index / intervals)
+        for bone in HAND_BONES:
+            drift[bone] = max(drift[bone], (get_position(pose, bone) - get_position(first, bone)).length())
+    require(max(drift.values()) < 4.0, f"Focus hold moves out of the drawn pose: {drift}")
     return dict(montage=MONTAGE, slot=str(slot_name()), intro=enter.get_play_length(), hold=hold.get_play_length(),
                 repetitions=prop(segments[1], "looping_count"), length=montage.get_play_length(),
-                entry_delta_cm=entry_delta, loop_delta_cm=loop_delta)
+                entry_delta_cm=entry_delta, loop_delta_cm=loop_delta, samples=intervals + 1, hand_drift_cm=drift)
 
 
 def author():
