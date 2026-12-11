@@ -26,6 +26,8 @@
 #include "RPGGameplayTags.h"
 #include "RPGInputTags.h"
 #include "Character/RPGPlayer.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
+#include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "UI/HUD/RPGHUD.h"
@@ -227,6 +229,7 @@ void ARPGPlayerController::OnRep_Pawn()
 
 void ARPGPlayerController::OnUnPossess()
 {
+	ReleaseBowJump();
 	if (IsInteracting()) EndInteract();
 	Super::OnUnPossess();
 }
@@ -612,6 +615,13 @@ void ARPGPlayerController::SetupInputComponent()
 	// 1. 모든 Native 입력 자동 바인딩 (리플렉션 이용)
 	// 규칙: 태그 InputTag.Move -> 함수 Input_Move
 	RPGInputComponent->BindNativeInputActions(InputConfigDataAsset, this);
+	BoundBowJumpAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/Blueprints/Character/Player/Input/IA_BowJump.IA_BowJump"));
+	if (BoundBowJumpAction)
+	{
+		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Started, this, &ThisClass::StartBowJump);
+		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Completed, this, &ThisClass::ReleaseBowJump);
+		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Canceled, this, &ThisClass::ReleaseBowJump);
+	}
 	SkillWindowComponent->BindInput(RPGInputComponent, InputConfigDataAsset);
 
 	// Slot/action assignments come from input data; neither skills nor keys are fixed here.
@@ -678,6 +688,7 @@ void ARPGPlayerController::BeginPlay()
 
 void ARPGPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ReleaseBowJump();
 	bItemPresentationEnded = true;
 	if (ContentEntryPopup) ClosePlayerModal(*ContentEntryPopup);
 	CloseItemCodex();
@@ -1050,6 +1061,25 @@ void ARPGPlayerController::ServerRequestDungeonLobbyDisconnect_Implementation()
 }
 
 // --- 핸들러 구현부 (이름 규칙: Input_태그명) ---
+
+void ARPGPlayerController::StartBowJump()
+{
+	auto* JumpingPawn = Cast<ARPGPlayer>(GetPawn());
+	if (!JumpingPawn || !IsLocalController() || IsMoveInputIgnored() || WindowInputState->HasOpenWindows()
+		|| ContentEntryPopup || GameplayAbandonmentWidget || (HUD && (HUD->bIsMenuVisible || HUD->bIsOptionMenuVisible))
+		|| IsDungeonGameplayRevoked(JumpingPawn) || !JumpingPawn->CanJump()) return;
+	const auto* Loadout = JumpingPawn->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+	const auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
+	if (!IsValid(Weapon) || Weapon->GetWeaponType() != ERPGGladiatorWeaponType::Bow) return;
+	JumpInputPawn = JumpingPawn;
+	JumpingPawn->Jump();
+}
+
+void ARPGPlayerController::ReleaseBowJump()
+{
+	if (auto* JumpingPawn = JumpInputPawn.Get()) JumpingPawn->StopJumping();
+	JumpInputPawn.Reset();
+}
 
 void ARPGPlayerController::Input_Move(const FInputActionValue& InputActionValue)
 {

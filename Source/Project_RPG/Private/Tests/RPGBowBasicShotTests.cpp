@@ -67,6 +67,11 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 			return M.Action == Action && M.Key == Key;
 		});
 	};
+	const auto* Jump = LoadObject<UInputAction>(nullptr, TEXT("/Game/Blueprints/Character/Player/Input/IA_BowJump.IA_BowJump"));
+	TestTrue(TEXT("Bow jump uses the shared keyboard and gamepad action"), HasBinding(Context, Jump, EKeys::LeftAlt)
+		&& HasBinding(Context, Jump, EKeys::Gamepad_FaceButton_Bottom));
+	TestTrue(TEXT("Space retains the shared roll binding"), HasBinding(Config->DefaultMappingContext,
+		Config->FindAbilityInputActionByTag(RPGGameplayTags::InputTag_Roll), EKeys::SpaceBar) && !HasBinding(Context, Jump, EKeys::SpaceBar));
 	TestTrue(TEXT("Bow light attack key"), HasBinding(Context, Config->FindInputActionByTag(Grants[0].InputTag), EKeys::LeftMouseButton));
 	TestTrue(TEXT("Bow identity uses the configured X action"), HasBinding(Context,
 		Config->FindAbilityInputActionByTag(RPGGameplayTags::InputTag_MustBeHeld_Charge_IdentitySkill), EKeys::X));

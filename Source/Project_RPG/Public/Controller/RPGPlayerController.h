@@ -34,6 +34,7 @@ public:
 class ARPGHUD;
 class ARPGPlayer;
 class UDataAsset_InputConfig;
+class UInputAction;
 struct FInputActionValue;
 class URPGItemBase;
 class ARPGPickUpBase;
@@ -398,6 +399,14 @@ private:
 	virtual UQuickSlotComponent* GetInputQuickSlots() const override;
 	virtual URPGSkillWindowComponent* GetInputSkillWindow() const override;
 	TStrongObjectPtr<UInputMappingContext> SkillQuickSlotInputContext;
+
+	/** The active Bow input context supplies the jump keys. */
+	void StartBowJump();
+	void ReleaseBowJump();
+	// Enhanced Input bindings hold weak action references before the bow context is equipped.
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> BoundBowJumpAction;
+	TWeakObjectPtr<ARPGPlayer> JumpInputPawn;
 
 	FVector2D SwitchDirection = FVector2D::ZeroVector;
 
