@@ -46,6 +46,9 @@ struct PROJECT_RPG_API FRPGCharacterCreationOption
 	UPROPERTY(BlueprintReadOnly, Category = "HTTP|Character") FString ClassId;
 	UPROPERTY(BlueprintReadOnly, Category = "HTTP|Character") FString DisplayName;
 	UPROPERTY(BlueprintReadOnly, Category = "HTTP|Character") FString Description;
+	UPROPERTY(BlueprintReadOnly, Category = "HTTP|Character") FString FamilyId;
+	UPROPERTY(BlueprintReadOnly, Category = "HTTP|Character") FString FamilyName;
+	FString SelectionLabel() const;
 	static bool DecodeList(const FString& Body, TArray<FRPGCharacterCreationOption>& OutOptions);
 };
 

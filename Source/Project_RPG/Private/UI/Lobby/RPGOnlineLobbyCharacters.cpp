@@ -322,7 +322,7 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 		CreationClasses.Num() > 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	if (auto* ClassName = Cast<UTextBlock>(GetWidgetFromName(TEXT("CharacterCreationClassName"))))
 	{
-		ClassName->SetText(CreationClass ? FText::FromString(CreationClass->DisplayName) : FText::GetEmpty());
+		ClassName->SetText(CreationClass ? FText::FromString(CreationClass->SelectionLabel()) : FText::GetEmpty());
 		ClassName->SetVisibility(CreationClass && CreationClasses.Num() == 1 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
@@ -499,7 +499,7 @@ const FRPGCharacterCreationOption* URPGOnlineLobbyWidget::GetSelectedCreationCla
 {
 	const int32 Index = CreationClassBox ? CreationClassBox->GetSelectedIndex() : INDEX_NONE;
 	return bCreationOptionsReady && !bLoadingCreationOptions && CreationClasses.IsValidIndex(Index)
-		&& CreationClassBox->GetSelectedOption() == CreationClasses[Index].DisplayName ? &CreationClasses[Index] : nullptr;
+		&& CreationClassBox->GetSelectedOption() == CreationClasses[Index].SelectionLabel() ? &CreationClasses[Index] : nullptr;
 }
 
 void URPGOnlineLobbyWidget::BeginCreationOptionsLoad()
@@ -532,6 +532,13 @@ void URPGOnlineLobbyWidget::HandleCreationOptions(const TArray<FRPGCharacterCrea
 	bLoadingCreationOptions = false;
 	bCreationOptionsReady = bSuccess;
 	CreationClasses = bSuccess ? Options : TArray<FRPGCharacterCreationOption>();
+	// Keep server order within each family and the original order for legacy catalogs.
+	TMap<FString, int32> FamilyOrder;
+	for (const auto& Option : CreationClasses) FamilyOrder.FindOrAdd(Option.FamilyId, FamilyOrder.Num());
+	CreationClasses.StableSort([&FamilyOrder](const auto& A, const auto& B)
+	{
+		return FamilyOrder[A.FamilyId] < FamilyOrder[B.FamilyId];
+	});
 	if (CreationClassBox)
 	{
 		TGuardValue<bool> Updating(bUpdatingCreationOptions, true);
@@ -539,7 +546,7 @@ void URPGOnlineLobbyWidget::HandleCreationOptions(const TArray<FRPGCharacterCrea
 		int32 SelectedIndex = INDEX_NONE;
 		for (int32 Index = 0; Index < CreationClasses.Num(); ++Index)
 		{
-			CreationClassBox->AddOption(CreationClasses[Index].DisplayName);
+			CreationClassBox->AddOption(CreationClasses[Index].SelectionLabel());
 			if (CreationClasses[Index].ClassId == OldId) SelectedIndex = Index;
 		}
 		// One authored recipe is unambiguous. Multiple classes require a choice.

@@ -93,7 +93,7 @@ bool FRPGMenuFrontendTest::RunTest(const FString&)
 	} Release{Instance.Get(), Viewport, World};
 	FString Error; auto* Player = Instance->CreateLocalPlayer(0, Error, false);
 	if (!TestNotNull(TEXT("Local player"), Player)) return false;
-	auto* PC = World->SpawnActor<APlayerController>(); PC->SetPlayer(Player); World->AddController(PC);
+	auto* PC = World->SpawnActor<APlayerController>(); World->AddController(PC); PC->SetPlayer(Player);
 	auto* Lobby = Instance->GetSubsystem<URPGOnlineLobbySubsystem>();
 	if (!TestNotNull(TEXT("Lobby subsystem"), Lobby)) return false;
 	auto* MapProperty = FindFProperty<FStrProperty>(Lobby->GetClass(), TEXT("LobbyMapPackage"));
@@ -122,8 +122,12 @@ bool FRPGMenuFrontendTest::RunTest(const FString&)
 	FRPGCharacterCreationOption Warrior;
 	Warrior.ClassId = TEXT("RPGPlayerClassDefinition:GreatSwordWarrior");
 	Warrior.DisplayName = TEXT("대검 전사");
+	Warrior.FamilyId = TEXT("Warrior");
+	Warrior.FamilyName = TEXT("전사");
 	Widget->bLoadingCreationOptions = true;
 	Widget->HandleCreationOptions({Warrior}, true);
+	const auto* FamilyLabel = Cast<UTextBlock>(Widget->GetWidgetFromName(TEXT("CharacterCreationClassName")));
+	TestTrue(TEXT("Sole class carries its family"), FamilyLabel && FamilyLabel->GetText().ToString() == TEXT("전사 · 대검 전사"));
 	TestTrue(TEXT("The authored class has a portrait"), Widget->CreationPreviewColumn->IsVisible());
 	Widget->CharacterName->SetText(FText::FromString(TEXT("DraftHero")));
 	auto* TurnRight = Widget->Buttons.FindRef(TEXT("TurnCreationPreviewRight")).Get();

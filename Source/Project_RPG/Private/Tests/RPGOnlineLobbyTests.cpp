@@ -326,6 +326,18 @@ bool FRPGOnlineLobbyWidgetTest::RunTest(const FString&)
 		Widget->bLoadingCreationOptions = true;
 		Widget->HandleCreationOptions({Choice, OtherChoice}, true);
 		TestTrue(TEXT("Multiple newly offered recipes require an explicit selection"), !Widget->GetSelectedCreationClass());
+		Choice.FamilyId = TEXT("Warrior"); Choice.FamilyName = TEXT("전사");
+		OtherChoice.FamilyId = TEXT("Hunter"); OtherChoice.FamilyName = TEXT("헌터");
+		auto Sibling = Choice;
+		Sibling.ClassId = TEXT("RPGPlayerClassDefinition:Sibling"); Sibling.DisplayName = TEXT("Sibling");
+		Widget->bLoadingCreationOptions = true;
+		Widget->HandleCreationOptions({Choice, OtherChoice, Sibling}, true);
+		TestEqual(TEXT("Sibling follows first family member"), CreationClass->GetOptionAtIndex(1), FString(TEXT("전사 · Sibling")));
+		CreationClass->SetSelectedIndex(1);
+		Widget->bLoadingCreationOptions = true;
+		Widget->HandleCreationOptions({Sibling, OtherChoice}, true);
+		TestTrue(TEXT("Regrouping preserves the selected job ID"), Widget->GetSelectedCreationClass()
+			&& Widget->GetSelectedCreationClass()->ClassId == Sibling.ClassId);
 		Widget->bLoadingCreationOptions = true;
 		Widget->HandleCreationOptions({}, true);
 		TestTrue(TEXT("A valid empty catalog offers no fallback class"), !Widget->GetSelectedCreationClass());
@@ -350,6 +362,12 @@ bool FRPGCharacterCreationOptionsTest::RunTest(const FString&)
 	TArray<FRPGCharacterCreationOption> Options;
 	TestTrue(TEXT("A server-authored recipe decodes"), FRPGCharacterCreationOption::DecodeList(TEXT("[") + Choice + TEXT("]"), Options));
 	TestTrue(TEXT("Decoded recipe carries its exact ID"), Options.Num() == 1 && Options[0].ClassId == TEXT("RPGPlayerClassDefinition:Fixture"));
+	TestTrue(TEXT("Legacy display is unchanged"), Options.Num() == 1 && Options[0].SelectionLabel() == TEXT("Fixture class"));
+	const FString Partial = Choice.LeftChop(1) + TEXT(",\"familyId\":\"Warrior\"");
+	TestFalse(TEXT("Partial family is rejected"), FRPGCharacterCreationOption::DecodeList(TEXT("[") + Partial + TEXT("}]"), Options));
+	TestTrue(TEXT("Family label carries the job"), FRPGCharacterCreationOption::DecodeList(
+		TEXT("[") + Partial + TEXT(",\"familyName\":\"전사\"}]"), Options)
+		&& Options.Num() == 1 && Options[0].SelectionLabel() == TEXT("전사 · Fixture class"));
 	TestFalse(TEXT("Duplicate IDs or labels cannot make selection ambiguous"), FRPGCharacterCreationOption::DecodeList(TEXT("[") + Choice + TEXT(",") + Choice + TEXT("]"), Options));
 	TestTrue(TEXT("Rejected catalog retains no partial selectable rows"), Options.IsEmpty());
 	TestFalse(TEXT("A different asset type is not a creation class"), FRPGCharacterCreationOption::DecodeList(

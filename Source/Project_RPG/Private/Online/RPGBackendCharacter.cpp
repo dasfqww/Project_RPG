@@ -5,13 +5,19 @@
 #include "Serialization/JsonSerializer.h"
 #include "UObject/PrimaryAssetId.h"
 
+FString FRPGCharacterCreationOption::SelectionLabel() const
+{
+	return FamilyName.IsEmpty() ? DisplayName : FamilyName + TEXT(" · ") + DisplayName;
+}
+
 bool FRPGCharacterCreationOption::DecodeList(const FString& Body, TArray<FRPGCharacterCreationOption>& OutOptions)
 {
 	OutOptions.Reset();
 	TArray<TSharedPtr<FJsonValue>> Values;
 	if (Body.Len() > 64 * 1024 || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body), Values)
-		|| Values.Num() > 32) return false;
+		|| Values.Num() > 128) return false;
 	TSet<FString> Ids, Labels;
+	TMap<FString, FString> Families;
 	TArray<FRPGCharacterCreationOption> Parsed;
 	for (const auto& Value : Values)
 	{
@@ -21,10 +27,21 @@ bool FRPGCharacterCreationOption::DecodeList(const FString& Body, TArray<FRPGCha
 		if (!Object || !Object->TryGetStringField(TEXT("classId"), Option.ClassId) || Option.ClassId.Len() > 160
 			|| !Object->TryGetStringField(TEXT("displayName"), Option.DisplayName) || Option.DisplayName.TrimStartAndEnd().IsEmpty()
 			|| Option.DisplayName.Len() > 128 || !Object->TryGetStringField(TEXT("description"), Option.Description)
-			|| Option.Description.Len() > 1024 || Ids.Contains(Option.ClassId) || Labels.Contains(Option.DisplayName)) return false;
+			|| Option.Description.Len() > 1024 || Ids.Contains(Option.ClassId)) return false;
+		// Older servers omit both fields. Do not accept a partially classified row.
+		if (Object->HasField(TEXT("familyId")) || Object->HasField(TEXT("familyName")))
+		{
+			if (!Object->TryGetStringField(TEXT("familyId"), Option.FamilyId) || Option.FamilyId.Len() > 64
+				|| Option.FamilyId.TrimStartAndEnd().IsEmpty()
+				|| !Object->TryGetStringField(TEXT("familyName"), Option.FamilyName) || Option.FamilyName.Len() > 128
+				|| Option.FamilyName.TrimStartAndEnd().IsEmpty()) return false;
+			if (Families.FindOrAdd(Option.FamilyId, Option.FamilyName) != Option.FamilyName) return false;
+		}
+		const FString Label = Option.SelectionLabel();
+		if (Labels.Contains(Label)) return false;
 		const FPrimaryAssetId ClassId(Option.ClassId);
 		if (!ClassId.IsValid() || ClassId.PrimaryAssetType != FPrimaryAssetType(TEXT("RPGPlayerClassDefinition"))) return false;
-		Ids.Add(Option.ClassId); Labels.Add(Option.DisplayName); Parsed.Add(MoveTemp(Option));
+		Ids.Add(Option.ClassId); Labels.Add(Label); Parsed.Add(MoveTemp(Option));
 	}
 	OutOptions = MoveTemp(Parsed);
 	return true;
