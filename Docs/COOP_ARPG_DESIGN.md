@@ -115,7 +115,7 @@
 
 ### 현재 코드에서 바꿀 순서
 
-1. **전체 목록 요청부터 줄인다.** [스킬 컴포넌트](../Source/Project_RPG/Private/Component/Skill/RPGPlayerSkillComponent.cpp)의 `BeginPlay`와 [스킬 창](../Source/Project_RPG/Private/UI/Skill/RPGSkillWindow.cpp)은 [카탈로그](../Source/Project_RPG/Private/Skill/RPGSkillCatalogSubsystem.cpp)에서 전체 스킬 정의를 요청한다. [화면 모델](../Source/Project_RPG/Private/UI/MVVM/RPGSkillViewModel.cpp)은 이미 현재 직업의 목록을 사용한다. 직업 복원과 변경 알림으로 화면을 갱신하고, 복원 전에 창을 열어 둔 경우까지 확인한 뒤 두 호출의 전체 로딩 의존성을 제거한다.
+1. **복원된 직업의 목록 표시 구현.** [스킬 컴포넌트](../Source/Project_RPG/Private/Component/Skill/RPGPlayerSkillComponent.cpp) 시작과 [스킬 창](../Source/Project_RPG/Private/UI/Skill/RPGSkillWindow.cpp) 열기에서 전체 스킬 카탈로그 요청을 제거했다. [화면 모델](../Source/Project_RPG/Private/UI/MVVM/RPGSkillViewModel.cpp)은 소유자에게 복제된 직업 정의를 사용한다. 먼저 열면 빈 목록을 표시하고 복원 알림에서 채운다. 빙의가 바뀌면 이전 슬롯의 명령 대상과 구독을 해제한다. 진단용 전체 카탈로그와 직업 내부의 에셋 직접 참조는 남아 있다.
 2. **직업 단위로 읽는다.** [로비 구성 화면](../Source/Project_RPG/Private/UI/Lobby/RPGCharacterConfigurationWidget.cpp)의 동기 `TryLoad`를 [성장 복원](../Source/Project_RPG/Private/Progression/RPGCharacterProgressionComponent.cpp)의 비동기 요청 방식에 맞춘다. 같은 직업의 진행 중 요청은 공유하고, 결과 적용은 캐릭터·요청 세대별로 검사한다. 캐릭터 교체·로그아웃 때 화면의 참조를 해제한다.
 3. **전투 표현을 분리한다.** [직업 정의](../Source/Project_RPG/Public/PlayerClass/RPGPlayerClassDefinition.h)가 스킬 정의와 능력 클래스를 직접 참조한다. 첫 단계에서 해당 직업 전체가 따라올 수 있다. 패키지 참조와 메모리를 측정해 무거운 몽타주·사운드·이펙트를 용도별로 비동기 로드한다. 같은 자료를 참조하는 마지막 화면·캐릭터·재생 중인 효과가 사라지면 공유 로드 핸들을 해제한다. [서버의 능력 부여와 회수](../Source/Project_RPG/Private/PlayerClass/RPGPlayerClassComponent.cpp)는 각 캐릭터가 소유한 핸들로 처리한다.
 

@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$EngineRoot = 'D:\UE_5.8',
+    [string]$EngineRoot = 'D:\UE_5.9',
     [ValidateRange(1024,65535)][int]$BackendPort = 3058,
     [ValidateRange(1024,65535)][int]$GamePort = 18858,
     [ValidateRange(60,600)][int]$TimeoutSeconds = 240,
@@ -105,6 +105,8 @@ $sourcePaths = @(
     'Source/Project_RPG/Private/Character/RPGPlayer.cpp',
     'Source/Project_RPG/Private/PlayerClass/RPGPlayerClassComponent.cpp',
     'Source/Project_RPG/Private/Component/Skill/RPGPlayerSkillComponent.cpp',
+    'Source/Project_RPG/Public/Skill/RPGSkillCatalogSubsystem.h',
+    'Source/Project_RPG/Private/Skill/RPGSkillCatalogSubsystem.cpp',
     'Source/Project_RPG/Private/Component/UI/QuickSlotComponent.cpp',
     'Source/Project_RPG/Private/Skill/QuickSlot/RPGSkillQuickSlotServices.cpp',
     'Source/Project_RPG/Private/Skill/RPGClassSkillEligibility.cpp',
@@ -187,7 +189,7 @@ function Start-Unreal {
         "-RPGRestoreChargeChoice=$ChargeChoice",
         ('-RPGRestoreGates="'+$runRoot+'"'),('-UserDir="'+(Join-Path $runtimeUserRoot $(if ($Name -eq 'server') {'s'} else {'c'}))+'"'),
         ('-abslog="'+(Join-Path $runRoot "$Name.log")+'"'),'-ExecCmds="t.MaxFPS 60"',
-        '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocolEngine.ModelContextProtocolSettings]:bAutoStartServer=False',
+        '-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False',
         "-ini:Game:[/Script/Project_RPG.HttpWebManager]:ApiUrl=$baseUrl/api",
         "-ini:Game:[/Script/RPGInventoryRuntime.RPGItemBackendSubsystem]:ApiUrl=$baseUrl/api",
         "-ini:Game:[/Script/Project_RPG.RPGEconomyBackendSubsystem]:ApiUrl=$baseUrl/api")

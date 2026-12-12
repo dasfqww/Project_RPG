@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-12 [직업 스킬 창](COOP_ARPG_DESIGN.md)에서 전체 목록 요청 제거. 복원 전 열기·재빙의·옛 슬롯 무효화 확인. Iris 서버·소유자 모두 전체 카탈로그 요청 0, 스킬 3개·고유 능력 1개·8슬롯(빈칸 5개) 복원과 중복 부여 방지 확인.
+
 - [x] 2026-12-12 [직업 선택](PLAYABLE_CLASS_DESIGN_DIRECTION.md)에서 기본 클래스별로 직업을 묶어 표시하고 새로고침 시 선택한 ClassId를 유지한다. 구형 서버는 직업명만 표시한다.
 
 - [x] 2026-12-12 [생성 직업 분류](../Backend/CHARACTER_PROGRESSION_API.md)에 기본 클래스 4종·직업 5종의 소속을 연결했다. 생성 가능한 대검 전사에만 계열을 표시하며 개별 저장 ID와 생성 함수는 유지한다.
@@ -1071,6 +1073,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coop-skill-scope-1212 | 전체 카탈로그 자동 로딩 제거·복원/재빙의 스킬 창 | Source/Project_RPG의 RPGPlayerSkillComponent·RPGSkillWindow·RPGSkillViewModel h/cpp, RPGSkillCatalogSubsystem.h, Private/Tests/RPG{SkillRuntimeSpecTests,SkillWindowInputTests,CharacterProgressionRestoreE2E,SkillRefinementNetworkProbe,SkillNetworkE2EProbeComponent}.cpp, Scripts/Tests/Run-CharacterProgressionRestoreE2ETest.ps1, Docs/COOP_ARPG_DESIGN.md, 12절 본인 항목·행 | UE5.9 DLL 21EFC827, 스킬 자동화 10/10, 최초 MCP 포트 충돌 후 러너 수정·Memory HTTP/Iris 전용 서버와 소유자 1명 복원 통과. 임시 88957660 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-family-ui-1212 | 기본 클래스별 생성 목록·구형 응답 호환 | Source/Project_RPG/{Public/Manager/HttpWebManager.h,Private/Online/RPGBackendCharacter.cpp,Private/UI/Lobby/RPGOnlineLobbyCharacters.cpp,Private/Tests/RPGOnlineLobbyTests.cpp,Private/Tests/RPGMenuFrontendTests.cpp}, Docs/PLAYABLE_CLASS_DESIGN_DIRECTION.md 및 12절 본인 항목·행 | UE 5.9 정상 빌드, DLL 8A33CB47. 생성 응답·로비·메뉴 3/3, 테스트 전 Condition failed 14건 별도. Family 79,829,353 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | knight-thrust-motion-03 | 창방패 기사 기본 찌르기 모션·명중 큐 | Scripts/Editor/ConfigureSpearShieldThrust.py, Git 제외 LocalRPGAnimations/SpearShield/Attack의 A_SpearShieldBasicThrust 및 AM_SpearShieldBasicThrust, 본인 행 | UE5.9 독립 C:/UE5/KnightThrust03, Saved/BuildChecks/KnightThrust03/Temp 및 자기 프로세스·사본 정리. 원본 Shield/Attack 6종 읽기, 정상 UBT/Git은 회귀 담당·팀장 | 12/12 실측 6종 중 가드로 복귀하는 B_1 단타 선택, 1.1667초·큐 11/30초. UE5.9 사설 저작과 새 프로세스 재로드, 제품 2패키지 SHA 일치. 두 임시 루트 제거 완료(재시도 집계 최소 53,132,627바이트·정션 49개). Saved/BuildChecks/KnightThrust03/{verify,Installed,Cleanup}.json. 모션 예약 해제, 기본공격 구현·게시 팀장 인계 |
 | knight-thrust-test-03 | 창 찌르기 GAS 입력·명중·취소 검사 | RPGSpearThrustTests.cpp, Saved/BuildChecks/KnightLocomotion01Test | 5.9 정상 모듈, 설치 26/26 및 찌르기 미설치 1/1. 일반 입력·몽타주·단일 피해 이벤트·취소·차폐·거리·교체 확인. 사설 검증 공간 135,628,586B 정리 | 완료·해제, 팀장 게시 인계 |

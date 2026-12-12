@@ -9,7 +9,8 @@
 class URPGSkillViewModel;
 class URPGSkillListModule;
 class URPGSkillDetailModule;
-class URPGPlayerSkillComponent;
+class APlayerController;
+class URPGSkillSlotViewModel;
 
 /**
  * URPGSkillWindow
@@ -40,7 +41,8 @@ protected:
 	virtual void NativeDestruct() override;
 	virtual void NativeOnDeactivated() override;
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& Geometry, const FKeyEvent& KeyEvent) override;
-	void HandleSkillDefinitionsReady();
+	UFUNCTION()
+	void HandleOwningPawnChanged(APawn* OldPawn, APawn* NewPawn);
 
 	// ViewModel 인스턴스
 	UPROPERTY(BlueprintReadOnly, Category = "RPG|MVVM")
@@ -53,7 +55,7 @@ protected:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<URPGSkillDetailModule> SkillDetailModule;
 
-	TWeakObjectPtr<URPGPlayerSkillComponent> PendingSkillComponent;
+	TWeakObjectPtr<APlayerController> BoundController;
 	TArray<FKey> CloseKeys;
 
 private:

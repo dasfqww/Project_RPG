@@ -351,7 +351,7 @@ bool URPGSkillNetworkE2EProbeComponent::RequestClientProgression(const int32 Tar
 		return false;
 	}
 	TStrongObjectPtr<URPGSkillViewModel> ViewModel(NewObject<URPGSkillViewModel>(this));
-	ViewModel->InitializeSkillData(Component, {Definition});
+	ViewModel->InitializeSkillData(Component);
 	if (TargetLevel == ProgressionTestLevel)
 	{
 		if (Component->GetSkillSaveData(Definition->SkillTag).SkillLevel != 1 ||

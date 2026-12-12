@@ -17,7 +17,7 @@ void URPGSkillViewModel::BeginDestroy()
 	Super::BeginDestroy();
 }
 
-void URPGSkillViewModel::InitializeSkillData(URPGPlayerSkillComponent* InSkillComponent, const TArray<URPGSkillDefinition*>& /*InAllSkills*/)
+void URPGSkillViewModel::InitializeSkillData(URPGPlayerSkillComponent* InSkillComponent)
 {
 	if (SkillComponent != InSkillComponent)
 	{
@@ -39,29 +39,22 @@ void URPGSkillViewModel::InitializeSkillData(URPGPlayerSkillComponent* InSkillCo
 	SkillSlots.Empty();
 	PresentedClassDefinition = SkillComponent ? SkillComponent->GetPlayerClassDefinition() : nullptr;
 
-	// The catalog discovers assets; only the verified class chooses the exact definitions to present.
-	TArray<URPGSkillDefinition*> ClassSkills;
 	if (const auto* Definition = PresentedClassDefinition.Get())
-		for (const FRPGPlayerClassSkill& Entry : Definition->Skills) ClassSkills.Add(Entry.Definition);
-	for (URPGSkillDefinition* SkillDef : ClassSkills)
 	{
-		if (!SkillComponent || !SkillDef || !SkillComponent->IsSkillInCurrentClass(SkillDef->SkillTag)) continue;
-
-		URPGSkillSlotViewModel* NewSlotVM = NewObject<URPGSkillSlotViewModel>(this);
-		NewSlotVM->SetSkillDefinition(SkillDef);
-		NewSlotVM->SetOwnerComponent(SkillComponent);
-		
-		// 초기 상태 동기화 (레벨 등)
-		FRPGSkillSaveData SaveData = SkillComponent->GetSkillSaveData(SkillDef->SkillTag);
-		NewSlotVM->RefreshFromSaveData(SaveData);
-
-		SkillSlots.Add(NewSlotVM);
+		for (const FRPGPlayerClassSkill& Entry : Definition->Skills)
+		{
+			auto* SkillDef = Entry.Definition.Get();
+			if (!SkillDef || !SkillComponent->IsSkillInCurrentClass(SkillDef->SkillTag)) continue;
+			auto* Slot = NewObject<URPGSkillSlotViewModel>(this);
+			Slot->SetSkillDefinition(SkillDef);
+			Slot->SetOwnerComponent(SkillComponent);
+			SkillSlots.Add(Slot);
+		}
 	}
 
-	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(SkillSlots);
-
-	// 2. 전체 포인트 정보 갱신
+	// Refresh the restored levels before the list selects its first row.
 	RefreshSkillData();
+	UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(SkillSlots);
 }
 
 void URPGSkillViewModel::RequestSkillLevelUp(FGameplayTag SkillTag)
@@ -141,10 +134,7 @@ void URPGSkillViewModel::HandleSkillDataChanged(
 	URPGPlayerClassDefinition* CurrentClass = SkillComponent ? SkillComponent->GetPlayerClassDefinition() : nullptr;
 	if (PresentedClassDefinition.Get() != CurrentClass)
 	{
-		TArray<URPGSkillDefinition*> ClassSkills;
-		if (CurrentClass)
-			for (const FRPGPlayerClassSkill& Entry : CurrentClass->Skills) ClassSkills.Add(Entry.Definition);
-		InitializeSkillData(SkillComponent, ClassSkills);
+		InitializeSkillData(SkillComponent);
 		return;
 	}
 	RefreshSkillData();

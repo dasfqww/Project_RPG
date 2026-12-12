@@ -29,6 +29,7 @@
 #include "Skill/QuickSlot/RPGSkillQuickSlotServices.h"
 #include "Skill/RPGClassSkillEligibility.h"
 #include "Skill/RPGSkillDefinition.h"
+#include "Skill/RPGSkillCatalogSubsystem.h"
 #include "Skill/RPGSkillExecutionTypes.h"
 #include "Tests/RPGCharacterProgressionCombatProbe.h"
 
@@ -127,6 +128,8 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 	auto* Class = Pawn->FindComponentByClass<URPGPlayerClassComponent>();
 	auto* Slots = Pawn->FindComponentByClass<UQuickSlotComponent>();
 	auto* ASC = Cast<URPGAbilitySystemComponent>(Pawn->GetAbilitySystemComponent());
+	const auto* Catalog = GetGameInstance()->GetSubsystem<URPGSkillCatalogSubsystem>();
+	if (!Catalog || Catalog->HasRequestedDefinitions()) return Fail(TEXT("UnexpectedGlobalSkillCatalog"));
 	if (!Restore || !Growth || !Class || !Slots || !ASC) return Fail(TEXT("MissingPawnOwner"));
 	const auto View = Restore->GetProgressionView();
 	if (View.State == ERPGProgressionRestoreState::Failed) return Fail(TEXT("RestoreFailed"));

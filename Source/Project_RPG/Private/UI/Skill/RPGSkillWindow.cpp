@@ -6,10 +6,8 @@
 #include "CommonTextBlock.h"
 #include "Components/Button.h"
 #include "Components/PanelWidget.h"
-#include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
-#include "Skill/RPGSkillCatalogSubsystem.h"
-#include "Skill/RPGSkillDefinition.h"
+#include "GameFramework/Pawn.h"
 #include "UI/MVVM/RPGSkillViewModel.h"
 #include "UI/Skill/RPGSkillDetailModule.h"
 #include "UI/Skill/RPGSkillListModule.h"
@@ -31,13 +29,19 @@ void URPGSkillWindow::HandleCloseButtonClicked()
 
 void URPGSkillWindow::NativeDestruct()
 {
-	PendingSkillComponent.Reset();
-	if (SkillListModule) SkillListModule->OnSkillSelected.RemoveAll(this);
+	if (auto* Controller = BoundController.Get())
+		Controller->OnPossessedPawnChanged.RemoveDynamic(this, &ThisClass::HandleOwningPawnChanged);
+	BoundController.Reset();
+	if (SkillListModule)
+	{
+		SkillListModule->OnSkillSelected.RemoveAll(this);
+		SkillListModule->InitSkillList({});
+	}
 	if (SkillDetailModule) SkillDetailModule->SetSelectedSkill(nullptr);
 	if (SkillViewModel)
 	{
 		SkillViewModel->RemoveAllFieldValueChangedDelegates(this);
-		SkillViewModel->InitializeSkillData(nullptr, {});
+		SkillViewModel->InitializeSkillData(nullptr);
 	}
 	OnWindowClosed.Broadcast();
 	Super::NativeDestruct();
@@ -104,8 +108,8 @@ void URPGSkillWindow::NativeConstruct()
 		INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateWeakLambda(
 			this, [this](UObject*, UE::FieldNotification::FFieldId)
 			{
+				if (SkillDetailModule) SkillDetailModule->SetSelectedSkill(nullptr);
 				if (SkillListModule && SkillViewModel) SkillListModule->InitSkillList(SkillViewModel->SkillSlots);
-				else if (SkillDetailModule) SkillDetailModule->SetSelectedSkill(nullptr);
 			}));
 	RefreshPoints();
 
@@ -130,76 +134,20 @@ void URPGSkillWindow::InitializeSkillWindow()
 		SkillViewModel = NewObject<URPGSkillViewModel>(this);
 	}
 
-	APlayerController* PlayerController = GetOwningPlayer();
-	APawn* Pawn = PlayerController ? PlayerController->GetPawn() : nullptr;
-	URPGPlayerSkillComponent* SkillComponent = Pawn
-		? Pawn->FindComponentByClass<URPGPlayerSkillComponent>()
-		: nullptr;
-	// Clear stale entries immediately. The shared catalog request can complete
-	// asynchronously and is coalesced with requests from other consumers.
-	PendingSkillComponent.Reset();
-	SkillViewModel->InitializeSkillData(
-		SkillComponent,
-		TArray<URPGSkillDefinition*>());
-	if (SkillListModule)
-	{
-		SkillListModule->InitSkillList(SkillViewModel->SkillSlots);
-	}
-	else if (SkillDetailModule)
-	{
-		SkillDetailModule->SetSelectedSkill(nullptr);
-	}
-	if (!SkillComponent)
-	{
-		return;
-	}
-	PendingSkillComponent = SkillComponent;
-
-	UGameInstance* GameInstance = GetGameInstance();
-	URPGSkillCatalogSubsystem* Catalog = GameInstance
-		? GameInstance->GetSubsystem<URPGSkillCatalogSubsystem>()
-		: nullptr;
-	if (!Catalog)
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("Skill window could not access the skill catalog."));
-		return;
-	}
-
-	Catalog->RequestSkillDefinitions(
-		FSimpleDelegate::CreateUObject(
-			this,
-			&ThisClass::HandleSkillDefinitionsReady));
+	APlayerController* Controller = GetOwningPlayer();
+	if (auto* Previous = BoundController.Get(); Previous && Previous != Controller)
+		Previous->OnPossessedPawnChanged.RemoveDynamic(this, &ThisClass::HandleOwningPawnChanged);
+	BoundController = Controller;
+	if (Controller)
+		Controller->OnPossessedPawnChanged.AddUniqueDynamic(this, &ThisClass::HandleOwningPawnChanged);
+	HandleOwningPawnChanged(nullptr, Controller ? Controller->GetPawn() : nullptr);
 }
 
-void URPGSkillWindow::HandleSkillDefinitionsReady()
+void URPGSkillWindow::HandleOwningPawnChanged(APawn*, APawn* NewPawn)
 {
-	URPGPlayerSkillComponent* SkillComponent = PendingSkillComponent.Get();
-	UGameInstance* GameInstance = GetGameInstance();
-	URPGSkillCatalogSubsystem* Catalog = GameInstance
-		? GameInstance->GetSubsystem<URPGSkillCatalogSubsystem>()
-		: nullptr;
-	if (!SkillComponent || !SkillViewModel || !Catalog)
-	{
-		return;
-	}
-	if (GetOwningPlayerPawn() != SkillComponent->GetOwner())
-	{
-		// Possession may have changed while the shared catalog was loading.
-		InitializeSkillWindow();
-		return;
-	}
-	PendingSkillComponent.Reset();
-
-	SkillViewModel->InitializeSkillData(
-		SkillComponent,
-		Catalog->GetSkillDefinitions());
-	if (SkillListModule)
-	{
-		SkillListModule->InitSkillList(SkillViewModel->SkillSlots);
-	}
+	if (!SkillViewModel) return;
+	// The view model listens for owner-only class restoration even if the window opens first.
+	SkillViewModel->InitializeSkillData(NewPawn ? NewPawn->FindComponentByClass<URPGPlayerSkillComponent>() : nullptr);
 }
 
 void URPGSkillWindow::HandleSkillSelection(

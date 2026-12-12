@@ -8,11 +8,8 @@ class URPGSkillDefinition;
 struct FStreamableHandle;
 
 /**
- * Discovers and owns the canonical skill definitions for one game instance.
- *
- * UI and gameplay consumers depend on this catalog instead of knowing asset
- * paths or Asset Manager loading details. Definitions are loaded once and
- * retained for the lifetime of the game instance.
+ * Explicit full-catalog discovery for diagnostics. Gameplay and UI resolve
+ * skills from the restored class and must not pin unrelated definitions.
  */
 UCLASS()
 class PROJECT_RPG_API URPGSkillCatalogSubsystem
@@ -28,6 +25,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "RPG|Skill|Catalog")
 	bool IsCatalogReady() const { return bCatalogReady; }
+
+	bool HasRequestedDefinitions() const { return bLoadInProgress || bCatalogReady; }
 
 	/** Returns definitions in deterministic SkillTag order. */
 	UFUNCTION(BlueprintPure, Category = "RPG|Skill|Catalog")

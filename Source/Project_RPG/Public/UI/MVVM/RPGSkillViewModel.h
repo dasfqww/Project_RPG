@@ -27,7 +27,7 @@ public:
 	virtual void BeginDestroy() override;
 
 	// PlayerSkillComponent로부터 데이터를 받아 초기화
-	void InitializeSkillData(URPGPlayerSkillComponent* InSkillComponent, const TArray<URPGSkillDefinition*>& InAllSkills);
+	void InitializeSkillData(URPGPlayerSkillComponent* InSkillComponent);
 
 	// ---------------------------------------------------
 	// 바인딩 필드

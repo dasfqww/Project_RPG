@@ -272,7 +272,8 @@ bool FRPGSkillRefinementNetworkProbe::Initialize(APlayerController& Controller,
 	else
 	{
 		ViewModel.Reset(NewObject<URPGSkillViewModel>(&Controller));
-		ViewModel->InitializeSkillData(&Component, {Original, Budget});
+		ViewModel->InitializeSkillData(&Component);
+		if (ViewModel->SkillSlots.Num() != 2) { Failure = TEXT("FixtureClassSkillsMissing"); return false; }
 		UClass* BoardClass = LoadClass<URPGSkillRefinementBoard>(nullptr,
 			TEXT("/Game/Blueprints/UI/Skill/WBP_TripodBoard.WBP_TripodBoard_C"));
 		Board.Reset(BoardClass ? CreateWidget<URPGSkillRefinementBoard>(&Controller, BoardClass) : nullptr);

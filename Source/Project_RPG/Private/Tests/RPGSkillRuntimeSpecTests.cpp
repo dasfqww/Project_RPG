@@ -15,7 +15,6 @@
 #include "DataAsset/StartUpData/DataAsset_StartUpDataBase.h"
 #include "Engine/AssetManager.h"
 #include "Engine/Engine.h"
-#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
@@ -31,7 +30,6 @@
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Skill/RPGSkillDefinition.h"
 #include "Skill/RPGSkillDefinition_Charge.h"
-#include "Skill/RPGSkillCatalogSubsystem.h"
 #if WITH_EDITOR
 #include "Misc/DataValidation.h"
 #endif
@@ -63,7 +61,6 @@ struct FFixture
 	URPGGameplayAbility_SkillContainer* Ability = nullptr;
 	UAnimInstance* AnimInstance = nullptr;
 	FGameplayAbilitySpecHandle Handle;
-	TStrongObjectPtr<UGameInstance> GameInstance;
 	TStrongObjectPtr<URPGSkillDefinition> PreviousDefaultDefinition;
 	URPGGameplayAbility_SkillContainer* PatchedAbilityDefault = nullptr;
 	FObjectPropertyBase* DefinitionProperty = nullptr;
@@ -83,7 +80,6 @@ struct FFixture
 			DefinitionProperty->SetObjectPropertyValue_InContainer(PatchedAbilityDefault, PreviousDefaultDefinition.Get());
 		if (World)
 		{
-			if (GameInstance.IsValid()) GameInstance->Shutdown();
 			RPGTestWorld::Destroy(World);
 		}
 		GFrameCounter = OriginalFrameCounter;
@@ -215,22 +211,6 @@ struct FFixture
 		const bool bSlotsRestored = Slots->InitializeSkillSlotsFromRecord(Restore, {Definition->SkillTag}, Error);
 		if (!Test.TestTrue(FString::Printf(TEXT("Initialize the equipped fixture skill: %s"), *Error.ToString()),
 			bSlotsRestored)) return false;
-		return true;
-	}
-
-	bool InstallCatalogDefinition(FAutomationTestBase& Test, URPGSkillDefinition* Definition)
-	{
-		// Attach after actor BeginPlay: no asynchronous catalog request can
-		// replace this fixture's transient definition while commands run.
-		GameInstance.Reset(NewObject<UGameInstance>(GEngine));
-		World->SetGameInstance(GameInstance.Get());
-		GameInstance->Init();
-		URPGSkillCatalogSubsystem* Catalog = GameInstance->GetSubsystem<URPGSkillCatalogSubsystem>();
-		FArrayProperty* Definitions = FindFProperty<FArrayProperty>(
-			URPGSkillCatalogSubsystem::StaticClass(), TEXT("CachedDefinitions"));
-		if (!Test.TestNotNull(TEXT("Isolated skill catalog"), Catalog)
-			|| !Test.TestNotNull(TEXT("Catalog fixture property"), Definitions)) return false;
-		*Definitions->ContainerPtrToValuePtr<TArray<TObjectPtr<URPGSkillDefinition>>>(Catalog) = {Definition};
 		return true;
 	}
 
@@ -729,7 +709,7 @@ bool FRPGPlayerSkillSelectionSnapshotTest::RunTest(const FString& Parameters)
 	Selection.SelectedRefinementIndices = {0};
 	DeliverSelection(Selection);
 	URPGSkillViewModel* ViewModel = NewObject<URPGSkillViewModel>(Fixture.Player);
-	ViewModel->InitializeSkillData(Component, {Definition});
+	ViewModel->InitializeSkillData(Component);
 	if (!TestEqual(TEXT("The native player's selection creates one UI slot"),
 		ViewModel->SkillSlots.Num(), 1))
 	{
@@ -829,12 +809,11 @@ bool FRPGSkillRefinementButtonExecutionTest::RunTest(const FString& Parameters)
 	LockedTier.Options.AddDefaulted();
 
 	RPGSkillIntegrationTests::FFixture Fixture;
-	if (!Fixture.Initialize(*this, Definition)
-		|| !Fixture.InstallCatalogDefinition(*this, Definition)) return false;
+	if (!Fixture.Initialize(*this, Definition)) return false;
 	URPGPlayerSkillComponent* Component = Fixture.Player->GetPlayerSkillComponent();
 	const int32 InitialSP = Component->GetRemainingSP();
 	URPGSkillViewModel* Model = NewObject<URPGSkillViewModel>(Fixture.Player);
-	Model->InitializeSkillData(Component, {Definition});
+	Model->InitializeSkillData(Component);
 	if (!TestEqual(TEXT("One skill slot"), Model->SkillSlots.Num(), 1)) return false;
 	URPGSkillSlotViewModel* Slot = Model->SkillSlots[0];
 	URPGSkillRefinementBoard* Board = NewObject<URPGSkillRefinementBoard>(GetTransientPackage(), BoardClass);
@@ -990,6 +969,24 @@ bool FRPGSkillConfigBlueprintLibraryTest::RunTest(
 	return true;
 }
 
+namespace RPGSkillIntegrationTests
+{
+	// Deliver the same owner-only class identity that gates real OnRep updates.
+	void SetReplicatedClass(URPGPlayerSkillComponent* Component, TArray<URPGSkillDefinition*> Skills)
+	{
+		auto* Class = NewObject<URPGPlayerClassDefinition>(Component);
+		Class->ClassId = TEXT("ViewFixture");
+		for (auto* Skill : Skills) Class->Skills.AddDefaulted_GetRef().Definition = Skill;
+		const auto* Property = FindFProperty<FStructProperty>(Component->GetClass(), TEXT("SkillAccessState"));
+		if (!Property) return;
+		auto& Access = *Property->ContainerPtrToValuePtr<FRPGPlayerSkillAccessState>(Component);
+		Access.ExpectedClassId = Class->GetPrimaryAssetId();
+		Access.ClassDefinition = Class;
+		Access.LoadState = ERPGPlayerSkillLoadState::Ready;
+		Component->ProcessEvent(Component->FindFunctionChecked(TEXT("OnRep_ReplicatedSkillData")), nullptr);
+	}
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FRPGSkillViewModelReactiveInitializationTest,
 	"ProjectRPG.Skill.UI.ReactiveInitialization",
@@ -1005,7 +1002,9 @@ bool FRPGSkillViewModelReactiveInitializationTest::RunTest(
 		RPGGameplayTags::Player_Ability_Skill_AssultBlade;
 	URPGSkillViewModel* ViewModel = NewObject<URPGSkillViewModel>();
 
-	ViewModel->InitializeSkillData(SkillComponent, {Definition});
+	ViewModel->InitializeSkillData(SkillComponent);
+	TestTrue(TEXT("Before restoration there are no rows"), ViewModel->SkillSlots.IsEmpty());
+	RPGSkillIntegrationTests::SetReplicatedClass(SkillComponent, {Definition});
 	TestTrue(TEXT("The skill view model subscribes to model changes"),
 		SkillComponent->OnSkillDataChanged.IsBound());
 	TestEqual(TEXT("Initial total SP comes from the skill component"),
@@ -1063,7 +1062,8 @@ bool FRPGSkillLevelAdjusterWidgetStateTest::RunTest(const FString& Parameters)
 	const int32 FirstCost = Component->GetRequiredSPForLevel(2);
 	PointsProperty->SetPropertyValue_InContainer(Component, FirstCost);
 	URPGSkillViewModel* Model = NewObject<URPGSkillViewModel>();
-	Model->InitializeSkillData(Component, {First, Second});
+	RPGSkillIntegrationTests::SetReplicatedClass(Component, {First, Second});
+	Model->InitializeSkillData(Component);
 	if (!TestEqual(TEXT("Two independent skill rows"), Model->SkillSlots.Num(), 2))
 	{
 		return false;
@@ -1115,6 +1115,7 @@ bool FRPGSkillLevelAdjusterWidgetStateTest::RunTest(const FString& Parameters)
 			{FirstEntry, SecondEntry};
 		Component->ProcessEvent(Component->FindFunctionChecked(TEXT("OnRep_ReplicatedSkillData")), nullptr);
 	};
+	DeliverSnapshot(1, 1, FirstCost);
 	Adjuster->InitializeAdjuster(Model, FirstSlot);
 	TestTrue(TEXT("Initial affordable increase is enabled"), Increase->GetIsEnabled());
 	TestFalse(TEXT("Level one cannot be refunded"), Decrease->GetIsEnabled());

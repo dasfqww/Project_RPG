@@ -1,31 +1,16 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "HAL/PlatformTime.h"
 
-#include "Engine/GameInstance.h"
 #include "Net/UnrealNetwork.h"
 #include "RPGDebugHelper.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Skill/RPGClassSkillEligibility.h"
-#include "Skill/RPGSkillCatalogSubsystem.h"
 #include "Skill/RPGSkillDefinition.h"
 
 URPGPlayerSkillComponent::URPGPlayerSkillComponent()
 {
 	SetIsReplicatedByDefault(true);
-}
-
-void URPGPlayerSkillComponent::BeginPlay()
-{
-	Super::BeginPlay();
-	UWorld* World = GetWorld();
-	UGameInstance* GameInstance = World ? World->GetGameInstance() : nullptr;
-	if (URPGSkillCatalogSubsystem* Catalog = GameInstance
-		? GameInstance->GetSubsystem<URPGSkillCatalogSubsystem>()
-		: nullptr)
-	{
-		Catalog->RequestSkillDefinitions();
-	}
 }
 
 void URPGPlayerSkillComponent::GetLifetimeReplicatedProps(
