@@ -574,13 +574,7 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 	}
 	// Hand attachment persists through sheathing, and starts at the first frame of the draw half.
 	const bool bDrawn = Presentation.CarryState != ERPGWeaponCarryState::Stowed;
-	const FName Socket = bDrawn ? Weapon->DrawnPresentationSocket : Weapon->StowedPresentationSocket;
-	const FTransform& Offset = bDrawn ? Weapon->DrawnPresentationOffset : Weapon->StowedPresentationOffset;
-	if (Mesh->DoesSocketExist(Socket)
-		&& Weapon->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket))
-	{
-		Weapon->GetRootComponent()->SetRelativeLocationAndRotation(Offset.GetTranslation(), Offset.Rotator());
-	}
+	Weapon->ApplyCarryAttachment(*Mesh, bDrawn);
 }
 
 void URPGPlayerWeaponLoadoutComponent::HandleStowEvent(const FGameplayEventData*)

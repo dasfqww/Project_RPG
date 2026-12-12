@@ -12,6 +12,7 @@
  * 
  */
 class URPGWeaponActionProfile;
+class USkeletalMeshComponent;
 
 UCLASS()
 class PROJECT_RPG_API ARPGPlayerWeapon : public ARPGWeaponBase
@@ -50,6 +51,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "WeaponData|Presentation")
 	FString OptionalActionProfilePath;
 	URPGWeaponActionProfile* GetActionProfile();
+
+	virtual void ApplyCarryAttachment(USkeletalMeshComponent& Mesh, bool bDrawn);
 
 	/** Opt out for another family until it has its own authored stow montage. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WeaponData|Presentation")

@@ -135,6 +135,7 @@ enum class ERPGGladiatorWeaponType : uint8
 	Shield,
 	Staff,
 	Bow,
+	SpearShield,
 
 	Count UMETA(Hidden)
 };
