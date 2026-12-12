@@ -13,6 +13,7 @@ struct FSelection
 	bool bIntro2 = false;
 	bool bIntro3 = false;
 	bool bChapterOne = false;
+	bool bFirstBossDuo = false;
 	FString EntryDungeonId(int32 Milestones) const
 	{
 		return bTraining && Error.IsEmpty() ? (bIntro3 && (Milestones & 4) != 0 ? TEXT("Progression.Intro3") : bIntro2 && (Milestones & 2) != 0 ? TEXT("Progression.Intro2") : bIntro1 && (Milestones & 1) != 0

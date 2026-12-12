@@ -11,6 +11,11 @@ using ProjectRpg.Backend.Configuration;
 
 try
 {
+    if (args is ["--first-boss-duo-only"])
+    {
+        await FirstBossDuoTests.Run();
+        return 0;
+    }
     if (args is ["--intro3-only"])
     {
         await Intro3DevelopmentProfileTests.Run();
@@ -67,6 +72,7 @@ try
     await Intro1DevelopmentProfileTests.Run();
     await Intro2DevelopmentProfileTests.Run();
     await Intro3DevelopmentProfileTests.Run();
+    await FirstBossDuoTests.Run();
     return 0;
 }
 catch (Exception exception)
@@ -248,6 +254,15 @@ sealed class ProfileHost : IDisposable
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppContext.BaseDirectory
         };
+        if (profile == "FirstBossDuo" && environment == "Development")
+        {
+            // Only this test child can load the in-memory campaign fixture. No product seed endpoint.
+            var tests = typeof(FirstBossDuoTests).Assembly;
+            start.ArgumentList.Add("exec");
+            start.ArgumentList.Add("--depsfile");
+            start.ArgumentList.Add(Path.ChangeExtension(tests.Location, ".deps.json"));
+            start.Environment["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = tests.GetName().Name;
+        }
         start.ArgumentList.Add(typeof(DungeonDevelopmentProfiles).Assembly.Location);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = environment;
         start.Environment["DOTNET_ENVIRONMENT"] = environment;

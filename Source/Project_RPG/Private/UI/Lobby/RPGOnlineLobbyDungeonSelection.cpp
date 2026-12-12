@@ -42,21 +42,23 @@ void URPGOnlineLobbyWidget::LoadDungeonDefinitions()
 		if (Profile.bIntro3) DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(
 			TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_Intro3.DA_Dungeon_Intro3"))));
 	}
+	if (Profile.bFirstBossDuo) DungeonDefinitions.Reset();
+	if (Profile.bChapterOne || Profile.bFirstBossDuo)
+		DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_FirstBoss.DA_Dungeon_FirstBoss"))));
 	if (Profile.bChapterOne)
-    {
-        DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_FirstBoss.DA_Dungeon_FirstBoss"))));
-        DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_ChapterOneReturn.DA_Dungeon_ChapterOneReturn"))));
-    }
-    if (DungeonDefinitions.Num() > 64) { DungeonDefinitionsLoadError = TEXT("too_many_dungeon_definitions"); return; }
+		DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_ChapterOneReturn.DA_Dungeon_ChapterOneReturn"))));
+	if (DungeonDefinitions.Num() > 64) { DungeonDefinitionsLoadError = TEXT("too_many_dungeon_definitions"); return; }
 	for (const auto& Reference : DungeonDefinitions)
 	{
 		auto* Definition = Reference.LoadSynchronous();
 		if (!Definition) { DungeonDefinitionsLoadError = TEXT("dungeon_definition_unavailable"); continue; }
 		LoadedDungeonDefinitions.Add(Definition);
 	}
-	if (Profile.bTraining && DungeonDefinitionsLoadError.IsEmpty())
+	if ((Profile.bTraining || Profile.bFirstBossDuo) && DungeonDefinitionsLoadError.IsEmpty())
 	{
-		const TArray<FString> Expected = Profile.bChapterOne
+		const TArray<FString> Expected = Profile.bFirstBossDuo
+			? TArray<FString>{TEXT("Progression.FirstBoss")}
+			: Profile.bChapterOne
             ? TArray<FString>{TEXT("Progression.Training"),TEXT("Progression.Intro1"),TEXT("Progression.Intro2"),TEXT("Progression.Intro3"),TEXT("Progression.FirstBoss"),TEXT("Story.ChapterOneReturn")}
             : Profile.bIntro3
 			? TArray<FString>{TEXT("Progression.Training"), TEXT("Progression.Intro1"), TEXT("Progression.Intro2"), TEXT("Progression.Intro3")}
@@ -77,6 +79,13 @@ void URPGOnlineLobbyWidget::LoadDungeonDefinitions()
 		{
 			DungeonDefinitionsLoadError = TEXT("development_dungeon_profile_definition_mismatch");
 			return;
+		}
+		if (Profile.bFirstBossDuo)
+		{
+			// Narrow only this widget's creation options. ChapterOne shares the same authored asset.
+			auto* Boss = NewObject<URPGDungeonDefinition>(this, NAME_None, RF_Transient, LoadedDungeonDefinitions[0].Get());
+			Boss->Difficulties = {ERPGGameDifficulty::Normal};
+			LoadedDungeonDefinitions[0] = Boss;
 		}
 		DungeonId = Expected[0];
 		Difficulty = TEXT("Normal");

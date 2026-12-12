@@ -284,6 +284,10 @@ bool FRPGDungeonDevelopmentProfilePolicyTest::RunTest(const FString&)
 	}
 	TestTrue(TEXT("Shipping/non-development gate rejects even a valid profile"),
 		!Resolve(TEXT("-RPGDungeonProfile=Training"), false).Error.IsEmpty());
+	const auto Duo = Resolve(TEXT("-RPGDungeonProfile=FirstBossDuo"), true);
+	TestTrue(TEXT("Duo uses the party menu without tutorial routing"),
+		Duo.bFirstBossDuo && !Duo.bTraining && Duo.Error.IsEmpty() && Duo.EntryDungeonId(15).IsEmpty());
+	TestFalse(TEXT("Duo cannot bypass the development gate"), Resolve(TEXT("-RPGDungeonProfile=FirstBossDuo"), false).Error.IsEmpty());
 	return true;
 }
 
@@ -349,6 +353,23 @@ bool FRPGDungeonDevelopmentProfileWidgetTest::RunTest(const FString&)
 	auto* IntroBox = Cast<UComboBoxString>(IntroWidget->GetWidgetFromName(TEXT("DungeonSelectionOptions")));
 	TestTrue(TEXT("Actual Intro1 selector has two choices"), IntroBox && IntroBox->GetOptionCount() == 2);
 	TestFalse(TEXT("Intro1 profile cannot manufacture player authentication"), IntroWidget->CreateSelectedDungeonSession());
+	FCommandLine::Set(TEXT("-RPGDungeonProfile=FirstBossDuo -RPGDevelopmentLogin -nosteam"));
+	auto* Duo = CreateWidget<URPGOnlineLobbyWidget>(World, URPGOnlineLobbyWidget::StaticClass());
+	if (!TestNotNull(TEXT("FirstBossDuo native widget initializes"), Duo)) return false;
+	const auto DuoSlate = Duo->TakeWidget();
+	TestTrue(TEXT("Duo offers only the first boss"), Duo->GetDungeonOptions() == TArray<FString>{TEXT("Progression.FirstBoss")}
+		&& Duo->GetSelectedDungeonId(Id) && Id == TEXT("Progression.FirstBoss"));
+	auto* DuoBox = Cast<UComboBoxString>(Duo->GetWidgetFromName(TEXT("DungeonDifficulty")));
+	TestTrue(TEXT("Duo only offers Normal in the selector and creation path"),
+		DuoBox && DuoBox->GetOptionCount() == 1 && DuoBox->GetSelectedOption() == TEXT("Normal")
+		&& Duo->GetAvailableDungeonDifficultyOptions() == TArray<ERPGGameDifficulty>{ERPGGameDifficulty::Normal});
+	FRPGDungeonSelectionTestAccess::BindFlow(Duo, Flow);
+	FRPGDungeonSelectionTestAccess::Reload(Duo);
+	ERPGGameDifficulty ExistingDifficulty;
+	TestTrue(TEXT("Duo cannot change an existing backend selection"), Duo->GetSelectedDungeonId(Id)
+		&& Id == Session.DungeonId && Duo->GetSelectedDungeonDifficulty(ExistingDifficulty)
+		&& ExistingDifficulty == ERPGGameDifficulty::Hard);
+	FRPGDungeonSelectionTestAccess::BindFlow(Duo, nullptr);
 	FCommandLine::Set(TEXT("-RPGDungeonProfile=ChapterOne -RPGDevelopmentLogin -nosteam"));
 	auto* ChapterWidget = CreateWidget<URPGOnlineLobbyWidget>(World, URPGOnlineLobbyWidget::StaticClass());
 	if (!TestNotNull(TEXT("ChapterOne native widget initializes"), ChapterWidget)) return false;

@@ -12,6 +12,7 @@
 #include "NiagaraSystem.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
@@ -34,6 +35,53 @@
 #include "Skill/RPGSkillCatalogSubsystem.h"
 #include "Skill/RPGSkillExecutionTypes.h"
 #include "Tests/RPGCharacterProgressionCombatProbe.h"
+
+namespace
+{
+	enum class EDuoResult { Waiting, Ready, WrongIdentity, UnexpectedGrowth, PrivateDataOnPeer };
+
+	EDuoResult ObserveDuo(UWorld* World, const FString& SessionId, const FString& OwnerId,
+		const FString& SteamId, const FString& OtherId)
+	{
+		const bool bServer = World->GetNetMode() == NM_DedicatedServer;
+		if ((!bServer && World->GetNetMode() != NM_Client) || !World->GetNetDriver()
+			|| !World->GetNetDriver()->IsUsingIrisReplication()
+			|| World->GetOutermost()->GetName() != TEXT("/Game/Maps/Progression/L_ChapterOneBoss")) return EDuoResult::Waiting;
+		int32 Count = 0;
+		bool bOwnerSeen = false;
+		for (TActorIterator<ARPGPlayer> It(World); It; ++It)
+		{
+			const auto* State = It->GetPlayerState<ARPGPlayerState>();
+			if (!State) continue;
+			++Count;
+			const auto* Skills = It->FindComponentByClass<URPGPlayerSkillComponent>();
+			const auto* Restore = It->FindComponentByClass<URPGCharacterProgressionComponent>();
+			const auto* Class = It->FindComponentByClass<URPGPlayerClassComponent>();
+			if (!Skills || !Restore || !Class) return EDuoResult::UnexpectedGrowth;
+			const auto View = Restore->GetProgressionView();
+			if (!bServer && !It->IsLocallyControlled())
+			{
+				if (It->GetLocalRole() != ROLE_SimulatedProxy) return EDuoResult::Waiting;
+				if (!State->GetBackendCharacterId().IsEmpty() || !State->GetAuthenticatedSteamId().IsEmpty()
+					|| !State->GetBackendDungeonSessionId().IsEmpty() || Skills->GetPlayerClassDefinition()
+					|| Skills->GetTotalSP() != CastChecked<URPGPlayerSkillComponent>(Skills->GetArchetype())->GetTotalSP()
+					|| View.BackendRevision != 0) return EDuoResult::PrivateDataOnPeer;
+				continue;
+			}
+			if (!State->HasAuthenticatedCharacter()) return EDuoResult::Waiting;
+			const bool bOwner = State->GetBackendCharacterId() == OwnerId;
+			if (State->GetBackendDungeonSessionId() != SessionId || (bOwner && (bOwnerSeen || State->GetAuthenticatedSteamId() != SteamId))
+				|| (!bOwner && (!bServer || State->GetBackendCharacterId() != OtherId))) return EDuoResult::WrongIdentity;
+			bOwnerSeen |= bOwner;
+			if (View.State == ERPGProgressionRestoreState::Failed) return EDuoResult::UnexpectedGrowth;
+			if (View.State != ERPGProgressionRestoreState::Ready || Skills->GetSkillLoadState() != ERPGPlayerSkillLoadState::Ready
+				|| Class->GetApplyState() != ERPGPlayerClassApplyState::Applied || !Skills->GetPlayerClassDefinition()) return EDuoResult::Waiting;
+			if (View.Experience != 400 || View.Level != 5 || View.Milestones != 15 || Skills->GetTotalSP() != 12 || Skills->IsConfigurationMutable()
+				|| Skills->GetPlayerClassDefinition()->ClassId != TEXT("GreatSwordWarrior")) return EDuoResult::UnexpectedGrowth;
+		}
+		return Count == 2 && bOwnerSeen ? EDuoResult::Ready : EDuoResult::Waiting;
+	}
+}
 
 bool URPGCharacterProgressionRestoreE2E::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -119,6 +167,26 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 			|| !Flow->ConnectToDungeon(World->GetFirstPlayerController(), Session.ServerAddress)) return Fail(TEXT("Connect"));
 		Stage = 3;
 		return true;
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("RPGFirstBossDuoE2E")))
+	{
+		if (Stage == 4) return true;
+		const auto* Registry = GetGameInstance()->GetSubsystem<URPGSkillCatalogSubsystem>();
+		if (!Registry || Registry->HasRequestedDefinitions()) return Fail(TEXT("UnexpectedGlobalSkillCatalog"));
+		FString OtherId;
+		if (bServer && !FParse::Value(FCommandLine::Get(), TEXT("RPGDuoOther="), OtherId)) return Fail(TEXT("MissingPeer"));
+		switch (ObserveDuo(World, SessionId, CharacterId, SteamId, OtherId))
+		{
+		case EDuoResult::Waiting: return true;
+		case EDuoResult::WrongIdentity: return Fail(TEXT("DuoAdmissionIdentity"));
+		case EDuoResult::UnexpectedGrowth: return Fail(TEXT("DuoGrowth"));
+		case EDuoResult::PrivateDataOnPeer: return Fail(TEXT("DuoPeerPrivacy"));
+		case EDuoResult::Ready:
+			Stage = 4;
+			UE_LOG(LogTemp, Display, TEXT("FIRST_BOSS_DUO READY Role=%s Players=2 Iris=1 XP=400 SP=12"),
+				bServer ? TEXT("Server") : TEXT("Owner"));
+			return true;
+		}
 	}
 	APlayerController* PC = World->GetFirstPlayerController();
 	auto* Pawn = PC ? Cast<ARPGPlayer>(PC->GetPawn()) : nullptr;

@@ -1,0 +1,203 @@
+"""Run with Python 3.12+ on Windows after building the editor and ContentProfileTests."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import stat
+import subprocess
+import time
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+BOSS = "/Game/Maps/Progression/L_ChapterOneBoss"
+TEST = "ProjectRpg.Backend.ContentProfileTests"
+MODULE = ROOT / "Binaries/Win64/UnrealEditor-Project_RPG.dll"
+
+
+def free_port(kind):
+    with socket.socket(socket.AF_INET, kind) as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def digest(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def run(editor, binaries, folder, children):
+    port = free_port(socket.SOCK_DGRAM)
+    base = f"http://127.0.0.1:{free_port(socket.SOCK_STREAM)}"
+    admin = uuid.uuid4().hex
+    clean = os.environ.copy()
+    for key in ("POSTGRES_CONNECTION_STRING", "ConnectionStrings__Postgres", "PROJECT_RPG_GAME_SERVER_ID",
+                "PROJECT_RPG_DUNGEON_SESSION_ID", "PROJECT_RPG_BACKEND_GAME_SERVER_TOKEN",
+                "PROJECT_RPG_BACKEND_ADMIN_TOKEN"):
+        clean.pop(key, None)
+
+    def spawn(args, cwd, **settings):
+        process = subprocess.Popen(args, cwd=cwd, env={**clean, **settings}, creationflags=subprocess.CREATE_NO_WINDOW,
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        children.append(process)
+        return process
+
+    web = spawn(["dotnet", "exec", "--depsfile", binaries / (TEST + ".deps.json"), binaries / "ProjectRpg.Backend.dll"],
+                binaries, ASPNETCORE_ENVIRONMENT="Development", DOTNET_ENVIRONMENT="Development",
+                Storage__Provider="Memory", Kestrel__Endpoints__Http__Url=base, Steam__AllowDevelopmentAuthentication="true",
+                ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=TEST, DungeonContent__DevelopmentProfile="FirstBossDuo",
+                PROJECT_RPG_BACKEND_ADMIN_TOKEN=admin)
+
+    http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def api(path, token=None, **body):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        request = urllib.request.Request(base + path, json.dumps(body).encode() if body else None, headers)
+        with http.open(request, timeout=6) as response:
+            return json.load(response)
+
+    def wait(check, seconds, reason):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if any(child.poll() is not None for child in children):
+                raise RuntimeError("Child exited while waiting for " + reason)
+            if check():
+                print(reason, flush=True)
+                return
+            time.sleep(0.5)
+        raise TimeoutError(reason)
+
+    def ready():
+        try:
+            return api("/health/ready")["storageProvider"] == "Memory"
+        except OSError:
+            return False
+
+    wait(ready, 30, "Memory backend ready")
+    owners = ["76561198000003101", "76561198000003102"]
+    tokens = [api("/api/auth/steam-ticket", ticket="dev:" + owner)["accessToken"] for owner in owners]
+    ids = [api("/api/characters", token)[0]["characterId"] for token in tokens]
+    for token, character in zip(tokens, ids):
+        if api(f"/api/characters/{character}/progression", token)["milestones"] != 15:
+            raise RuntimeError("Prerequisite settlement missing")
+    sessions = "/api/dungeon-sessions"
+    sid = api(sessions, tokens[0], characterId=ids[0], dungeonId="Progression.FirstBoss", difficulty="Normal")["dungeonSessionId"]
+    path = sessions + "/" + sid
+    duo = api(path + "/members", tokens[1], characterId=ids[1])
+    api(path + "/departure", tokens[0], characterId=ids[0], requestId=str(uuid.uuid4()), expectedLobbyRevision=duo["lobbyRevision"])
+    server_id = "first-boss-duo-" + uuid.uuid4().hex
+    claim = api(sessions + "/claim", admin, serverId=server_id, serverAddress=f"127.0.0.1:{port}")
+    if claim["serverMapPackage"] != BOSS or claim["dungeonSessionId"] != sid or claim["difficulty"] != "Normal":
+        raise RuntimeError("Unexpected allocation")
+    key = claim["gameServerAccessToken"]
+
+    def unreal(name, who, destination, *args, **env):
+        return spawn([editor, ROOT / "Project_RPG.uproject", destination, *args, "-UseIrisReplication=1", "-RPGRequireIris",
+                      "-unattended", "-nop4", "-nosplash", "-nosound", "-nosteam", "-NoLiveCoding", "-NoLoadingScreen",
+                      "-DisablePython", "-DDC=(EnginePak,Local)", "-nullrhi", "-Multiprocess", "-NoAssetRegistryCacheWrite",
+                      "-RPGProgressionRestoreE2E", "-RPGFirstBossDuoE2E", "-RPGDungeonProfile=FirstBossDuo",
+                      "-RPGRestoreCharacter=" + ids[who], "-RPGRestoreSteam=" + owners[who], "-RPGRestoreSession=" + sid,
+                      f"-RPGRestoreGates={folder}", f"-UserDir={folder / name}", f"-abslog={folder / name}.log",
+                      "-ExecCmds=t.MaxFPS 30",
+                      "-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False",
+                      f"-ini:Game:[/Script/Project_RPG.HttpWebManager]:ApiUrl={base}/api",
+                      f"-ini:Game:[/Script/RPGInventoryRuntime.RPGItemBackendSubsystem]:ApiUrl={base}/api",
+                      f"-ini:Game:[/Script/Project_RPG.RPGEconomyBackendSubsystem]:ApiUrl={base}/api"], ROOT, **env)
+
+    server = unreal("s", 0, BOSS, "-server", "-MULTIHOME=127.0.0.1", f"-port={port}", "-RPGDuoOther=" + ids[1],
+                    "-RPGItemE2EServer", "-RPGItemE2EAllowUnverifiedIdentity",
+                    PROJECT_RPG_GAME_SERVER_ID=server_id, PROJECT_RPG_DUNGEON_SESSION_ID=sid,
+                    PROJECT_RPG_BACKEND_GAME_SERVER_TOKEN=key)
+    next_heartbeat = 0
+
+    def log(name):
+        file = folder / (name + ".log")
+        return file.read_text(errors="replace", encoding="utf-8") if file.exists() else ""
+
+    def started():
+        nonlocal next_heartbeat
+        if time.monotonic() >= next_heartbeat:
+            api(path + "/heartbeat", key, serverId=server_id)
+            next_heartbeat = time.monotonic() + 10
+        # Leave the first map load to the server before starting two editor clients.
+        return "Engine is initialized" in log("s") and api(path, tokens[0])["state"] == "InProgress"
+
+    wait(started, 130, "Dedicated server started the assigned session")
+    clients = [unreal(name, i, "/Game/Maps/LobbyMap", "-game", "-RPGDevelopmentLogin") for i, name in enumerate(("a", "b"))]
+
+    def restored():
+        return all(f"FIRST_BOSS_DUO READY Role={role} Players=2 Iris=1 XP=400 SP=12" in log(name)
+                   for name, role in (("s", "Server"), ("a", "Owner"), ("b", "Owner")))
+
+    wait(restored, 140, "Two restored owners and two simulated peers observed across Iris clients")
+    if api(path, tokens[0])["state"] != "InProgress":
+        raise RuntimeError("Unexpected terminal session")
+    (folder / "stop-client.ready").touch()
+    exits = [child.wait(timeout=40) for child in clients]
+    (folder / "stop.ready").touch()
+    exits.append(server.wait(timeout=40))
+    errors = sum(len(re.findall(r": (?:Error|Fatal):", log(name))) for name in "sab")
+    if any(exits) or errors or not restored():
+        raise RuntimeError(f"Exit codes {exits}, log errors {errors}")
+    timeouts = sum(log(name).count("HTTP request timed out") for name in "sab")
+    return {"clientExits": exits[:2], "serverExit": exits[2], "errors": errors, "httpTimeoutWarnings": timeouts,
+            "serverAndOwnersRestored": True,
+            "simulatedPeersWithoutPrivateGrowth": True, "map": BOSS, "scope": "Development/Memory/HTTP/Iris/nullRHI"}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("binaries", type=Path, help="Isolated Release output directory for ContentProfileTests")
+    parser.add_argument("--engine", type=Path, default=Path("D:/UE_5.9"))
+    args = parser.parse_args()
+    binaries = args.binaries.resolve()
+    editor = args.engine.resolve() / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+    probe = ROOT / "Source/Project_RPG/Private/Tests/RPGCharacterProgressionRestoreE2E.cpp"
+    if MODULE.stat().st_mtime_ns < probe.stat().st_mtime_ns:
+        raise RuntimeError("Rebuild Project_RPGEditor with the latest probe")
+    inputs = [MODULE, probe, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap", binaries / "ProjectRpg.Backend.dll",
+              binaries / (TEST + ".dll"), binaries / "DevelopmentProfiles/FirstBossDuo.json", Path(__file__)]
+    before = {file.name: digest(file) for file in inputs}
+    folder = ROOT / "Saved/Tests" / ("Duo-" + uuid.uuid4().hex[:8])
+    if folder.resolve() != folder:
+        raise RuntimeError("Unexpected test path")
+    folder.mkdir(parents=True)
+    children = []
+    try:
+        result = run(editor, binaries, folder, children)
+        if before != {file.name: digest(file) for file in inputs}:
+            raise RuntimeError("Inputs changed during test")
+        print(json.dumps(dict(result, sha256=before)), flush=True)
+    finally:
+        for child in reversed(children):
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=15)
+        if folder.resolve() != folder or folder.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RuntimeError("Test directory changed")
+        size = 0
+        for parent, dirs, files in folder.walk():
+            for name in dirs + files:
+                item = parent / name
+                if item.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    raise RuntimeError("Unexpected reparse point")
+                if name in files:
+                    size += item.stat().st_size
+            for name in files:
+                if name in ("a.log", "b.log", "s.log"):
+                    # Print only bounded categories and probe failures. Never echo travel URLs or tokens.
+                    content = (parent / name).read_text(encoding="utf-8", errors="replace")
+                    print(name, re.findall(r"PROGRESSION_RESTORE_E2E FAIL Reason=\w+|Log\w+: Error:", content)[-8:],
+                          "Iris proof", "FIRST_BOSS_DUO READY" in content)
+        shutil.rmtree(folder)
+        print("Cleaned bytes", size)
+
+
+if __name__ == "__main__":
+    main()
