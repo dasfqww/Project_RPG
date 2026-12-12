@@ -104,6 +104,8 @@ $sourcePaths = @(
     'Source/Project_RPG/Private/Manager/HttpWebManagerProgression.cpp',
     'Source/Project_RPG/Private/Character/RPGPlayer.cpp',
     'Source/Project_RPG/Private/PlayerClass/RPGPlayerClassComponent.cpp',
+    'Source/Project_RPG/Private/PlayerClass/RPGPlayerClassLoader.cpp',
+    'Source/Project_RPG/Public/PlayerClass/RPGPlayerClassLoader.h',
     'Source/Project_RPG/Private/Component/Skill/RPGPlayerSkillComponent.cpp',
     'Source/Project_RPG/Public/Skill/RPGSkillCatalogSubsystem.h',
     'Source/Project_RPG/Private/Skill/RPGSkillCatalogSubsystem.cpp',
@@ -315,10 +317,11 @@ try {
     $siblingAfter=Invoke-Api "characters/$($sibling.characterId)/progression" 'Get' $playerHeaders
     if (($final | ConvertTo-Json -Depth 8 -Compress) -cne ($saved | ConvertTo-Json -Depth 8 -Compress) -or
         ($siblingBefore | ConvertTo-Json -Depth 8 -Compress) -cne ($siblingAfter | ConvertTo-Json -Depth 8 -Compress)) {throw 'Combat changed persistent configuration or sibling.'}
+    # Let the client close its connection before the server shuts down its net driver.
+    Set-Content -LiteralPath (Join-Path $runRoot 'stop-client.ready') -Value 'ready' -Encoding ASCII
+    if (-not $client.WaitForExit(30000) -or $client.ExitCode -ne 0) {throw 'UE client did not exit cleanly after proof.'}
     Set-Content -LiteralPath (Join-Path $runRoot 'stop.ready') -Value 'ready' -Encoding ASCII
-    foreach ($ownedUnreal in @($client,$server)) {
-        if (-not $ownedUnreal.WaitForExit(30000) -or $ownedUnreal.ExitCode -ne 0) {throw 'Owned UE did not exit cleanly after proof.'}
-    }
+    if (-not $server.WaitForExit(30000) -or $server.ExitCode -ne 0) {throw 'UE server did not exit cleanly after proof.'}
     $sourceChanges=@($sourceHashes | Where-Object {(Get-FileHash -LiteralPath (Join-Path $projectRoot $_.path) -Algorithm SHA256).Hash -cne $_.sha256})
     $moduleAfter=(Get-FileHash -LiteralPath $module -Algorithm SHA256).Hash
     $errorLines=@(Select-String -Path (Join-Path $runRoot 'server.log'),(Join-Path $runRoot 'client.log') -Pattern ': Error:|Fatal error:|Assertion failed:|Ensure condition failed:')

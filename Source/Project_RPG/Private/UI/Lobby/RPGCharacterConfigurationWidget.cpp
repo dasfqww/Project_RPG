@@ -14,6 +14,8 @@
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Skill/RPGSkillDefinition.h"
 #include "Engine/AssetManager.h"
+#include "Engine/GameInstance.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 
 #define LOCTEXT_NAMESPACE "RPGCharacterConfiguration"
 
@@ -114,12 +116,20 @@ void URPGCharacterConfigurationWidget::NativeDestruct()
 {
 	bAttached = false;
 	++RequestSerial;
+	if (ClassLoader.IsValid()) bInitialReadAttempted = false;
+	CancelClassLoad();
 	bRequestInFlight = false;
 	if (LoadButton) LoadButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickLoad);
 	if (SaveButton) SaveButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickSave);
 	if (ResetButton) ResetButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickReset);
 	if (EquipUnslottedButton) EquipUnslottedButton->OnClicked.RemoveDynamic(this, &ThisClass::ClickEquipUnslotted);
 	Super::NativeDestruct();
+}
+
+void URPGCharacterConfigurationWidget::CancelClassLoad()
+{
+	if (auto* Loader = ClassLoader.Get()) Loader->Cancel(this);
+	ClassLoader.Reset();
 }
 
 void URPGCharacterConfigurationWidget::RefreshContext()
@@ -131,6 +141,7 @@ void URPGCharacterConfigurationWidget::RefreshContext()
 		|| ContextController.Get() != (Owner ? Owner->GetOwningPlayer() : nullptr))
 	{
 		++RequestSerial;
+		CancelClassLoad();
 		CharacterId = CurrentCharacter; SteamId = CurrentSteam;
 		ContextWorld = GetWorld(); ContextController = Owner ? Owner->GetOwningPlayer() : nullptr;
 		LoadedClass = nullptr;
@@ -259,20 +270,49 @@ void URPGCharacterConfigurationWidget::HandleResult(uint64 Serial, bool bWrite, 
 		RefreshLobby();
 		return;
 	}
-	const FSoftObjectPath ClassPath = UAssetManager::Get().GetPrimaryAssetPath(Result.Snapshot.ClassId);
-	auto* Class = Cast<URPGPlayerClassDefinition>(ClassPath.TryLoad());
-	if (!Class || !PrepareChoices(Result.Snapshot, *Class) || Result.Snapshot.Revision < Saved.Revision
-		|| (bWrite && Result.Snapshot.Revision <= PendingCommand.ExpectedRevision))
+	const auto ClassId = Result.Snapshot.ClassId;
+	if (Result.Snapshot.CharacterId != CharacterId || Result.Snapshot.Revision < Saved.Revision
+		|| (bWrite && Result.Snapshot.Revision <= PendingCommand.ExpectedRevision)
+		|| (bLoaded && ClassId != Saved.ClassId))
 	{
-		PendingCommand = {};
+		HandleClassLoaded(nullptr, Serial, bWrite, MoveTemp(Result.Snapshot));
+		return;
+	}
+	// Reuse a resident definition without initiating a synchronous package load.
+	auto* Resident = Cast<URPGPlayerClassDefinition>(UAssetManager::Get().GetPrimaryAssetObject(ClassId));
+	auto* Loader = UGameInstance::GetSubsystem<URPGPlayerClassLoader>(GetGameInstance());
+	if (IsValid(Resident) || !Loader)
+	{
+		HandleClassLoaded(Resident, Serial, bWrite, MoveTemp(Result.Snapshot));
+		return;
+	}
+
+	bRequestInFlight = true;
+	Message = LOCTEXT("LoadingJob", "직업 스킬을 불러오고 있습니다.");
+	ClassLoader = Loader;
+	Loader->Request(ClassId, URPGPlayerClassLoader::FOnLoaded::CreateUObject(
+		this, &ThisClass::HandleClassLoaded, Serial, bWrite, MoveTemp(Result.Snapshot)));
+	if (bRequestInFlight && Serial == RequestSerial) RefreshLobby();
+}
+
+void URPGCharacterConfigurationWidget::HandleClassLoaded(URPGPlayerClassDefinition* Class, const uint64 Serial,
+	const bool bWrite, FRPGCharacterProgressionSnapshot Snapshot)
+{
+	if (!bAttached || Serial != RequestSerial) return;
+	ClassLoader.Reset();
+	bRequestInFlight = false;
+	if (!IsCurrentContext()) { RefreshContext(); return; }
+	PendingCommand = {};
+	if (!Lobby->Web->HasAccessToken() || !IsValid(Class) || !PrepareChoices(Snapshot, *Class))
+	{
 		bNeedsReload = true;
-		Message = LOCTEXT("OldOrUnsupported", "최신 저장 구성을 다시 읽어 주세요. 이 결과는 현재 편집본에 적용하지 않았습니다.");
+		bProgressionReadConfirmed = false;
+		Message = LOCTEXT("ClassUnavailable", "저장된 직업과 스킬을 확인할 수 없습니다. 최신 저장 구성을 다시 읽어 주세요.");
 		RefreshLobby();
 		return;
 	}
-	PendingCommand = {};
 	LoadedClass = Class;
-	Saved = MoveTemp(Result.Snapshot);
+	Saved = MoveTemp(Snapshot);
 	DraftSkills = Saved.Skills;
 	DraftSlots = Saved.SkillSlots;
 	bLoaded = true; bNeedsReload = false;

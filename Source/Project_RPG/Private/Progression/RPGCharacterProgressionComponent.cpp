@@ -2,9 +2,8 @@
 
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
-#include "Engine/AssetManager.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "Engine/GameInstance.h"
-#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
 #include "Manager/HttpWebManager.h"
@@ -178,20 +177,19 @@ void URPGCharacterProgressionComponent::HandleRecord(const uint64 Serial, FRPGCh
 	if (!SkillRestoreRequestId) { Fail(FText::FromString(TEXT("Backend skill restore could not begin."))); return; }
 	if (bStopped || bFinished) return;
 	if (!HasCurrentContext()) { Fail(FText::FromString(TEXT("Progression context changed while restore began."))); return; }
-	const FSoftObjectPath ClassPath = UAssetManager::Get().GetPrimaryAssetPath(Snapshot.ClassId);
-	if (!ClassPath.IsValid()) { Fail(FText::FromString(TEXT("Saved class has no registered primary asset; content migration is required."))); return; }
-	LoadHandle = UAssetManager::GetStreamableManager().RequestAsyncLoad(ClassPath,
-		FStreamableDelegate::CreateWeakLambda(this, [this, Serial]() { HandleClassLoaded(Serial); }));
-	if (bFinished) LoadHandle.Reset();
-	else if (!LoadHandle.IsValid()) Fail(FText::FromString(TEXT("Saved class asset could not be requested.")));
+	auto* Loader = UGameInstance::GetSubsystem<URPGPlayerClassLoader>(GetWorld()->GetGameInstance());
+	if (!Loader) { Fail(FText::FromString(TEXT("Class loading is unavailable."))); return; }
+	ClassLoader = Loader;
+	Loader->Request(Snapshot.ClassId, URPGPlayerClassLoader::FOnLoaded::CreateUObject(
+		this, &ThisClass::HandleClassLoaded, Serial));
 }
 
-void URPGCharacterProgressionComponent::HandleClassLoaded(const uint64 Serial)
+void URPGCharacterProgressionComponent::HandleClassLoaded(URPGPlayerClassDefinition* Definition, const uint64 Serial)
 {
 	if (bStopped || bFinished || Serial != RequestSerial) return;
+	ClassLoader.Reset();
 	if (!HasCurrentContext()) { Fail(FText::FromString(TEXT("Stale class load was discarded."))); return; }
-	LoadedDefinition = Cast<URPGPlayerClassDefinition>(UAssetManager::Get().GetPrimaryAssetObject(Snapshot.ClassId));
-	LoadHandle.Reset();
+	LoadedDefinition = Definition;
 	if (!LoadedDefinition) { Fail(FText::FromString(TEXT("Saved class asset is missing or has the wrong type."))); return; }
 	ApplyRecord();
 }
@@ -241,8 +239,9 @@ void URPGCharacterProgressionComponent::Fail(const FText& Error)
 	if (bStopped || View.State == ERPGProgressionRestoreState::Failed) return;
 	bFinished = true;
 	++RequestSerial;
-	if (LoadHandle.IsValid()) LoadHandle->CancelHandle();
-	LoadHandle.Reset();
+	if (auto* Loader = ClassLoader.Get()) Loader->Cancel(this);
+	ClassLoader.Reset();
+	LoadedDefinition = nullptr;
 	View = {};
 	View.State = ERPGProgressionRestoreState::Failed;
 	View.Error = Error;
@@ -269,8 +268,9 @@ void URPGCharacterProgressionComponent::StopPending()
 {
 	bStopped = true;
 	++RequestSerial;
-	if (LoadHandle.IsValid()) LoadHandle->CancelHandle();
-	LoadHandle.Reset();
+	if (auto* Loader = ClassLoader.Get()) Loader->Cancel(this);
+	ClassLoader.Reset();
+	LoadedDefinition = nullptr;
 	if (ClassOwner.IsValid()) ClassOwner->OnApplicationChanged.Remove(ApplicationChangedHandle);
 	if (auto* Pawn = Cast<APawn>(GetOwner()))
 		Pawn->ReceiveRestartedDelegate.RemoveDynamic(this, &ThisClass::HandlePawnRestarted);

@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-12 [직업별 비동기 로딩](COOP_ARPG_DESIGN.md)으로 로비 동기 로드를 대체하고 서버 성장 복원과 로더를 공유한다. 동시 요청 2개에 스트림 1개, 개별 취소·마지막 해제·이전 캐릭터 응답 무시를 확인했다.
+
 - [x] 2026-12-12 [직업 스킬 창](COOP_ARPG_DESIGN.md)에서 전체 목록 요청 제거. 복원 전 열기·재빙의·옛 슬롯 무효화 확인. Iris 서버·소유자 모두 전체 카탈로그 요청 0, 스킬 3개·고유 능력 1개·8슬롯(빈칸 5개) 복원과 중복 부여 방지 확인.
 
 - [x] 2026-12-12 [직업 선택](PLAYABLE_CLASS_DESIGN_DIRECTION.md)에서 기본 클래스별로 직업을 묶어 표시하고 새로고침 시 선택한 ClassId를 유지한다. 구형 서버는 직업명만 표시한다.
@@ -1073,6 +1075,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coop-job-load-1212 | 동일 직업의 동시 로드 공유·로비 동기 로드 제거 | Source/Project_RPG의 신규 PlayerClass/RPGPlayerClassLoader.h/cpp, Progression/RPGCharacterProgressionComponent.h/cpp, UI/Lobby/RPGCharacterConfigurationWidget.h/cpp, Private/Tests/RPGMenuFrontendTests.cpp 및 RPGPlayerClassLoaderTests.cpp·RPGCharacterProgressionRestoreE2E.cpp, Scripts/Tests/Run-CharacterProgressionRestoreE2ETest.ps1, Docs/COOP_ARPG_DESIGN.md와 본인 12절 | UE 5.9 DLL 542752BF 자동화 4/4. 종료 순서 수정 후 A36B1263 Memory HTTP/Iris 서버·소유자 복원·시전·종료 0/0, 오류 0. 임시 103119965 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-skill-scope-1212 | 전체 카탈로그 자동 로딩 제거·복원/재빙의 스킬 창 | Source/Project_RPG의 RPGPlayerSkillComponent·RPGSkillWindow·RPGSkillViewModel h/cpp, RPGSkillCatalogSubsystem.h, Private/Tests/RPG{SkillRuntimeSpecTests,SkillWindowInputTests,CharacterProgressionRestoreE2E,SkillRefinementNetworkProbe,SkillNetworkE2EProbeComponent}.cpp, Scripts/Tests/Run-CharacterProgressionRestoreE2ETest.ps1, Docs/COOP_ARPG_DESIGN.md, 12절 본인 항목·행 | UE5.9 DLL 21EFC827, 스킬 자동화 10/10, 최초 MCP 포트 충돌 후 러너 수정·Memory HTTP/Iris 전용 서버와 소유자 1명 복원 통과. 임시 88957660 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-family-ui-1212 | 기본 클래스별 생성 목록·구형 응답 호환 | Source/Project_RPG/{Public/Manager/HttpWebManager.h,Private/Online/RPGBackendCharacter.cpp,Private/UI/Lobby/RPGOnlineLobbyCharacters.cpp,Private/Tests/RPGOnlineLobbyTests.cpp,Private/Tests/RPGMenuFrontendTests.cpp}, Docs/PLAYABLE_CLASS_DESIGN_DIRECTION.md 및 12절 본인 항목·행 | UE 5.9 정상 빌드, DLL 8A33CB47. 생성 응답·로비·메뉴 3/3, 테스트 전 Condition failed 14건 별도. Family 79,829,353 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | knight-thrust-motion-03 | 창방패 기사 기본 찌르기 모션·명중 큐 | Scripts/Editor/ConfigureSpearShieldThrust.py, Git 제외 LocalRPGAnimations/SpearShield/Attack의 A_SpearShieldBasicThrust 및 AM_SpearShieldBasicThrust, 본인 행 | UE5.9 독립 C:/UE5/KnightThrust03, Saved/BuildChecks/KnightThrust03/Temp 및 자기 프로세스·사본 정리. 원본 Shield/Attack 6종 읽기, 정상 UBT/Git은 회귀 담당·팀장 | 12/12 실측 6종 중 가드로 복귀하는 B_1 단타 선택, 1.1667초·큐 11/30초. UE5.9 사설 저작과 새 프로세스 재로드, 제품 2패키지 SHA 일치. 두 임시 루트 제거 완료(재시도 집계 최소 53,132,627바이트·정션 49개). Saved/BuildChecks/KnightThrust03/{verify,Installed,Cleanup}.json. 모션 예약 해제, 기본공격 구현·게시 팀장 인계 |

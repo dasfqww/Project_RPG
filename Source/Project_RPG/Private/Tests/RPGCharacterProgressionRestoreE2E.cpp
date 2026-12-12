@@ -80,7 +80,9 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 	if (FPlatformTime::Seconds() > Deadline) return Fail(TEXT("Timeout"));
 	UWorld* World = GetGameInstance()->GetWorld();
 	if (!World || !World->IsGameWorld()) return true;
-	if (!GateRoot.IsEmpty() && IFileManager::Get().FileExists(*FPaths::Combine(GateRoot, TEXT("stop.ready"))))
+	const bool bServer = World->GetNetMode() == NM_DedicatedServer;
+	if (!GateRoot.IsEmpty() && IFileManager::Get().FileExists(*FPaths::Combine(
+		GateRoot, bServer ? TEXT("stop.ready") : TEXT("stop-client.ready"))))
 	{
 		FPlatformMisc::RequestExitWithStatus(false, 0);
 		return false;
@@ -88,7 +90,6 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 	FGuid CharacterGuid, SessionGuid;
 	if (!FGuid::Parse(CharacterId, CharacterGuid) || !FGuid::Parse(SessionId, SessionGuid) || GateRoot.IsEmpty())
 		return Fail(TEXT("InvalidScope"));
-	const bool bServer = World->GetNetMode() == NM_DedicatedServer;
 	auto* Web = GetGameInstance()->GetSubsystem<UHttpWebManager>();
 	auto* Flow = GetGameInstance()->GetSubsystem<URPGDungeonSessionSubsystem>();
 	if (!Web || (!bServer && !Flow)) return Fail(TEXT("MissingSubsystem"));

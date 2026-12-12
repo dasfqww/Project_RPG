@@ -10,6 +10,7 @@ class UTextBlock;
 class UVerticalBox;
 class URPGOnlineLobbyWidget;
 class URPGPlayerClassDefinition;
+class URPGPlayerClassLoader;
 class URPGCharacterConfigurationWidget;
 
 /** Per-control event binding; carries indices, never authority or a saved record. */
@@ -59,6 +60,8 @@ private:
 	friend class URPGCharacterConfigurationBinding;
 	void HandleChoice(const URPGCharacterConfigurationBinding& Binding, int32 Choice);
 	void HandleResult(uint64 Serial, bool bWrite, FRPGCharacterProgressionResult Result);
+	void HandleClassLoaded(URPGPlayerClassDefinition* Class, uint64 Serial, bool bWrite, FRPGCharacterProgressionSnapshot Snapshot);
+	void CancelClassLoad();
 	void RebuildChoices();
 	void RefreshControls();
 	void RefreshLobby();
@@ -85,6 +88,7 @@ private:
 	TWeakObjectPtr<APlayerController> ContextController;
 	FString CharacterId, SteamId;
 	FText Message;
+	TWeakObjectPtr<URPGPlayerClassLoader> ClassLoader;
 	UPROPERTY(Transient) TObjectPtr<URPGPlayerClassDefinition> LoadedClass;
 	FRPGCharacterProgressionSnapshot Saved;
 	TArray<FRPGSavedProgressionSkill> DraftSkills;

@@ -8,7 +8,7 @@
 class ARPGPlayerState;
 class URPGPlayerClassComponent;
 class URPGPlayerClassDefinition;
-struct FStreamableHandle;
+class URPGPlayerClassLoader;
 
 UENUM(BlueprintType)
 enum class ERPGProgressionRestoreState : uint8 { Waiting, Loading, Applying, Ready, Failed };
@@ -53,7 +53,7 @@ private:
 	bool CanRebindReadyContext() const;
 	void CaptureContext();
 	void HandleRecord(uint64 Serial, FRPGCharacterProgressionResult Result);
-	void HandleClassLoaded(uint64 Serial);
+	void HandleClassLoaded(URPGPlayerClassDefinition* Definition, uint64 Serial);
 	void ApplyRecord();
 	void Fail(const FText& Error);
 	void StopPending();
@@ -70,7 +70,7 @@ private:
 	FString ExpectedCharacterId, ExpectedSteamId, ExpectedSessionId;
 	int64 ExpectedConnectionGeneration = 0;
 	FRPGCharacterProgressionSnapshot Snapshot;
-	TSharedPtr<FStreamableHandle> LoadHandle;
+	TWeakObjectPtr<URPGPlayerClassLoader> ClassLoader;
 	FDelegateHandle ApplicationChangedHandle;
 	uint64 RequestSerial = 0;
 	uint32 SkillRestoreRequestId = 0;

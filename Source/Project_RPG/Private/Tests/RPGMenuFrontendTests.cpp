@@ -8,6 +8,8 @@
 #include "Components/EditableTextBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "Engine/AssetManager.h"
+#include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -218,6 +220,9 @@ bool FRPGMenuFrontendTest::RunTest(const FString&)
 	}
 	Completed.SkillSlots.SetNum(8); Completed.SkillSlots[0] = Completed.Skills[0].SkillTag; Completed.SkillSlots[1] = Completed.Skills[1].SkillTag;
 	FRPGCharacterProgressionResult Confirmed; Confirmed.bSuccessful = true; Confirmed.Snapshot = Completed;
+	// Keep the existing synchronous editing assertions deterministic. Cold streaming is tested separately.
+	TStrongObjectPtr<UObject> Resident(UAssetManager::Get().GetPrimaryAssetPath(Completed.ClassId).TryLoad());
+	if (!TestNotNull(TEXT("Authored class for the resident path"), Resident.Get())) return false;
 	auto Variant = Confirmed;
 	Variant.Snapshot.ProfileId = TEXT("Fixture.ClassBuild.v2");
 	Variant.Snapshot.LevelCosts = {0, 1, 1, 2};
@@ -288,8 +293,14 @@ bool FRPGMenuFrontendTest::RunTest(const FString&)
 	TestNull(TEXT("A foreign saved record cannot leak across selection"), Configuration->GetConfirmedProgression());
 	Configuration->Saved = Completed;
 	FRPGBackendCharacter Sibling; Sibling.CharacterId = TEXT("sibling-character"); Sibling.Name = TEXT("Sibling");
+	auto* FormerClass = Configuration->LoadedClass.Get();
+	const uint64 FormerRequest = Configuration->RequestSerial;
 	Widget->OwnedCharacters.Add(Sibling); Widget->Flow->SelectCharacter(Sibling.CharacterId); Widget->RefreshPresentation();
 	TestNull(TEXT("Character change clears confirmed readiness"), Configuration->GetConfirmedProgression());
+	Configuration->HandleClassLoaded(FormerClass, FormerRequest, false, Completed);
+	TestFalse(TEXT("Stale stream cannot publish a draft"), Configuration->bLoaded);
+	TestNull(TEXT("Late completion cannot restore a different character"), Configuration->GetConfirmedProgression());
+	TestNull(TEXT("Switch releases class reference"), Configuration->LoadedClass.Get());
 	TestFalse(TEXT("A sibling cannot inherit completion"), Widget->HasCompletedTutorial());
 	Widget->Flow->SelectCharacter(Character.CharacterId); Widget->RefreshPresentation();
 	TestNull(TEXT("Returning to the first character requires its own read"), Configuration->GetConfirmedProgression());
