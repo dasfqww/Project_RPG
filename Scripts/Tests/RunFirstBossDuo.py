@@ -126,7 +126,7 @@ def run(editor, binaries, folder, children):
             api(path + "/heartbeat", key, serverId=server_id)
             next_heartbeat = time.monotonic() + 10
         # Leave the first map load to the server before starting two editor clients.
-        return "Engine is initialized" in log("s") and api(path, tokens[0])["state"] == "InProgress"
+        return "RPG_DUNGEON_SERVER_READY" in log("s") and api(path, tokens[0])["state"] == "InProgress"
 
     wait(started, 130, "Dedicated server started the assigned session")
     clients = [unreal(name, i, "/Game/Maps/LobbyMap", "-game", "-RPGDevelopmentLogin") for i, name in enumerate(("a", "b"))]
@@ -146,6 +146,8 @@ def run(editor, binaries, folder, children):
     if any(exits) or errors or not restored():
         raise RuntimeError(f"Exit codes {exits}, log errors {errors}")
     timeouts = sum(log(name).count("HTTP request timed out") for name in "sab")
+    if timeouts:
+        raise RuntimeError(f"HTTP timeout warnings during duo admission: {timeouts}")
     return {"clientExits": exits[:2], "serverExit": exits[2], "errors": errors, "httpTimeoutWarnings": timeouts,
             "serverAndOwnersRestored": True,
             "simulatedPeersWithoutPrivateGrowth": True, "map": BOSS, "scope": "Development/Memory/HTTP/Iris/nullRHI"}
@@ -159,9 +161,10 @@ def main():
     binaries = args.binaries.resolve()
     editor = args.engine.resolve() / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
     probe = ROOT / "Source/Project_RPG/Private/Tests/RPGCharacterProgressionRestoreE2E.cpp"
-    if MODULE.stat().st_mtime_ns < probe.stat().st_mtime_ns:
-        raise RuntimeError("Rebuild Project_RPGEditor with the latest probe")
-    inputs = [MODULE, probe, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap", binaries / "ProjectRpg.Backend.dll",
+    mode = ROOT / "Source/Project_RPG/Private/GameMode/RPGGameModeBase.cpp"
+    if MODULE.stat().st_mtime_ns < max(probe.stat().st_mtime_ns, mode.stat().st_mtime_ns):
+        raise RuntimeError("Rebuild Project_RPGEditor with the latest probe and dungeon game mode")
+    inputs = [MODULE, probe, mode, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap", binaries / "ProjectRpg.Backend.dll",
               binaries / (TEST + ".dll"), binaries / "DevelopmentProfiles/FirstBossDuo.json", Path(__file__)]
     before = {file.name: digest(file) for file in inputs}
     folder = ROOT / "Saved/Tests" / ("Duo-" + uuid.uuid4().hex[:8])

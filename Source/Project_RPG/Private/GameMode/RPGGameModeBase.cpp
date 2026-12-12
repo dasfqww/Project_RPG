@@ -380,21 +380,21 @@ void ARPGGameModeBase::BeginPlay()
 					PendingCurrencyChanges.Reset();
 					PendingItemRewards.Reset();
 					DungeonMembershipPresentation = {};
+					// BeginPlay can run while the server is still loading the map. Dispatch the
+					// first HTTP requests from world timers so startup cannot consume their timeouts.
 					if (DungeonMembershipMonitor.Configure(WebManager->GetConfiguredDungeonSessionId(), WebManager->GetGameServerId()))
 					{
 						const float PollInterval = FMath::IsFinite(DungeonMembershipPollIntervalSeconds)
 							? FMath::Clamp(DungeonMembershipPollIntervalSeconds, 1.f, 30.f) : 5.f;
 						GetWorldTimerManager().SetTimer(DungeonMembershipTimer, this,
-							&ThisClass::PollDungeonMembership, PollInterval, true);
-						PollDungeonMembership();
+							&ThisClass::PollDungeonMembership, PollInterval, true, 0.f);
 					}
-					WebManager->StartConfiguredDungeonSession();
 					GetWorldTimerManager().SetTimer(
 						DungeonHeartbeatTimer,
 						this,
 						&ThisClass::SendDungeonSessionHeartbeat,
 						FMath::Max(5.f, DungeonHeartbeatIntervalSeconds),
-						true);
+						true, 0.f); // Starts the session until the backend confirms it.
 				}
 			}
 		}

@@ -49,7 +49,7 @@ Steam 로비는 사람을 모으고 접속 목적지를 전달하는 발견 계�
    오래 기다린 세션을 원자적으로 가져온다. 특정 세션 수동 할당에는 `/activate`를
    사용한다.
 5. 할당 서비스가 아래 환경변수를 넣어 UE Dedicated Server를 시작한다.
-6. 서버 `GameMode`가 `/start`를 호출하고 30초마다 `/heartbeat`를 호출한다.
+6. 서버 `GameMode`는 맵 로딩 중 `BeginPlay`에서 타이머를 등록한다. 월드 틱이 시작되면 초기 지연 없이 `/start`와 멤버 조회를 보낸다. 서버는 시작 확인 전까지 하트비트 주기에 맞춰 `/start`를 재시도하고, 확인 후에는 기본 30초마다 `/heartbeat`를 호출한다. 월드 종료 시 두 타이머를 해제한다.
 7. 각 클라이언트가 `RequestJoinTicket(CharacterId, DungeonSessionId)`를 호출한다.
 8. 클라이언트는 `ConnectWithJoinTicket`으로 `?JoinTicket=` 옵션을 붙여 접속한다.
 9. `ARPGGameModeBase::PreLoginAsync`가 플레이어 생성 전에 티켓을 소비한다.

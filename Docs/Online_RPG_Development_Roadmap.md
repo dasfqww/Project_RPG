@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-12 [던전 서버 기동](Online_RPG_Steam_Architecture.md) 시 세션 시작과 멤버 확인을 월드 틱으로 옮겼다. 첫 보스 2인 입장에서 재현된 HTTP 시간 초과 2건이 0건으로 줄었고, 기존 1인 로비·성장 복원도 통과했다.
+
 - [x] 2026-12-12 [첫 보스 일반 2인 개발 프로필](COOP_ARPG_DESIGN.md)과 로비 선택을 연결했다. 기존 1인 ChapterOne 유지, 입문 완료자 2명의 HTTP 티켓과 실제 전용 서버·두 클라이언트 Iris 복원 확인. 보스 처치·개인 정산은 후속이다.
 
 - [x] 2026-12-12 [전용 서버의 시전 데이터](COOP_ARPG_DESIGN.md)에서 표시 이름·아이콘·Niagara 제외, 퀵슬롯 아이콘 조회에서 전체 시전 데이터 구성 제거. 패키지 직접 참조 분리는 후속이다.
@@ -1079,6 +1081,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coop-dungeon-start-1212 | 첫 보스 전용 서버 초기 로드가 세션 시작·멤버 조회 HTTP 제한 시간을 소모하는 결함 수정 | Source/Project_RPG/Private/GameMode/RPGGameModeBase.cpp Scripts/Tests/RunFirstBossDuo.py Docs/Online_RPG_Steam_Architecture.md 및 12절 본인 행·항목 | UE5.9 4/4·관련 자동화 13/13, .NET9 Release, 동일 DLL 64dc049f 첫 보스 2인과 기존 1인 Iris HTTP 시간 초과 0·오류 0·전원 종료 0. 임시 38,299,476B 정리, BootDuo·BootSolo 요약 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-firstboss-duo-1212 | 1인 ChapterOne을 보존하고 첫 보스 일반 2인 전용 개발 구성 및 로비 연결 | Backend/ProjectRpg.Backend/{DevelopmentProfiles/FirstBossDuo.json,Configuration/DungeonDevelopmentProfiles.cs,ProjectRpg.Backend.csproj}, Backend/ProjectRpg.Backend.ContentProfileTests/{Program,FirstBossDuoTests}.cs, Source/Project_RPG/Private/{UI/Lobby/RPGOnlineLobby{DevelopmentProfile.h,DevelopmentProfile.cpp,DungeonSelection.cpp},Tests/{RPGDungeonSelectionTests,RPGCharacterProgressionRestoreE2E}.cpp}, Scripts/Tests/RunFirstBossDuo.py, Docs/COOP_ARPG_DESIGN.md 및 12절 본인 행·항목 | UE5.9 Editor 10+4작업, 로비 7/7, .NET9 Release 프로필 전체·HTTP, 실제 L_ChapterOneBoss 로컬 개발 인증 Memory Iris 전용+2클라 2회 복원 XP400·SP12·상대 비공개 확인. 종료 0/0/0, 초기 HTTP 경고 2건 후속. 임시 32,083,234B 정리, DuoIris.json | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-skill-presentation-1212 | 전용 서버 시전 데이터와 클라이언트 표시 분리·퀵슬롯 경량화 | Source/Project_RPG의 Skill/RPGSkillDefinition.h/cpp, Private/Skill/QuickSlot/RPGSkillQuickSlotServices.cpp, Private/Tests/RPG{SkillQuickSlotTests,CharacterProgressionRestoreE2E}.cpp, Docs/COOP_ARPG_DESIGN.md 및 본인 12절 행 | UE5.9 Editor 71/71 DLL CF4F8F3F, 자동화 18/18, Memory HTTP/Iris 서버와 소유자 복원·시전 검사 오류 0. 임시 91189966 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | coop-job-load-1212 | 동일 직업의 동시 로드 공유·로비 동기 로드 제거 | Source/Project_RPG의 신규 PlayerClass/RPGPlayerClassLoader.h/cpp, Progression/RPGCharacterProgressionComponent.h/cpp, UI/Lobby/RPGCharacterConfigurationWidget.h/cpp, Private/Tests/RPGMenuFrontendTests.cpp 및 RPGPlayerClassLoaderTests.cpp·RPGCharacterProgressionRestoreE2E.cpp, Scripts/Tests/Run-CharacterProgressionRestoreE2ETest.ps1, Docs/COOP_ARPG_DESIGN.md와 본인 12절 | UE 5.9 DLL 542752BF 자동화 4/4. 종료 순서 수정 후 A36B1263 Memory HTTP/Iris 서버·소유자 복원·시전·종료 0/0, 오류 0. 임시 103119965 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
