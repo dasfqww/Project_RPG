@@ -1,0 +1,22 @@
+[
+  {
+    "id": "Warrior",
+    "name": "전사",
+    "jobs": ["GreatSwordWarrior", "SpearShieldKnight"]
+  },
+  {
+    "id": "Hunter",
+    "name": "헌터",
+    "jobs": ["BowArcher"]
+  },
+  {
+    "id": "Mage",
+    "name": "마법사",
+    "jobs": ["Elementalist"]
+  },
+  {
+    "id": "Assassin",
+    "name": "암살자",
+    "jobs": ["DualBladeAssassin"]
+  }
+]

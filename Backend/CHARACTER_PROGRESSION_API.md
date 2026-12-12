@@ -513,7 +513,10 @@ UE는 요약이 없는 구형 응답도 캐릭터 신원 정보로 처리하되 
 ## 10. 생성 가능한 직업과 선택 생성 — 2026-10-26
 
 인증된 플레이어의 `GET /api/character-creation-options`는 `classId`, `displayName`,
-`description` 배열을 반환하며 `Cache-Control: no-store`다. 현재 저장소의 초기 성장/시작
+`description`, `familyId`, `familyName`을 담은 배열을 반환하며 `Cache-Control: no-store`다.
+기본 클래스 정보(예: `Warrior`, 전사)는 [직업 분류 데이터](ProjectRpg.Backend/Domain/ClassFamilies.json)에서
+읽는 표시용 값이다. 구형 응답에는 두 필드가 없다. 생성 요청과 성장 저장에는 계속 개별 직업의
+`classId`만 사용한다. 분류에만 등록한 직업은 선택지에 포함되지 않는다. 현재 저장소의 초기 성장/시작
 장비 생성이 구현된 `RPGPlayerClassDefinition:GreatSwordWarrior` 한 항목만 제공한다.
 미인증은 401, 관리자·서버 등 플레이어가 아닌 자격은 403이다.
 

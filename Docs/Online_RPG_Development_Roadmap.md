@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-12 [생성 직업 분류](../Backend/CHARACTER_PROGRESSION_API.md)에 기본 클래스 4종·직업 5종의 소속을 연결했다. 생성 가능한 대검 전사에만 계열을 표시하며 개별 저장 ID와 생성 함수는 유지한다.
+
 - [x] 2026-12-12 [공용 지역과 협동 던전 설계안](COOP_ARPG_DESIGN.md) 작성. 외곽에서 만난 플레이어의 동행, 첫 보스 2인 시험, 대검 두 빌드와 장비 제작·재도전, 직업별 스킬 로딩의 제작 순서와 검증 기준을 정리했다. 현재 1인용 ChapterOne과 지역 채널 기본 16석을 기준으로 한 제안이다.
 
 - [x] 2026-12-02 마을과 외곽 필드에 30분 주기의 UTC 연동 하늘을 적용했다. 독립 포털 왕복에서 목적지 시각이 이어지고, `L_Town`에서 필드를 스트리밍할 때 같은 하늘이 유지되는 것을 확인했다. 마을 광장과 필드 강가에서 정오·일몰·자정과 흐림·비를 화면으로 확인했다. [지역별 하늘 설정](../Plugins/RPGDynamicSky/README.md#마을과-외곽-필드)
@@ -1067,6 +1069,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coop-family-api-1212 | 기본 클래스 분류와 생성 허용 목록 연결 | Backend/ProjectRpg.Backend/Domain/{CharacterCreationCatalog.cs,ClassFamilies.json}, 해당 csproj, StarterEquipmentTests/Program.cs, Backend/CHARACTER_PROGRESSION_API.md, 본인 12절 항목·행 | Release·Memory 기본 및 시작 장비 5그룹, 개발 인증 HTTP 401·목록·잘못된 ID 거절·명시/구형 생성 통과. Api 18,066,694 B 정리 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
 | knight-equipment-test-02 | 창방패 장비 장착·양손 휴대·무기 교체 검사 | RPGSpearShieldEquipmentTests.cpp, RPGSpearShieldTestWorld.h, Saved/BuildChecks/KnightLocomotion01Test | 5.9 정상 UBT 1008액션 성공, 2단계 단독 BP·권위 장착·소켓·교체 1/1. 저작 링크와 사설 검증 입력 3,464,156,604B 정리 | 완료·해제, 팀장 게시 인계 |
 | knight-equipment-native-02 | 창·방패 훈련 장비 휴대 | RPGEnumTypes.h, RPGPlayerWeapon.h/cpp, RPGPlayerWeaponLoadoutComponent.cpp, RPGSpearShieldWeapon.h/cpp, 확장 문서 21절 및 장비 담당 기능 파일 | UE 5.9 정상 에디터 빌드 1008/1008. 게임 569c0045에서 장비 정의→권위 장착·휴대·교체 1/1, 준비 사본 정리 | 팀장 장비 기능 main index/ref·origin/main 순차 게시. 원격 일치 시 예약 해제 |
 | knight-equipment-02 | 창방패 훈련 장비 메시·BP·정의 저작 | ConfigureSpearShieldEquipment.py, SpearShieldEquipment.ini, 공개 장비 메시·머티리얼·BP_PlayerSpearShield·DA_Item_TrainingSpearShield | UE 5.9 사설 재로드, 장비 정의 검증, 이동 4종×21시점 양손 접점 최대 0.00000314 cm. 사본·검증 캐시 43,513,251 B 정리 | 12/12 원본 설치·회귀/게시 인계, 예약 해제 |

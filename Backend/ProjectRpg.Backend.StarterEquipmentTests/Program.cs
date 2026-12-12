@@ -61,10 +61,18 @@ InMemoryGameRepository game = new(gate, items);
 DateTimeOffset now = DateTimeOffset.UtcNow;
 const string steamId = "76561198000000001";
 Require(CharacterCreationCatalog.Options.Count == 1
+    && CharacterCreationCatalog.Options[0] is { FamilyId: "Warrior", FamilyName: "전사" }
     && CharacterCreationCatalog.Options[0].ClassId == FirstSliceProgression.ClassId
     && CharacterCreationCatalog.IsSupported(FirstSliceProgression.ClassId)
     && CharacterCreationCatalog.IsSupported(null), "The offered and legacy default classes must use the implemented recipe.");
-foreach (string unsupported in new[] { "", " ", FirstSliceProgression.LegacyClassId,
+foreach (var (job, family) in new[] { ("SpearShieldKnight", "Warrior"), ("BowArcher", "Hunter"),
+    ("Elementalist", "Mage"), ("DualBladeAssassin", "Assassin") })
+{
+    var id = $"RPGPlayerClassDefinition:{job}";
+    Require(ClassFamily.Find(id)?.Id == family && !CharacterCreationCatalog.IsSupported(id),
+        "Classifying a future job must not enable creation.");
+}
+foreach (string unsupported in new[] { "", " ", "Warrior", "RPGPlayerClassDefinition:Warrior", FirstSliceProgression.LegacyClassId,
     FirstSliceProgression.ClassId.ToLowerInvariant(), "RPGPlayerClassDefinition:Unknown" })
     Require(!CharacterCreationCatalog.IsSupported(unsupported), "Explicit unsupported classes must not fall back to the default.");
 await game.UpsertAccountAsync(new SteamIdentity(steamId, steamId, false, false), now, default);
