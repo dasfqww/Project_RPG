@@ -104,6 +104,9 @@ public:
 	/** Base UI icon, with the same data-table precedence as the runtime spec. */
 	UTexture2D* GetBaseIcon() const;
 
+	/** Quick-slot preview including the current mode, without constructing an activation. */
+	UTexture2D* GetIconForContext(AActor* InActor) const;
+
 	/** Progression rules authored by this definition, shared by UI and server. */
 	int32 ClampSkillLevel(int32 RequestedLevel) const;
 	bool ResolveSavedRefinement(int32 RequiredSkillLevel, FName PersistenceId,

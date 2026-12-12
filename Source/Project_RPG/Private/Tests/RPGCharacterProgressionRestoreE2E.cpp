@@ -8,6 +8,8 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/Texture2D.h"
+#include "NiagaraSystem.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -189,6 +191,14 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 	}
 	if ((bServer && Stage == 0) || (!bServer && Stage == 3))
 	{
+		FRPGSkillRuntimeSpec Preview;
+		ChargeBinding->Definition->BuildRuntimeSpec(Pawn, ChargeSave, Preview);
+		if (!Preview.Montage || Preview.SkillLevel != 4) return Fail(TEXT("MissingCastTiming"));
+		if (bServer && (Preview.Icon || Preview.VFX || !Preview.DisplayName.IsEmpty()))
+			return Fail(TEXT("DedicatedPresentation"));
+		if (!bServer && (Preview.DisplayName.IsEmpty()
+			|| Preview.Icon.Get() != ChargeBinding->Definition->GetIconForContext(Pawn)))
+			return Fail(TEXT("OwnerPresentation"));
 		UE_LOG(LogTemp, Display, TEXT("PROGRESSION_RESTORE_E2E RESTORED Role=%s Revision=3 SP=3 Used=3 Learned=3 SkillGrants=3 IdentityGrants=1 Slots=8 Empty=5 Iris=1"), bServer ? TEXT("Server") : TEXT("Client"));
 		if (bServer)
 		{
@@ -281,6 +291,7 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 	{
 		const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(ChargeSpec->GetPrimaryInstance());
 		const auto& Runtime = Skill->GetActiveSkillSpec();
+		if (Runtime.Icon || Runtime.VFX || !Runtime.DisplayName.IsEmpty()) return Fail(TEXT("DedicatedCastPresentation"));
 		const auto* Config = Runtime.ExecutionConfig.GetPtr<FRPGSkillChargeExecutionConfig>();
 		if (!Config || Runtime.SkillTag != Charge || Runtime.SkillLevel != 4
 			|| !Runtime.SelectedRefinementIndices.IsValidIndex(Tier) || Runtime.SelectedRefinementIndices[Tier] != Option

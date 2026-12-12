@@ -3,7 +3,6 @@
 #include "Ability/RPGGameplayAbility.h"
 #include "Ability/RPGPlayerGameplayAbility.h"
 #include "Component/RPGAbilitySystemComponent.h"
-#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "GameFramework/Actor.h"
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Skill/RPGSkillDefinition.h"
@@ -48,18 +47,7 @@ FRPGSkillQuickSlotPresentation FRPGGASSkillQuickSlotAccess::Read(const FGameplay
 	const URPGSkillDefinition* Definition = Container ? Container->GetSkillDefinition() : nullptr;
 	if (Definition)
 	{
-		// Show the current configuration for the next cast, without modifying an
-		// in-flight ability's frozen spec or duplicating Definition override rules.
-		AActor* AvatarActor = Component->GetAvatarActor();
-		FRPGSkillSaveData SaveData;
-		if (const URPGPlayerSkillComponent* SkillComponent = AvatarActor
-			? AvatarActor->FindComponentByClass<URPGPlayerSkillComponent>() : nullptr)
-		{
-			SaveData = SkillComponent->GetSkillSaveData(Definition->SkillTag);
-		}
-		FRPGSkillRuntimeSpec PresentationSpec;
-		Definition->BuildRuntimeSpec(AvatarActor, SaveData, PresentationSpec);
-		Result.Icon = PresentationSpec.Icon;
+		Result.Icon = Definition->GetIconForContext(Component->GetAvatarActor());
 		Result.Name = Definition->SkillName;
 	}
 	else if (const auto* RPGAbility = Cast<URPGGameplayAbility>(Ability))

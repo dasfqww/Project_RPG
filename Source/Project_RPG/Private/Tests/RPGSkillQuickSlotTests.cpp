@@ -246,6 +246,17 @@ bool FRPGSkillQuickSlotRegistrationTest::RunTest(const FString& Parameters)
 	LastDefinition->SkillDataHandle.DataTable = PresentationTable;
 	LastDefinition->SkillDataHandle.RowName = PresentationRow;
 	CheckIcon(TEXT("Table icon retains runtime precedence"), TableIcon);
+	auto& Mode = LastDefinition->ModeOverrides.AddDefaulted_GetRef();
+	Mode.RequiredStateTag = First;
+	Mode.NewIcon = DirectIcon;
+	ASC->AddLooseGameplayTag(First);
+	TestEqual(TEXT("Active mode overrides table icon"), Slots->ReadSkillPresentation(Second).Icon, DirectIcon);
+	FRPGSkillRuntimeSpec Frozen;
+	LastDefinition->BuildRuntimeSpec(Player, FRPGSkillSaveData(), Frozen);
+	ASC->RemoveLooseGameplayTag(First);
+	TestEqual(TEXT("Next cast returns to table icon"), Slots->ReadSkillPresentation(Second).Icon, TableIcon);
+	TestEqual(TEXT("Current activation keeps mode icon"), Frozen.Icon.Get(), DirectIcon);
+	LastDefinition->ModeOverrides.Reset();
 	LastDefinition->SkillIcon = nullptr;
 	CheckIcon(TEXT("Missing direct icon still uses table"), TableIcon);
 	Row.SkillIcon = nullptr;

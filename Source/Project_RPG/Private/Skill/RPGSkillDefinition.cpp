@@ -4,6 +4,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "DataTable/SkillData.h"
+#include "GameFramework/Actor.h"
 #include "Skill/RPGSkillAction.h"
 #include "Skill/RPGSkillExecutionPolicy.h"
 #include "Skill/RPGSkillTargetingTypes.h"
@@ -24,6 +25,16 @@ namespace
 UTexture2D* ResolveBaseSkillIcon(UTexture2D* DefaultIcon, const FRPGSkillDataTable* Row)
 {
 	return Row && Row->SkillIcon ? Row->SkillIcon.Get() : DefaultIcon;
+}
+
+const FSkillModeOverride* FindActiveSkillMode(AActor* Actor, const TArray<FSkillModeOverride>& Modes)
+{
+	if (!Actor || Modes.IsEmpty()) return nullptr;
+	const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Actor);
+	return ASC ? Modes.FindByPredicate([ASC](const FSkillModeOverride& Mode)
+	{
+		return Mode.RequiredStateTag.IsValid() && ASC->HasMatchingGameplayTag(Mode.RequiredStateTag);
+	}) : nullptr;
 }
 }
 
@@ -543,6 +554,13 @@ UTexture2D* URPGSkillDefinition::GetBaseIcon() const
 	return ResolveBaseSkillIcon(SkillIcon, Row);
 }
 
+UTexture2D* URPGSkillDefinition::GetIconForContext(AActor* InActor) const
+{
+	if (InActor && InActor->GetNetMode() == NM_DedicatedServer) return nullptr;
+	const auto* Mode = FindActiveSkillMode(InActor, ModeOverrides);
+	return Mode && Mode->NewIcon ? Mode->NewIcon : GetBaseIcon();
+}
+
 void URPGSkillDefinition::BuildRuntimeSpec(
 	AActor* InActor,
 	const FRPGSkillSaveData& SaveData,
@@ -556,11 +574,16 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 	OutSpec.bGreatSwordRageSkill = bGreatSwordRageSkill;
 	OutSpec.GreatSwordRageCost = GreatSwordRageCost;
 	OutSpec.GreatSwordRageDamageMultiplier = GreatSwordRageDamageMultiplier;
-	OutSpec.DisplayName = SkillName;
+	// Montage timing and notifies remain authoritative. UI and Niagara are local presentation.
+	const bool bPresent = !InActor || InActor->GetNetMode() != NM_DedicatedServer;
+	if (bPresent)
+	{
+		OutSpec.DisplayName = SkillName;
+		OutSpec.Icon = SkillIcon;
+		OutSpec.VFX = SkillVFX;
+	}
 	OutSpec.SkillLevel = NormalizedSaveData.SkillLevel;
-	OutSpec.Icon = SkillIcon;
 	OutSpec.Montage = SkillMontage;
-	OutSpec.VFX = SkillVFX;
 	OutSpec.ActionClass = DefaultActionClass;
 	OutSpec.ExecutionPolicyClass = DefaultExecutionPolicyClass;
 	OutSpec.ExecutionConfig = DefaultExecutionConfig;
@@ -590,9 +613,12 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 		{
 			// A missing or invalid table damage value remains fail-closed at application.
 			OutSpec.BaseDamage = Row->AttackPower;
-			OutSpec.Icon = ResolveBaseSkillIcon(SkillIcon, Row);
-			if (OutSpec.DisplayName.IsEmpty() && !Row->SkillName.IsNone())
-				OutSpec.DisplayName = FText::FromName(Row->SkillName);
+			if (bPresent)
+			{
+				OutSpec.Icon = ResolveBaseSkillIcon(SkillIcon, Row);
+				if (OutSpec.DisplayName.IsEmpty() && !Row->SkillName.IsNone())
+					OutSpec.DisplayName = FText::FromName(Row->SkillName);
+			}
 		}
 	}
 
@@ -667,31 +693,18 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 		{
 			OutSpec.Montage = Option.OverrideMontage;
 		}
-		if (Option.OverrideVFX)
+		if (bPresent && Option.OverrideVFX)
 		{
 			OutSpec.VFX = Option.OverrideVFX;
 		}
 	}
 
-	UAbilitySystemComponent* ASC = InActor
-		? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(InActor)
-		: nullptr;
-	if (!ASC)
-	{
-		return;
-	}
-
 	// State overrides are intentionally resolved after refinements. This provides a
 	// deterministic final layer for identities, stances, and transformation modes.
-	for (const FSkillModeOverride& Override : ModeOverrides)
+	if (const auto* Mode = FindActiveSkillMode(InActor, ModeOverrides))
 	{
-		if (!Override.RequiredStateTag.IsValid() ||
-			!ASC->HasMatchingGameplayTag(Override.RequiredStateTag))
-		{
-			continue;
-		}
-
-		if (Override.NewIcon)
+		const auto& Override = *Mode;
+		if (bPresent && Override.NewIcon)
 		{
 			OutSpec.Icon = Override.NewIcon;
 		}
@@ -737,7 +750,6 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 				}
 			}
 		}
-		break;
 	}
 }
 
