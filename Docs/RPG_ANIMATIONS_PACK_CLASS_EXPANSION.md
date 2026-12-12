@@ -298,3 +298,22 @@ Iris 전용 서버/소유/관찰 클라이언트 2개(35~65ms, 손실 0%)의 독
 `BP_PlayerBow`는 프로젝트 자체 제작 메시 `SM_AstralCrescent`와 머티리얼 `M_AstralCrescent`를 사용한다. 왼손 `hand_l`에 부착하고 손 좌표계에서 왼손 중지의 첫째·셋째 뼈 중점을 그립 중심으로 삼는다. 수납은 기존 `WeaponBackSocket`을 사용한다. 기본·후퇴·연속·관통 사격의 화살은 공통 투사체가 장착한 `SM_AstralBolt`와 기존 발광 머티리얼을 사용한다. 적중·이동·복제는 기존 서버 투사체가 담당한다.
 
 `Scripts/Editor/ConfigureBowVisuals.py`의 `meshes`와 `bind` 단계는 명시한 물리 프로젝트 사본에서 프로젝트 소유 외형을 작성하거나 장비에 연결한다. 기본 `verify`는 실제 저장된 메시 축, 머티리얼, 부착 위치와 다섯 동작의 손 위치를 검사한다. 대기·조준 유지·기본 사격·연속 사격·관통 사격에서 각 21시점을 샘플링했으며, 그립 중심과 지정한 손 기준점 사이 최대 편차는 0.000001 게임 cm 미만이었다. 이 측정은 손가락 기준점의 위치를 검사한다. 외형 변경 빌드에서 궁수·애니메이션·장비·투사체 풀 자동화 23개가 통과했다.
+
+## 20. 창방패 기사 일반 무장 이동
+
+창방패 기사의 일반 무장 이동은 `MasterAnimLayer_SpearShield`와 데이터 전용 자식 `AnimLayer_SpearShield`가 담당한다. 장비에서 사용할 레이어는 자식 클래스다. 공통 `ABP_Player`의 `ALI_Player.ArmedLocomotionState`와 기존 네이티브 `URPGPlayerLinkedAnimLayer`를 사용한다. 장비의 `WeaponAnimLayerToLink`가 이후 두 손 장비를 이 레이어에 연결하는 지점이다.
+
+자식이 조회하는 선택 프로필은 `/Game/LocalRPGAnimations/SpearShield/BS_SpearShieldNormalPack`이다. 속도 축은 캐릭터 이동 속도(게임 cm/s)를 사용한다. 프로필을 설치하지 않은 환경은 기존 공용 이동 BlendSpace로 폴백한다. 팩 원본과 리타기팅 시퀀스·BlendSpace는 로컬에서 재현하고, 저장소에는 전용 레이어와 저작 스크립트를 포함한다.
+
+창방패 가드의 양손 자세와 대기 7개·전방 이동 12개를 비교해 대기는 B_1, 움직임은 A 계열을 골랐다. Manny용 이동 시퀀스는 제자리 재생을 사용하며 각 클립에 왼발과 오른발 발소리가 한 번씩 있다.
+
+| 게임 동작 | 팩 모션 | 속도(cm/s) | 재생률 |
+|---|---|---:|---:|
+| 대기 | Stand_Idle_B_1 | 0 | 1 |
+| 걷기 | Walk_A_F_InPlace | 127.32 | 1 |
+| 달리기 | Jogging_A_F_InPlace | 400 | 1.5392 |
+| 질주 | Run_A_F_InPlace | 560 | 1.1364 |
+
+UE 5.9 물리 프로젝트 사본에서 `RPG_PACK_PRIVATE_ROOT`를 지정하고 `ConfigureSpearShieldLocomotion.py`를 `RPG_PACK_STAGE=author`로 실행한다. 새 에디터에서 기본 단계인 `verify`로 저장본의 샘플·발소리·보간을 검사한다. 공개 레이어는 `BindSpearShieldLocomotion.py`가 작성하며 신규 저작은 `RPG_PACK_BIND=1`, 저장본 검사는 기본 모드를 사용한다.
+
+UE 5.9 자동화는 실제 Manny와 공통 ABP에 장비 로드아웃으로 기사 레이어를 연결해 지면 이동 속도와 재생 시간 변화를 확인했다. 프로필 미설치 프로세스에서 공개 `BS_Unarmed` 폴백 검사 1개, 설치 프로세스에서 기사 검사와 기존 궁수·대검·장비 회귀 24개가 통과했다. 당시 검사는 게임 모듈 `12b7e293`과 별도로 링크한 기사 자동화 모듈을 사용했다.

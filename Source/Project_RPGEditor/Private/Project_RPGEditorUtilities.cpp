@@ -34,7 +34,8 @@ namespace
 		return (Package == TEXT("/Game/LocalRPGAnimations/Common/BS_UnarmedPack") && Profile->GetBlendSamples().Num() == 3)
 			|| (Package == TEXT("/Game/LocalRPGAnimations/Common/Sprint/BS_UnarmedPackSprint") && Profile->GetBlendSamples().Num() == 4)
 			|| (Package == TEXT("/Game/LocalRPGAnimations/GreatSword/BS_GreatSwordNormalPack") && Profile->GetBlendSamples().Num() == 4)
-			|| (Package == TEXT("/Game/LocalRPGAnimations/Bow/BS_BowNormalPack") && Profile->GetBlendSamples().Num() == 4);
+			|| (Package == TEXT("/Game/LocalRPGAnimations/Bow/BS_BowNormalPack") && Profile->GetBlendSamples().Num() == 4)
+			|| (Package == TEXT("/Game/LocalRPGAnimations/SpearShield/BS_SpearShieldNormalPack") && Profile->GetBlendSamples().Num() == 4);
 	}
 }
 
