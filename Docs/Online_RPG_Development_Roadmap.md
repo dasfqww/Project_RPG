@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-12 [공용 지역과 협동 던전 설계안](COOP_ARPG_DESIGN.md) 작성. 외곽에서 만난 플레이어의 동행, 첫 보스 2인 시험, 대검 두 빌드와 장비 제작·재도전, 직업별 스킬 로딩의 제작 순서와 검증 기준을 정리했다. 현재 1인용 ChapterOne과 지역 채널 기본 16석을 기준으로 한 제안이다.
+
 - [x] 2026-12-02 마을과 외곽 필드에 30분 주기의 UTC 연동 하늘을 적용했다. 독립 포털 왕복에서 목적지 시각이 이어지고, `L_Town`에서 필드를 스트리밍할 때 같은 하늘이 유지되는 것을 확인했다. 마을 광장과 필드 강가에서 정오·일몰·자정과 흐림·비를 화면으로 확인했다. [지역별 하늘 설정](../Plugins/RPGDynamicSky/README.md#마을과-외곽-필드)
 
 - [x] 2026-12-02 Dynamic Sky 빗소리가 강우량과 효과음 설정을 따르며 지붕 아래에서는 작고 먹먹해진다. 미리보기 맵에서 실외·지붕 아래·실외 왕복을 녹음하고 전용 서버와 두 클라이언트에서 도중 접속과 비가 그친 뒤의 정지를 확인했다. [빗소리 설정](../Plugins/RPGDynamicSky/README.md#빗소리).
@@ -1065,6 +1067,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| coop-arpg-design-20261212 | 여울벌 공용 지역·협동 던전·장비 빌드·직업별 로딩 설계 | Docs/COOP_ARPG_DESIGN.md 및 12절 본인 항목·조율 행 | 문서 링크 32개·표 6개, 현행 인원·SP·추첨·제작 규칙과 시간 계산 대조. 임시 파일 0바이트 | 설계안 작성·검토 완료. 본인 문서와 로드맵 두 곳만 main index/ref·origin/main 순차 게시 예약, 해당 커밋 원격 일치 시 자동 해제 |
 | class-family-design-20261211 | 전투 계열 기반 기본 클래스와 개별 직업 설계 방향 반영 | [직업 설계 방향](PLAYABLE_CLASS_DESIGN_DIRECTION.md#3-기본-클래스와-초기-직업-후보) 및 본인 조율 행 | 초기 개별 직업 4종의 계열 배치안·현행 ClassId 계약·문서 diff 확인, 게임 빌드·실행 및 임시 산출물 없음 | 설계 방향 문서 반영 완료, 세부 계열·전직 정책은 미확정. 본인 문서와 행만 main index/ref·origin/main 순차 게시 예약, 커밋 원격 일치 시 자동 해제 |
 | ue59-editor-fix | UE 5.9 editor startup | Project_RPG.Build.cs, Project_RPG.Target.cs | Development Editor build, Entry map 0 errors/warnings, editor exit 0, game target setup passed | complete; resources released |
 | sword-impale-09 | SwordManCombo 검 찌르기·포획·구출/투척 | RPGBossGrabAbility.cpp, RPGBossGrabHold.h/cpp, ConfigureRaidSwordManGrab.py, SwordManCombo/Presentation의 A·AM_RaidSwordImpale 및 A·AM_RaidImpaledPlayer, GA_RaidGrab, 본인 행 | 원본 제품 적용. UE5.8.4 독립 컴파일·링크, 최종 E2DFB532 Iris 전용 서버+2인 실제 bossmap. 구르기·한 명 검 부착·58.5cm 들림·저항 4.25초·무력화 20/20 무피해 구출·만료 투척 (0,520,210)·전투 중단 해제 통과. D3D11 실제 화면·요약 Saved/BuildChecks/SwordImpale09. 정션4·임시 85,504,750바이트 제거, 소형 작업 파일 593,106바이트 휴지통 | GPU·UDP19749 및 독립 검증 예약 해제. 정상 DLL 쓰기는 bow-action/focus 순차 조율. 본인 제품9+조율행만 main index/ref·origin/main 순차 게시 예약, 원격 일치 시 Git 예약 해제 |
