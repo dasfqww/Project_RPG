@@ -28,13 +28,12 @@
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/PackageName.h"
-#include "Misc/ScopeExit.h"
 #include "PlayerClass/Development/RPGPlayerClassDevelopmentProfile.h"
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Skill/RPGSkillDefinition.h"
 #include "Tests/RPGSkillDamageSecurityTestFixture.h"
-#include "Tests/RPGTestWorldCleanup.h"
+#include "Tests/RPGBowStreamTest.h"
 #include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBowPiercingShotLifecycle,
@@ -79,14 +78,9 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	TestTrue(TEXT("Piercing is not a weapon grant"),
 		Bow->GetDefaultObject<ARPGPlayerWeapon>()->PlayerWeaponData.SpecialWeaponAbilities.IsEmpty());
 
-	const auto Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true)
-		.CreateNavigation(false).CreateAISystem(false).ShouldSimulatePhysics(true);
-	auto* World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()),
-		nullptr, true, ERHIFeatureLevel::Num, &Init);
-	if (!TestNotNull(TEXT("World"), World)) return false;
-	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-	const uint64 PreviousFrame = GFrameCounter;
-	ON_SCOPE_EXIT { RPGTestWorld::Destroy(World); GFrameCounter = PreviousFrame; };
+	FRPGBowStreamTest Fixture;
+	auto* World = Fixture.CreateWorld();
+	if (!TestNotNull(TEXT("World with game instance"), World)) return false;
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
 	World->GetWorldSettings()->NotifyBeginPlay();
@@ -351,6 +345,8 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	// Exercise the authored identity through the same input and class restore as the third slot.
 	if (Class->IdentityAbility == URPGBowFocusAimAbility::StaticClass())
 	{
+		const auto FocusPath = IRPGWeaponMontageSource::PathForPackage(TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim"));
+		if (!Fixture.WaitForPose(*this, FocusPath)) return false;
 		const auto* FocusSpec = ASC->FindAbilitySpecFromClass(Class->IdentityAbility);
 		if (!TestNotNull(TEXT("Class owns the focused aim grant"), FocusSpec)) return false;
 		const auto FocusHandle = FocusSpec->Handle;
@@ -377,9 +373,9 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 		BeginFocus();
 		TestTrue(TEXT("Identity input starts the aim stance"), ASC->HasMatchingGameplayTag(AimingTag));
 		UAnimMontage* AimMontage = nullptr;
-		if (FPackageName::DoesPackageExist(TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim")))
+		if (FPackageName::DoesPackageExist(FocusPath.GetLongPackageName()))
 		{
-			AimMontage = LoadObject<UAnimMontage>(nullptr, TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim.AM_BowFocusAim"));
+			AimMontage = IRPGWeaponMontageSource::FindReadyMontage(FocusPath);
 			TestTrue(TEXT("Focus starts the authored upper-body montage"), AimMontage && ASC->GetCurrentMontage() == AimMontage);
 		}
 		Tick(20);
@@ -414,6 +410,8 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 		BeginFocus();
 		Tick(440);
 		TestFalse(TEXT("Unused focus expires"), ASC->HasMatchingGameplayTag(AimingTag));
+		ASC->ClearAbility(FocusHandle);
+		TestFalse(TEXT("Removing the identity releases its pose"), Fixture.HasRequest(FocusPath));
 		AddInfo(FString::Printf(TEXT("Focus input/windup, 82/82 game damage, next shot %.0f, movement/equipment/expiry"),
 			BeforePlain - HP(First)));
 	}

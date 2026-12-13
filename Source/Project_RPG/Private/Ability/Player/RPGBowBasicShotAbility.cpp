@@ -13,7 +13,6 @@
 #include "GameplayEffect.h"
 #include "Item/RPGBowArrowProjectile.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
-#include "Misc/PackageName.h"
 #include "NativeGameplayTags.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
@@ -46,12 +45,14 @@ URPGBowBasicShotAbility::URPGBowBasicShotAbility()
 	DamageEffectClass = Damage.Class;
 }
 
+FSoftObjectPath URPGBowBasicShotAbility::GetWeaponMontagePath() const
+{
+	return PathForPackage(MontagePackage);
+}
+
 UAnimMontage* URPGBowBasicShotAbility::ResolveLocalMontage()
 {
-	// The licensed pack and derivatives are local-only; never play a sword fallback.
-	return FPackageName::DoesPackageExist(MontagePackage)
-		? LoadObject<UAnimMontage>(nullptr, TEXT("/Game/LocalRPGAnimations/Bow/Attack/AM_BowBasicShot.AM_BowBasicShot"))
-		: nullptr;
+	return FindReadyMontage(GetDefault<URPGBowBasicShotAbility>()->GetWeaponMontagePath());
 }
 
 ARPGPlayerWeapon* URPGBowBasicShotAbility::ResolveWeapon(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info)

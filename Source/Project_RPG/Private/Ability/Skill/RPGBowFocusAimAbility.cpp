@@ -1,6 +1,9 @@
 #include "Ability/Skill/RPGBowFocusAimAbility.h"
 
 #include "Ability/Skill/RPGBowPiercingShotAbility.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
+#include "Engine/GameInstance.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -34,12 +37,10 @@ namespace
 	constexpr float BreakDistance = 75.f;
 	constexpr float PrecisionMultiplier = 1.5f;
 
-	UAnimMontage* LoadFocusMontage()
+	const FSoftObjectPath& FocusPosePath()
 	{
-		const TCHAR* Package = TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim");
-		return FPackageName::DoesPackageExist(Package)
-			? LoadObject<UAnimMontage>(nullptr, TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim.AM_BowFocusAim"))
-			: nullptr;
+		static const auto Path = IRPGWeaponMontageSource::PathForPackage(TEXT("/Game/LocalRPGAnimations/Bow/Aim/AM_BowFocusAim"));
+		return Path;
 	}
 
 	ARPGPlayerWeapon* EligibleBow(const FGameplayAbilityActorInfo* Info, FGameplayAbilitySpecHandle Handle)
@@ -143,7 +144,7 @@ void URPGBowFocusAimAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, 
 
 	if (Info->GetAnimInstance())
 	{
-		auto* Montage = LoadFocusMontage();
+		auto* Montage = IRPGWeaponMontageSource::FindReadyMontage(FocusPosePath());
 		if (Montage && IsActive() && GetCombatExecutionId() == Execution)
 		{
 			FocusMontage = Montage;
@@ -169,7 +170,13 @@ void URPGBowFocusAimAbility::OnAvatarSet(const FGameplayAbilityActorInfo* Info, 
 	Super::OnAvatarSet(Info, Spec);
 	if (!IsInstantiated()) return;
 	UnbindOwnerPose();
-	if (!Info || !Info->AvatarActor.IsValid() || Info->IsNetAuthority() || !Info->AbilitySystemComponent.IsValid()) return;
+	// Identity is granted independently of weapon swaps. Only the server and the
+	// spec owner need this optional pose. Its readiness never gates the aim bonus.
+	const auto* Avatar = Info ? Info->AvatarActor.Get() : nullptr;
+	auto* Loader = Avatar ? UGameInstance::GetSubsystem<URPGPlayerClassLoader>(Avatar->GetGameInstance()) : nullptr;
+	FocusPoseLease = Loader && FPackageName::DoesPackageExist(FocusPosePath().GetLongPackageName())
+		? Loader->AcquireSkillAsset(FocusPosePath()) : nullptr;
+	if (!Avatar || Info->IsNetAuthority() || !Info->AbilitySystemComponent.IsValid()) return;
 	// GAS montage replication plays on simulated proxies. The owner mirrors the server's stance tag.
 	auto* ASC = Info->AbilitySystemComponent.Get();
 	OwnerPoseASC = ASC;
@@ -193,7 +200,7 @@ void URPGBowFocusAimAbility::OnOwnerAimChanged(FGameplayTag Tag, int32 NewCount)
 	const auto* Info = ASC ? ASC->AbilityActorInfo.Get() : nullptr;
 	auto* Anim = Info && Info->IsLocallyControlled() ? Info->GetAnimInstance() : nullptr;
 	if (!Anim || (ASC->GetAnimatingAbility() && ASC->GetCurrentMontage())) return;
-	auto* Montage = LoadFocusMontage();
+	auto* Montage = IRPGWeaponMontageSource::FindReadyMontage(FocusPosePath());
 	if (Montage && Anim->Montage_Play(Montage, 1.f, EMontagePlayReturnType::MontageLength, 0.f, false) > 0.f)
 	{
 		OwnerPoseAnim = Anim;
@@ -212,7 +219,11 @@ void URPGBowFocusAimAbility::UnbindOwnerPose()
 
 void URPGBowFocusAimAbility::OnRemoveAbility(const FGameplayAbilityActorInfo* Info, const FGameplayAbilitySpec& Spec)
 {
-	if (IsInstantiated()) UnbindOwnerPose();
+	if (IsInstantiated())
+	{
+		UnbindOwnerPose();
+		FocusPoseLease.Reset();
+	}
 	Super::OnRemoveAbility(Info, Spec);
 }
 

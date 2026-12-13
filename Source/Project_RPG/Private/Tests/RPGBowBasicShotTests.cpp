@@ -31,10 +31,9 @@
 #include "Item/RPGBowArrowProjectile.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/ScopeExit.h"
 #include "RPGGameplayTags.h"
 #include "Tests/RPGSkillDamageSecurityTestFixture.h"
-#include "Tests/RPGTestWorldCleanup.h"
+#include "Tests/RPGBowStreamTest.h"
 #include "UObject/UnrealType.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBowBasicShotTest, "ProjectRPG.Combat.Bow.BasicShotLifecycle",
@@ -82,13 +81,9 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 	TestTrue(TEXT("Shared F binding still addresses skill slot three"), HasBinding(Config->DefaultMappingContext,
 		Config->FindNativeInputActionByTag(RPGGameplayTags::InputTag_QuickSkill_3), EKeys::F));
 
-	const auto Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreatePhysicsScene(true).CreateNavigation(false).CreateAISystem(false);
-	auto* World = UWorld::CreateWorld(EWorldType::Game, false, MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()),
-		nullptr, true, ERHIFeatureLevel::Num,
-		&Init);
-	if (!TestNotNull(TEXT("Physics world"), World)) return false;
-	GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
-	ON_SCOPE_EXIT { RPGTestWorld::Destroy(World); };
+	FRPGBowStreamTest Fixture;
+	auto* World = Fixture.CreateWorld();
+	if (!TestNotNull(TEXT("World with game instance"), World)) return false;
 	World->InitializeActorsForPlay(FURL());
 	World->BeginPlay();
 	World->GetWorldSettings()->NotifyBeginPlay();
@@ -167,7 +162,9 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 			if (IsValid(*It)) ++Count;
 		return Count;
 	};
-	if (!URPGBowBasicShotAbility::ResolveLocalMontage())
+	const auto ShotPath = GetDefault<URPGBowBasicShotAbility>()->GetWeaponMontagePath();
+	if (!Fixture.WaitForPose(*this, ShotPath)) return false;
+	if (!FPackageName::DoesPackageExist(ShotPath.GetLongPackageName()))
 	{
 		Press();
 		TestFalse(TEXT("Absent licensed montage fails closed"), Active());
@@ -324,6 +321,7 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 	Equipment->SetActiveEquipState(EEquipState::None);
 	TestNull(TEXT("Removing active weapon revokes attack grant"), ASC->FindAbilitySpecFromHandle(AttackHandle));
 	Tick(170);
+	TestFalse(TEXT("Unequipping releases the shot stream"), Fixture.HasRequest(ShotPath));
 	TestEqual(TEXT("Weapon removal suppresses pending release"), CountArrows(), 0);
 	TestEqual(TEXT("Weapon removal prevents damage"), Target->Attributes()->GetCurrentHealth(), AfterHitHP);
 	return true;

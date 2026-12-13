@@ -7,6 +7,7 @@
 #include "RPGBowFocusAimAbility.generated.h"
 
 class ARPGPlayerWeapon;
+struct FRPGSkillAssetLease;
 
 UCLASS(NotBlueprintable)
 class URPGBowFocusStateEffect final : public UGameplayEffect
@@ -51,6 +52,7 @@ private:
 	void Finish(bool bCancelled);
 	void OnAnotherAbilityStarted(UGameplayAbility* Ability);
 
+	TSharedPtr<FRPGSkillAssetLease> FocusPoseLease;
 	TWeakObjectPtr<ARPGPlayerWeapon> FocusBow;
 	TWeakObjectPtr<UAnimMontage> FocusMontage;
 	TWeakObjectPtr<UAbilitySystemComponent> OwnerPoseASC;

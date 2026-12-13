@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "Ability/RPGGameplayAbility.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
 #include "Animation/AnimInstance.h"
 #include "RPGBowBasicShotAbility.generated.h"
 
@@ -9,7 +10,7 @@ class UAnimMontage;
 
 /** Weapon-granted single shot, with predicted presentation and an authoritative release. */
 UCLASS()
-class PROJECT_RPG_API URPGBowBasicShotAbility final : public URPGGameplayAbility
+class PROJECT_RPG_API URPGBowBasicShotAbility final : public URPGGameplayAbility, public IRPGWeaponMontageSource
 {
 	GENERATED_BODY()
 
@@ -24,6 +25,7 @@ public:
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
 		FGameplayAbilityActivationInfo Activation, bool bReplicateEnd, bool bCancelled) override;
 
+	virtual FSoftObjectPath GetWeaponMontagePath() const override;
 	static UAnimMontage* ResolveLocalMontage();
 
 private:
