@@ -4,7 +4,9 @@
 #include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
 #include "Animation/AnimClassInterface.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
 #include "Animation/BlendSpace1D.h"
+#include "Animation/RPGWeaponActionProfile.h"
 #include "AnimNodes/AnimNode_BlendSpacePlayer.h"
 #include "Combat/RPGAdditionalDebuffTypes.h"
 #include "Components/BoxComponent.h"
@@ -105,6 +107,108 @@ bool FRPGElementalistStaffTest::RunTest(const FString&)
 		TestNull(TEXT("Replacement cannot retain Fire Bolt"), F.ASC->FindAbilitySpecFromClass(URPGFireBoltAbility::StaticClass()));
 		TestNotNull(TEXT("Replacement installs its own linked layer"), Mesh->GetLinkedAnimLayerInstanceByClass(Replacement->PlayerWeaponData.WeaponAnimLayerToLink));
 	}
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGElementalistActionsTest, "ProjectRPG.Combat.Elementalist.DirectionalAndActions",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGElementalistActionsTest::RunTest(const FString&)
+{
+	FRPGSpearShieldTestWorld F;
+	if (!F.Initialize(*this)) return false;
+	auto* Staff = F.Equip(*this, TEXT("DA_Item_TrainingStaff"));
+	if (!Staff) return false;
+	auto* Mesh = F.Player->GetMesh();
+	auto* Layer = Cast<URPGPlayerLinkedAnimLayer>(Mesh->GetLinkedAnimLayerInstanceByClass(Staff->PlayerWeaponData.WeaponAnimLayerToLink));
+	auto* Fallback = LoadObject<UBlendSpace>(nullptr,
+		TEXT("/Game/Blueprints/Character/Player/Anim/BlendSpace/BS_Unarmed.BS_Unarmed"));
+	if (!TestNotNull(TEXT("Staff layer"), Layer) || !TestNotNull(TEXT("Public gait"), Fallback)) return false;
+	RPGElementalistTest::AddBlock(*F.World, FVector(0, 0, -50), FVector(2000, 2000, 50));
+	auto* Move = F.Player->GetCharacterMovement();
+	Move->SetMovementMode(MOVE_Falling);
+	F.Tick(90);
+	if (!TestTrue(TEXT("Player landed"), Move->IsMovingOnGround())) return false;
+	const auto Lock = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.TargetLock"));
+	F.ASC->AddLooseGameplayTag(Lock);
+	// The real lock-on ability requests a draw after choosing its target.
+	// A tag alone leaves the common graph on the unarmed branch.
+	auto* Profile = Staff->GetActionProfile();
+	F.Loadout->RequestWeaponDraw();
+	const bool bActions = FPackageName::DoesPackageExist(TEXT("/Game/LocalRPGAnimations/Elementalist/Actions/DA_ElementalistActions"));
+	if (bActions)
+	{
+		if (!TestNotNull(TEXT("Staff actions"), Profile) || !TestEqual(TEXT("Jump phases"), Profile->JumpClips.Num(), 6)) return false;
+		TestTrue(TEXT("Staff draw starts"), Profile->Draw && Mesh->GetAnimInstance()->Montage_IsPlaying(Profile->Draw));
+		F.Tick(90);
+		TestEqual(TEXT("Staff draw completes"), F.Loadout->GetCarryState(), ERPGWeaponCarryState::Drawn);
+	}
+	else
+	{
+		TestNull(TEXT("Optional actions absent"), Profile);
+		TestEqual(TEXT("No draw montage, no draw request"), F.Loadout->GetCarryState(), ERPGWeaponCarryState::Stowed);
+		F.Loadout->NotifyAttackStarted(GetDefault<URPGFireBoltAbility>());
+	}
+	F.Tick(24);
+	const bool bInstalled = FPackageName::DoesPackageExist(TEXT("/Game/LocalRPGAnimations/Elementalist/Directional/BS_ElementalistDirectionalPack"));
+	auto* Grid = Layer->GetArmedDirectionalLocomotion(Fallback);
+	TestEqual(TEXT("Target lock selects only an installed grid"), Layer->ShouldUseArmedDirectionalLocomotion(Fallback), bInstalled);
+	TestEqual(TEXT("Public grid fallback"), Grid == Fallback, !bInstalled);
+	if (bInstalled)
+	{
+		if (!TestTrue(TEXT("Own 36-sample grid"), Grid && Grid->GetFName() == TEXT("BS_ElementalistDirectionalPack")
+			&& Grid->GetBlendSamples().Num() == 36)) return false;
+		auto* Interface = IAnimClassInterface::GetFromClass(Layer->GetClass());
+		if (!TestNotNull(TEXT("Linked graph"), Interface)) return false;
+		TArray<FAnimNode_BlendSpacePlayerBase*> Nodes;
+		for (FStructProperty* Property : Interface->GetAnimNodeProperties())
+		{
+			if (!Property || !Property->Struct->IsChildOf(FAnimNode_BlendSpacePlayerBase::StaticStruct())) continue;
+			auto* Node = Property->ContainerPtrToValuePtr<FAnimNode_BlendSpacePlayerBase>(Layer);
+			if (Node->GetBlendSpace() == Grid) Nodes.Add(Node);
+		}
+		if (!TestEqual(TEXT("One directional player"), Nodes.Num(), 1)) return false;
+		Move->bOrientRotationToMovement = false;
+		Move->bUseControllerDesiredRotation = false;
+		F.Player->SetActorRotation(FRotator::ZeroRotator);
+		for (int32 Yaw = -135; Yaw <= 180; Yaw += 45)
+		{
+			const FVector Direction = FRotator(0, Yaw, 0).Vector();
+			Move->Velocity = Direction * 260.;
+			for (int32 Frame = 0; Frame < 12; ++Frame)
+			{
+				F.Player->AddMovementInput(Direction, 1.f, true);
+				F.Tick(1);
+			}
+			const auto Position = Nodes[0]->GetPosition();
+			TestTrue(FString::Printf(TEXT("Movement drives direction %d (speed %.1f, angle %.1f)"), Yaw, Position.X, Position.Y), Position.X > 80.
+				&& FMath::Abs(FMath::FindDeltaAngleDegrees(Position.Y, static_cast<double>(Yaw))) < 15.);
+		}
+		Move->StopMovementImmediately();
+	}
+	F.ASC->RemoveLooseGameplayTag(Lock);
+	F.Tick(24);
+	TestFalse(TEXT("Unlock restores normal movement"), Layer->ShouldUseArmedDirectionalLocomotion(Fallback));
+	if (!bActions) return !HasAnyErrors();
+	TestTrue(TEXT("Staff roll"), Profile->Roll && Profile->Roll->GetFName() == TEXT("AM_ElementalistRoll"));
+	auto* Clip = FindFProperty<FObjectPropertyBase>(Layer->GetClass(), TEXT("WeaponJumpAnimation"));
+	auto* Active = FindFProperty<FBoolProperty>(Layer->GetClass(), TEXT("bUseWeaponJumpPose"));
+	if (!Clip || !Active) return false;
+	F.Player->LaunchCharacter(FVector(0, 0, 360), true, true);
+	F.Tick(2);
+	TestTrue(TEXT("Staff takeoff"), Clip->GetObjectPropertyValue_InContainer(Layer) == Profile->JumpClips[0]);
+	F.Tick(20);
+	TestTrue(TEXT("Staff airborne loop"), Clip->GetObjectPropertyValue_InContainer(Layer) == Profile->JumpClips[2]);
+	F.Tick(80);
+	TestFalse(TEXT("Landing restores gait"), Active->GetPropertyValue_InContainer(Layer));
+	bool bStowing = false;
+	for (int32 Frame = 0; Frame < 660; ++Frame)
+	{
+		F.Tick(1);
+		bStowing |= Profile->Stow && Mesh->GetAnimInstance()->Montage_IsPlaying(Profile->Stow);
+	}
+	TestTrue(TEXT("Automatic stow played the staff montage"), bStowing);
+	TestEqual(TEXT("Staff returns to back"), Staff->GetAttachParentSocketName(), Staff->StowedPresentationSocket);
 	return !HasAnyErrors();
 }
 

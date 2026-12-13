@@ -6,7 +6,7 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Attribute/RPGPlayerSpeed.h"
 #include "Combat/RPGCombatControlTypes.h"
-#include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
+#include "AbilitySystemBlueprintLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -59,15 +59,28 @@ UAnimMontage* URPGFireBoltAbility::ResolveLocalMontage()
 
 ARPGPlayerWeapon* URPGFireBoltAbility::ResolveWeapon(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info)
 {
-	auto* Avatar = Info ? Info->AvatarActor.Get() : nullptr;
-	const auto* ASC = Info ? Info->AbilitySystemComponent.Get() : nullptr;
-	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
-	auto* Weapon = Spec && !Spec->PendingRemove ? Cast<ARPGPlayerWeapon>(Spec->SourceObject.Get()) : nullptr;
-	const auto* Equipment = Avatar ? Avatar->FindComponentByClass<URPGAuthoritativeEquipmentComponent>() : nullptr;
-	FRPGEquipmentSnapshot Snapshot;
-	return IsValid(Weapon) && Weapon->GetOwner() == Avatar && Weapon->GetWeaponType() == ERPGGladiatorWeaponType::Staff
-		&& Equipment && Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot)
-		&& Snapshot.EquippedActor == Weapon ? Weapon : nullptr;
+	return FRPGElementCast::FindStaff(Info ? Info->AvatarActor.Get() : nullptr, Handle);
+}
+
+bool URPGFireBoltAbility::AdvanceFusion(APawn& Source, ARPGPlayerWeapon& Weapon, bool bFire)
+{
+	if (!Source.HasAuthority() || !IsValid(Source.GetController())) return false;
+	auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(&Source);
+	const auto* Spec = ASC ? ASC->FindAbilitySpecFromClass(StaticClass()) : nullptr;
+	auto* Chain = Spec && !Spec->PendingRemove && Spec->SourceObject.Get() == &Weapon
+		? Cast<URPGFireBoltAbility>(Spec->GetPrimaryInstance()) : nullptr;
+	if (!Chain) return false;
+
+	const double Now = Source.GetWorld()->GetTimeSeconds();
+	const bool bContinues = Now < Chain->ChainDeadline && Chain->ChainController.Get() == Source.GetController()
+		&& Chain->ChainLifetime.IsCurrent(&Source, &Source);
+	const bool bExplode = bContinues && Chain->bFusionReady;
+	Chain->bFusionReady = !bExplode && bContinues && Chain->bLastWasFire != bFire;
+	Chain->bLastWasFire = bFire;
+	Chain->ChainDeadline = bExplode ? 0. : Now + 8.;
+	Chain->ChainController = Source.GetController();
+	Chain->ChainLifetime = FRPGApprovedHitContext(&Source, &Source);
+	return bExplode;
 }
 
 bool URPGFireBoltAbility::CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,

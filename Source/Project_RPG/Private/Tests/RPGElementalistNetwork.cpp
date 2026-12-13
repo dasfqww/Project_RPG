@@ -1,7 +1,10 @@
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 
 #include "Ability/Player/RPGFireBoltAbility.h"
+#include "AnimInstance/Player/RPGPlayerLinkedAnimLayer.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/BlendSpace.h"
+#include "Character/RPGNonPlayerCharacter.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -24,6 +27,7 @@
 #include "InputKeyEventArgs.h"
 #include "InputMappingContext.h"
 #include "Item/Definition/RPGItemDefinition.h"
+#include "Item/RPGElementSpell.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Item/RPGFireBoltProjectile.h"
 #include "UObject/ObjectKey.h"
@@ -36,6 +40,34 @@
 
 namespace RPGElementalistNetwork
 {
+	enum class EKind : uint8 { Bolt, Spell, Jump, Roll, Stow, Draw, Strafe };
+
+	struct FStep
+	{
+		EKind Kind;
+		const TCHAR* Name;
+		const TCHAR* Input;
+		FKey Key;
+		float Seconds;
+		float Damage;
+		double Range;
+		ERPGElementSpell Spell = ERPGElementSpell::FrostWave;
+	};
+
+	// Two elements arm a single explosion. The third spell deals its four
+	// ground ticks plus one burst. Ice Spear must not consume it again.
+	static const FStep Steps[] = {
+		{EKind::Bolt, TEXT("AM_FireBolt"), TEXT("IA_LightAttack_Weapon"), EKeys::LeftMouseButton, 4.f, 25.f, 1150.},
+		{EKind::Spell, TEXT("AM_FrostWave"), TEXT("IA_FrostWave"), EKeys::RightMouseButton, 3.f, 15.f, 250.},
+		{EKind::Spell, TEXT("AM_FireZone"), TEXT("IA_FireZone"), EKeys::X, 5.5f, 60.f, 600., ERPGElementSpell::FireZone},
+		{EKind::Spell, TEXT("AM_IceSpear"), TEXT("IA_IceSpear"), EKeys::LeftShift, 3.f, 50.f, 1000., ERPGElementSpell::IceSpear},
+		{EKind::Jump, TEXT("Jump"), TEXT("IA_BowJump"), EKeys::LeftAlt, 3.f, 0.f, 1000.},
+		{EKind::Roll, TEXT("AM_ElementalistRoll"), nullptr, EKeys::SpaceBar, 3.f, 0.f, 1000.},
+		{EKind::Stow, TEXT("AM_ElementalistStow"), nullptr, FKey(), 5.f, 0.f, 600.},
+		{EKind::Draw, TEXT("AM_ElementalistDraw"), TEXT("IA_TargetLock"), EKeys::LeftControl, 2.5f, 0.f, 600.},
+		{EKind::Strafe, TEXT("Strafe"), nullptr, EKeys::D, 2.f, 0.f, 600.},
+	};
+
 	// Server fixture uses the production item registry, reconciliation and weapon
 	// grants. Both clients only press/release keys through their real controller.
 	static bool Equip(ARPGPlayer& Player)
@@ -59,6 +91,7 @@ namespace RPGElementalistNetwork
 			return false;
 		}
 		Equipment->SetActiveEquipState(EEquipState::WeaponSet_Primary);
+		RPGSpearShieldTest::SetStamina(*ASC, 100.f);
 		ASC->SetNumericAttributeBase(URPGAttributeSet::GetAttackSpeedAttribute(), 1.f);
 		ASC->SetNumericAttributeBase(URPGAttributeSet::GetAttackAttribute(), 1.f);
 		ASC->SetNumericAttributeBase(URPGAttributeSet::GetCriticalChanceAttribute(), 0.f);
@@ -74,6 +107,8 @@ namespace RPGElementalistNetwork
 		double PreviousTick = 0.;
 		double MaxTickGap = 0.;
 		int32 StableFrames = 0;
+		int32 Step = -1;
+		TStrongObjectPtr<UBlendSpace> Fallback;
 		bool bReady = false;
 		bool bDone = false;
 		bool bPressed = false;
@@ -81,16 +116,21 @@ namespace RPGElementalistNetwork
 		TArray<TWeakObjectPtr<ARPGPlayer>> Mages;
 		TArray<TWeakObjectPtr<ARPGSkillDamageSecurityTestPawn>> Targets;
 		float HP[2]{};
-		struct FFlight
+		struct FObservation
 		{
-			bool bMontage = false;
+			bool bSeen = false;
+			FVector Initial = FVector::ZeroVector;
+			double Peak = 0.;
+			FString Strafe;
 			TSet<FObjectKey> Bolts;
+			TSet<FObjectKey> Spells;
+			TSet<FObjectKey> Bursts;
 			int32 Samples = 0;
 			double FirstDistance = 0.;
 			FVector Start = FVector::ZeroVector;
 			double Distance = 0.;
 		};
-		FFlight Flights[2];
+		FObservation Observations[2];
 
 		void Write(const FString& Name, const FString& Data = TEXT("ok")) const
 		{
@@ -99,7 +139,7 @@ namespace RPGElementalistNetwork
 		bool Has(const FString& Name) const { return FPaths::FileExists(Dir / Name); }
 		void Finish(const FString& Result)
 		{
-			Write(Role + TEXT(".result"), FString::Printf(TEXT("%s Iris %s"), *Result, *Evidence));
+			Write(Role + TEXT(".result"), FString::Printf(TEXT("%s Iris step=%d %s"), *Result, Step, *Evidence));
 			bDone = true;
 		}
 		bool Waiting(const FString& Reason)
@@ -166,52 +206,143 @@ namespace RPGElementalistNetwork
 
 		bool Observe(UWorld& World, bool bServer)
 		{
+			const auto& Action = Steps[Step];
 			const double Now = FPlatformTime::Seconds();
 			MaxTickGap = FMath::Max(MaxTickGap, Now - PreviousTick);
 			PreviousTick = Now;
 			for (int32 Index = 0; Index < 2; ++Index)
 			{
-				auto& Flight = Flights[Index];
-				const auto* Anim = Mages[Index]->GetMesh()->GetAnimInstance();
-				const auto* Montage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
-				Flight.bMontage |= Montage && Montage->GetFName() == TEXT("AM_FireBolt");
+				auto* Mage = Mages[Index].Get();
+				if (!Mage || !Mage->GetMesh()->GetAnimInstance()) return false;
+				auto& State = Observations[Index];
+				const auto* Montage = Mage->GetMesh()->GetAnimInstance()->GetCurrentActiveMontage();
+				if (Action.Kind == EKind::Jump)
+				{
+					State.Peak = FMath::Max(State.Peak, Mage->GetActorLocation().Z - State.Initial.Z);
+					State.bSeen |= Mage->GetCharacterMovement()->IsFalling() && State.Peak > 12.;
+				}
+				else if (Action.Kind == EKind::Strafe)
+				{
+					if (State.bSeen || FVector::Dist2D(Mage->GetActorLocation(), State.Initial) < 30.) continue;
+					// Lock-on is local. Other peers must still see the lateral movement.
+					if (!Mage->IsLocallyControlled()) State.bSeen = true;
+					else
+					{
+						const auto* PC = Cast<ARPGPlayerController>(Mage->GetController());
+						const auto* Loadout = Mage->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+						const auto* Staff = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
+						const auto* Layer = Staff ? Cast<URPGPlayerLinkedAnimLayer>(Mage->GetMesh()->GetLinkedAnimLayerInstanceByClass(
+							Staff->PlayerWeaponData.WeaponAnimLayerToLink)) : nullptr;
+						if (Mage->GetVelocity().Size2D() < 30.) continue;
+						const auto* Target = PC ? PC->GetSkillLockedTarget() : nullptr;
+						const auto* Enemy = Cast<ARPGNonPlayerCharacter>(Target);
+						const int32 Team = Enemy ? Enemy->GetGenericTeamId().GetId() : INDEX_NONE;
+						const bool bLock = Mage->GetRPGAbilitySystemComponent()->HasMatchingGameplayTag(
+							FGameplayTag::RequestGameplayTag(TEXT("Player.Status.TargetLock")));
+						const bool bGrid = Layer && Layer->ShouldUseArmedDirectionalLocomotion(Fallback.Get());
+						const float Direction = Layer ? Layer->GetArmedLocomotionDirection() : 0.f;
+						State.Strafe = FString::Printf(TEXT(" target=%s team=%d lock=%d grid=%d direction=%.1f speed=%.1f"),
+							*GetNameSafe(Target), Team, bLock, bGrid, Direction, Mage->GetVelocity().Size2D());
+						State.bSeen = Team == 1 && bLock && bGrid &&
+							FMath::Abs(Direction - 90.f) < 30.f;
+					}
+				}
+				else State.bSeen |= Montage && Montage->GetFName() == FName(Action.Name);
+				if (Action.Kind == EKind::Spell)
+				{
+					for (TActorIterator<ARPGElementSpell> It(&World); It; ++It)
+					{
+						if (!It->HasActorBegunPlay() || It->GetInstigator() != Mage) continue;
+						if (!It->GetIsReplicated() || It->HasAuthority() != bServer) return false;
+						if (It->GetSpell() == Action.Spell) State.Spells.Add(FObjectKey(*It));
+						if (It->GetSpell() == ERPGElementSpell::Fusion) State.Bursts.Add(FObjectKey(*It));
+					}
+				}
+				if (Action.Kind != EKind::Bolt) continue;
 				for (TActorIterator<ARPGFireBoltProjectile> It(&World); It; ++It)
 				{
-					if (It->GetInstigator() != Mages[Index].Get() || It->IsHidden() || !It->HasActorBegunPlay()) continue;
+					if (It->GetInstigator() != Mage || It->IsHidden() || !It->HasActorBegunPlay()) continue;
 					if (!It->GetIsReplicated() || !It->IsReplicatingMovement() || It->HasAuthority() != bServer
 						|| It->GetActorEnableCollision() != bServer) return false;
-					if (Flight.Samples++ == 0)
+					if (State.Samples++ == 0)
 					{
-						Flight.Start = It->GetActorLocation();
-						Flight.FirstDistance = FVector::Dist2D(Flight.Start, Mages[Index]->GetActorLocation());
+						State.Start = It->GetActorLocation();
+						State.FirstDistance = FVector::Dist2D(State.Start, Mage->GetActorLocation());
 					}
-					Flight.Bolts.Add(FObjectKey(*It));
-					Flight.Distance = FMath::Max(Flight.Distance, FVector::Dist2D(Flight.Start, It->GetActorLocation()));
+					State.Bolts.Add(FObjectKey(*It));
+					State.Distance = FMath::Max(State.Distance, FVector::Dist2D(State.Start, It->GetActorLocation()));
 				}
 			}
 			return true;
 		}
 
-		void Verify(bool bServer)
+		bool Verify(bool bServer)
 		{
+			const auto& Action = Steps[Step];
 			bool bPass = true;
-			Evidence += FString::Printf(TEXT(" maxTickMs=%.1f"), MaxTickGap * 1000.);
+			Evidence += FString::Printf(TEXT(" %s=%s maxTickMs=%.1f"), Action.Name, *Action.Key.ToString(), MaxTickGap * 1000.);
 			for (int32 Index = 0; Index < 2; ++Index)
 			{
-				const auto& Flight = Flights[Index];
-				Evidence += FString::Printf(TEXT(" %s[%d] montage=%d bolts=%d samples=%d first=%.1f travel=%.1f"),
-					Mages[Index]->IsLocallyControlled() ? TEXT("local") : TEXT("remote"), Index,
-					Flight.bMontage, Flight.Bolts.Num(), Flight.Samples, Flight.FirstDistance, Flight.Distance);
-				bPass &= Flight.bMontage && Flight.Bolts.Num() == 1 && Flight.Distance > 120.;
+				const auto* Mage = Mages[Index].Get();
+				const auto& State = Observations[Index];
+				if (!Mage) return false;
+				const double Travel = FVector::Dist2D(State.Initial, Mage->GetActorLocation());
+				Evidence += FString::Printf(TEXT(" %s[%d] seen=%d"), Mage->IsLocallyControlled() ? TEXT("local") : TEXT("remote"),
+					Index, State.bSeen);
+				bPass &= State.bSeen;
+				if (Action.Kind == EKind::Spell)
+				{
+					Evidence += FString::Printf(TEXT(" spells=%d fusion=%d"), State.Spells.Num(), State.Bursts.Num());
+					bPass &= State.Spells.Num() == 1 && State.Bursts.Num() == (Action.Spell == ERPGElementSpell::FireZone ? 1 : 0);
+				}
+				if (Action.Kind == EKind::Bolt)
+				{
+					Evidence += FString::Printf(TEXT(" bolts=%d samples=%d first=%.1f travel=%.1f"),
+						State.Bolts.Num(), State.Samples, State.FirstDistance, State.Distance);
+					bPass &= State.Bolts.Num() == 1 && State.Distance > 120.;
+				}
+				if (Action.Kind == EKind::Jump)
+				{
+					Evidence += FString::Printf(TEXT(" peak=%.1f"), State.Peak);
+					bPass &= Mage->GetCharacterMovement()->IsMovingOnGround();
+				}
+				if (Action.Kind == EKind::Roll || Action.Kind == EKind::Strafe)
+				{
+					Evidence += FString::Printf(TEXT(" travel=%.1f"), Travel);
+					if (Action.Kind == EKind::Strafe && Mage->IsLocallyControlled())
+						Evidence += State.Strafe;
+					bPass &= Travel > (Action.Kind == EKind::Roll ? 100. : 30.);
+				}
+				if (Action.Kind == EKind::Draw || Action.Kind == EKind::Stow)
+				{
+					const auto* Loadout = Mage->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+					bPass &= Loadout && Loadout->GetCarryState() == (Action.Kind == EKind::Draw ?
+						ERPGWeaponCarryState::Drawn : ERPGWeaponCarryState::Stowed);
+				}
 				if (bServer)
 				{
-					if (!Targets[Index].IsValid()) return Finish(TEXT("FAIL lost target"));
+					if (!Targets[Index].IsValid()) return false;
 					const float Damage = HP[Index] - Targets[Index]->Attributes()->GetCurrentHealth();
 					Evidence += FString::Printf(TEXT(" damage=%.1f"), Damage);
-					bPass &= Damage == 25.f && !Mages[Index]->GetRPGAbilitySystemComponent()->GetAnimatingAbility();
+					bPass &= Damage == Action.Damage && !Mage->GetRPGAbilitySystemComponent()->GetAnimatingAbility();
 				}
 			}
-			Finish(bPass ? TEXT("PASS") : TEXT("FAIL result"));
+			return bPass;
+		}
+
+		void BeginStep(UWorld& World)
+		{
+			++Step;
+			Start = World.GetTimeSeconds();
+			PreviousTick = FPlatformTime::Seconds();
+			MaxTickGap = 0.;
+			bPressed = false;
+			bReleased = false;
+			for (int32 Index = 0; Index < 2; ++Index)
+			{
+				Observations[Index] = FObservation{};
+				Observations[Index].Initial = Mages[Index]->GetActorLocation();
+			}
 		}
 
 		void Server(UWorld& World)
@@ -227,13 +358,14 @@ namespace RPGElementalistNetwork
 					if (!Equip(*Mage.Get())) return Finish(TEXT("FAIL equip"));
 					auto* Target = RPGElementalistTest::SpawnTarget(*Mage.Get());
 					if (!Target) return Finish(TEXT("FAIL target"));
-					HP[Targets.Num()] = Target->Attributes()->GetCurrentHealth();
+					// These damage meters use a server-only AI controller for team identity.
+					// Never offer a client a second, teamless lock candidate.
+					Target->SetReplicates(false);
 					Targets.Add(Target);
 				}
 			}
-			if (!bPressed)
+			if (Step < 0)
 			{
-				// Equipment reconciliation finishes before the soft weapon class streams in.
 				for (const auto& Mage : Mages)
 					if (!Mage->GetRPGAbilitySystemComponent()->FindAbilitySpecFromClass(URPGFireBoltAbility::StaticClass()))
 					{
@@ -243,12 +375,41 @@ namespace RPGElementalistNetwork
 				if (!Has(TEXT("one.ready")) || !Has(TEXT("two.ready")) || !ReadyToSample()) return;
 				if (!Start) Start = World.GetTimeSeconds();
 				if (World.GetTimeSeconds() - Start < 1.) return;
-				Start = World.GetTimeSeconds();
-				bPressed = true;
-				Write(TEXT("go"));
 			}
-			if (!Observe(World, true)) return Finish(TEXT("FAIL server projectile authority or collision"));
-			if (World.GetTimeSeconds() - Start >= 4.) Verify(true);
+			else
+			{
+				if (!Observe(World, true)) return Finish(TEXT("FAIL server observation"));
+				if (World.GetTimeSeconds() - Start < Steps[Step].Seconds) return;
+				if (!Verify(true)) return Finish(TEXT("FAIL server result"));
+				if (Step + 1 == UE_ARRAY_COUNT(Steps)) return Finish(TEXT("PASS"));
+			}
+			BeginStep(World);
+			for (int32 Index = 0; Index < 2; ++Index)
+			{
+				HP[Index] = Targets[Index]->Attributes()->GetCurrentHealth();
+				const FVector Location = Observations[Index].Initial + Mages[Index]->GetActorForwardVector() * Steps[Step].Range;
+				if (Steps[Step].Kind == EKind::Stow)
+				{
+					// Use an actual NPC capsule and its replicated encounter team for the
+					// lock-on phase. Allow replication to settle during the idle interval.
+					Targets[Index]->SetActorEnableCollision(false);
+					const FTransform Spawn(Location);
+					auto* Enemy = World.SpawnActorDeferred<ARPGNonPlayerCharacter>(ARPGNonPlayerCharacter::StaticClass(),
+						Spawn, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+					if (!Enemy) return Finish(TEXT("FAIL lock target"));
+					// This stationary target has no NPC AI startup data.
+					Enemy->AutoPossessAI = EAutoPossessAI::Disabled;
+					Enemy->ConfigureEncounterSummon(1);
+					Enemy->bAlwaysRelevant = true;
+					Enemy->FinishSpawning(Spawn);
+					auto* ASC = Enemy->GetRPGAbilitySystemComponent();
+					ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxHealthAttribute(), 100.f);
+					ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 100.f);
+					Enemy->ForceNetUpdate();
+				}
+				else Targets[Index]->SetActorLocation(Location);
+			}
+			Write(FString::Printf(TEXT("go%d"), Step));
 		}
 
 		bool ResolveInput(ARPGPlayer& Player, APlayerController& PC)
@@ -260,11 +421,16 @@ namespace RPGElementalistNetwork
 			if (!Input || !IMC || IMC->GetFName() != TEXT("IMC_Staff")) return Waiting(TEXT("staff input context"));
 			if (!Player.GetRPGAbilitySystemComponent()->FindAbilitySpecFromClass(URPGFireBoltAbility::StaticClass()))
 				return Waiting(TEXT("weapon ability replication"));
-			return IMC->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& Mapping)
+			for (const auto& Action : Steps)
 			{
-				return Mapping.Key == EKeys::LeftMouseButton && Mapping.Action && Mapping.Action->GetFName() == TEXT("IA_LightAttack_Weapon")
-					&& Input->QueryKeysMappedToAction(Mapping.Action.Get()).Contains(Mapping.Key);
-			}) || Waiting(TEXT("left mouse mapping"));
+				if (!Action.Input) continue;
+				if (!IMC->GetMappings().ContainsByPredicate([&](const FEnhancedActionKeyMapping& Mapping)
+				{
+					return Mapping.Key == Action.Key && Mapping.Action && Mapping.Action->GetFName() == FName(Action.Input)
+						&& Input->QueryKeysMappedToAction(Mapping.Action.Get()).Contains(Mapping.Key);
+				})) return Waiting(Action.Input);
+			}
+			return true;
 		}
 
 		void Client(UWorld& World)
@@ -275,30 +441,48 @@ namespace RPGElementalistNetwork
 			if (!bReady)
 			{
 				if (!ResolveInput(*Local, *PC) || !ReadyToSample()) return;
+				// NullRHI never renders the mesh. Evaluate its linked pose as a visible
+				// client would, while keeping normal input, targeting and movement.
+				Local->GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+				Fallback.Reset(LoadObject<UBlendSpace>(nullptr, TEXT("/Game/Blueprints/Character/Player/Anim/BlendSpace/BS_Unarmed.BS_Unarmed")));
+				if (!Fallback.IsValid()) return Finish(TEXT("FAIL public gait"));
 				Write(Role + TEXT(".ready"));
 				bReady = true;
 			}
-			auto Send = [PC](EInputEvent Event)
+			auto Send = [PC](const FKey& Key, EInputEvent Event)
 			{
+				UE_LOG(LogTemp, Display, TEXT("Elementalist network key=%s down=%d"), *Key.ToString(), Event == IE_Pressed);
 				PC->InputKey(FInputKeyEventArgs(nullptr, IPlatformInputDeviceMapper::Get().GetDefaultInputDevice(),
-					EKeys::LeftMouseButton, Event, Event == IE_Pressed ? 1.f : 0.f, false, FPlatformTime::Cycles64()));
+					Key, Event, Event == IE_Pressed ? 1.f : 0.f, false, FPlatformTime::Cycles64()));
 			};
-			if (!bPressed)
+			if (Step >= 0)
 			{
-				if (!Has(TEXT("go"))) return;
-				Start = World.GetTimeSeconds();
-				PreviousTick = FPlatformTime::Seconds();
-				Send(IE_Pressed);
-				bPressed = true;
+				const auto& Action = Steps[Step];
+				const double Elapsed = World.GetTimeSeconds() - Start;
+				const bool bRoll = Action.Kind == EKind::Roll;
+				if (!bPressed && Elapsed >= (bRoll ? .22 : 0.))
+				{
+					if (Action.Key.IsValid()) Send(Action.Key, IE_Pressed);
+					bPressed = true;
+				}
+				if (!bReleased && Elapsed >= (bRoll ? .55 : Action.Kind == EKind::Strafe ? 1. : .16))
+				{
+					if (Action.Key.IsValid()) Send(Action.Key, IE_Released);
+					if (bRoll) Send(EKeys::W, IE_Released);
+					bReleased = true;
+				}
+				if (!Observe(World, false)) return Finish(TEXT("FAIL client observation"));
 			}
-			if (!bReleased && World.GetTimeSeconds() - Start >= .16)
+			const bool bFinal = Step + 1 == UE_ARRAY_COUNT(Steps);
+			if (!Has(bFinal ? FString(TEXT("server.result")) : FString::Printf(TEXT("go%d"), Step + 1))) return;
+			if (Step >= 0 && (!bReleased || !Verify(false))) return Finish(TEXT("FAIL local/remote result"));
+			if (bFinal) return Finish(TEXT("PASS"));
+			BeginStep(World);
+			if (Steps[Step].Kind == EKind::Roll)
 			{
-				Send(IE_Released);
-				bReleased = true;
-				Evidence += TEXT("LeftMouseButton pressed/released");
+				Send(EKeys::W, IE_Pressed);
+				Evidence += TEXT(" W+");
 			}
-			if (!Observe(World, false)) return Finish(TEXT("FAIL client projectile authority or collision"));
-			if (bReleased && Has(TEXT("server.result"))) Verify(false);
 		}
 
 		bool Tick(float)

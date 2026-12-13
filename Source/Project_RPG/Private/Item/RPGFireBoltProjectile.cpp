@@ -4,7 +4,7 @@
 #include "AI/RPGBossThreatComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
-#include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
+#include "Ability/Player/RPGFireBoltAbility.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -17,7 +17,6 @@
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "Engine/StaticMesh.h"
-#include "EngineUtils.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -77,18 +76,9 @@ void ARPGFireBoltProjectile::InitializeShot(APawn& Source, ARPGPlayerWeapon& Wea
 	const FGameplayEffectSpecHandle& DamageSpec)
 {
 	if (!Source.HasAuthority() || GetInstigator() != &Source) return;
-	SourceLifetime = FRPGApprovedHitContext(&Source, &Source);
-	ShotWeapon = &Weapon;
-	ShotController = Source.GetController();
-	GrantHandle = Handle;
+	Origin = FRPGElementCast(Source, Weapon, Handle);
 	ProjectileDamageEffectSpecHandle = DamageSpec;
-	for (TActorIterator<APawn> It(Source.GetWorld()); It; ++It)
-	{
-		const auto* Boss = It->FindComponentByClass<URPGBossAIComponent>();
-		auto* Threat = It->FindComponentByClass<URPGBossThreatComponent>();
-		if (Boss && Threat && Boss->GetBossState().EncounterState == ERPGBossEncounterState::InCombat)
-			BossEncounters.Add(Threat, Boss->GetBossState().EncounterId);
-	}
+	bFused = URPGFireBoltAbility::AdvanceFusion(Source, Weapon, true);
 }
 
 void ARPGFireBoltProjectile::BeginPlay()
@@ -96,7 +86,7 @@ void ARPGFireBoltProjectile::BeginPlay()
 	if (HasAuthority())
 	{
 		ProjectileCollisionBox->IgnoreActorWhenMoving(GetInstigator(), true);
-		if (auto* Weapon = ShotWeapon.Get()) ProjectileCollisionBox->IgnoreActorWhenMoving(Weapon, true);
+		if (auto* Weapon = Origin.Weapon.Get()) ProjectileCollisionBox->IgnoreActorWhenMoving(Weapon, true);
 	}
 	else
 	{
@@ -157,29 +147,29 @@ void ARPGFireBoltProjectile::Tick(float DeltaSeconds)
 bool ARPGFireBoltProjectile::ApplyDamageFromImpact(APawn* Target, const FHitResult& ServerHit)
 {
 	auto* Source = GetInstigator();
-	auto* Weapon = ShotWeapon.Get();
-	const auto* ASC = IsValid(Source) ? UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Source) : nullptr;
-	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(GrantHandle) : nullptr;
-	const auto* Equipment = IsValid(Source) ? Source->FindComponentByClass<URPGAuthoritativeEquipmentComponent>() : nullptr;
-	FRPGEquipmentSnapshot Snapshot;
-	if (!HasAuthority() || !IsValid(Target) || !SourceLifetime.IsCurrent(Source, Source) || !ShotController.IsValid()
-		|| Source->GetController() != ShotController.Get() || !IsValid(Weapon) || Weapon->GetOwner() != Source
-		|| Weapon->GetWeaponType() != ERPGGladiatorWeaponType::Staff
-		|| !Spec || Spec->PendingRemove || Spec->SourceObject.Get() != Weapon
-		|| !Equipment || !Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot) || Snapshot.EquippedActor != Weapon
-		|| !ProjectileDamageEffectSpecHandle.IsValid())
+	if (!HasAuthority() || !IsValid(Target) || !Origin.IsCurrent(Source) || !ProjectileDamageEffectSpecHandle.IsValid())
 		return false;
 	const auto* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
 	if (!TargetASC || TargetASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible)) return false;
 
+	const FVector Impact = Target->GetActorLocation();
+	bool bApplied = false;
 	if (auto* Threat = Target->FindComponentByClass<URPGBossThreatComponent>())
 	{
-		const int32* Encounter = BossEncounters.Find(Threat);
+		const int32* Encounter = Origin.Encounters.Find(Threat);
 		float HealthDamage = 0.f;
 		bool bThreatAdded = false;
-		return Encounter && *Encounter > 0 && Threat->ApplyDamageFromServerHit(Source, ServerHit,
+		bApplied = Encounter && *Encounter > 0 && Threat->ApplyDamageFromServerHit(Source, ServerHit,
 			ProjectileDamageEffectSpecHandle, *Encounter, SecurityProfile, HealthDamage, bThreatAdded);
 	}
-	if (Target->FindComponentByClass<URPGBossAIComponent>()) return false;
-	return Super::ApplyDamageFromImpact(Target, ServerHit);
+	else if (!Target->FindComponentByClass<URPGBossAIComponent>())
+	{
+		bApplied = Super::ApplyDamageFromImpact(Target, ServerHit);
+	}
+	if (bApplied && bFused && Origin.IsCurrent(Source))
+	{
+		bFused = false;
+		ARPGElementSpell::Release(*Source, Origin, ERPGElementSpell::Fusion, FTransform(Impact), ProjectileDamageEffectSpecHandle);
+	}
+	return bApplied;
 }

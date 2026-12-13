@@ -1,7 +1,8 @@
 """Author the public staff on a physical private copy and check equipment on reload.
 
 Set RPG_PACK_PRIVATE_ROOT and run RPG_PACK_STAGE=meshes, then equipment once
-the local idle has been retargeted. The default stage only verifies assets.
+the local idle has been retargeted. Use upgrade on a stage-one copy.
+The default stage only verifies assets.
 """
 import json
 import os
@@ -13,7 +14,7 @@ import unreal as ue
 sys.path.insert(0, str(Path(__file__).parent))
 from BindBowLocomotionProfile import public_dependencies
 from BindElementalistLocomotion import CHILD
-from ConfigureBowBasicShot import ACTION, INPUT_ROOT, LOCK_ABILITY, mappings, weapon_mappings
+from ConfigureBowBasicShot import ACTION, INPUT_ROOT, JUMP_ACTION, LOCK_ABILITY, mappings, weapon_mappings
 from ConfigureBowEquipment import make_tag
 from ConfigureBowVisuals import Facets
 from ConfigureCommonLocomotionPack import ASSETS, load, prop, require, sample_pose, save
@@ -30,6 +31,12 @@ ABILITY = "/Script/Project_RPG.RPGFireBoltAbility"
 GAIT = "/Game/LocalRPGAnimations/Elementalist/A_Elementalist"
 CAST = "/Game/LocalRPGAnimations/Elementalist/Attack/A_FireBolt"
 DAMAGE = 25.
+CONFIG = INPUT_ROOT + "/DA_InputConfig"
+SKILLS = {"FrostWave": "RightMouseButton", "FireZone": "X", "IceSpear": "LeftShift"}
+ACTIONS = {name: INPUT_ROOT + "/IA_" + name for name in SKILLS}
+PROFILE = "/Game/LocalRPGAnimations/Elementalist/Actions/DA_ElementalistActions.DA_ElementalistActions"
+GRANTS = [("InputTag.LightAttack.GreatSword", ABILITY), ("InputTag.Toggleable.TargetLock", LOCK_ABILITY)]
+GRANTS.extend(("InputTag." + name, "/Script/Project_RPG.RPG" + name + "Ability") for name in SKILLS)
 
 
 def material():
@@ -120,19 +127,85 @@ def set_offsets(actor):
         actors.destroy_actor(preview)
 
 
-def rows():
+def rows(basic=False):
     actions = {load(ACTION), load(INPUT_ROOT + "/Actions/IA_TargetLock")}
-    return [row for row in weapon_mappings() if prop(row, "action") in actions]
+    if not basic:
+        actions.add(load(JUMP_ACTION))
+    result = [row for row in weapon_mappings() if prop(row, "action") in actions]
+    if basic:
+        return result
+    used = {prop(row, "key").export_text() for row in result}
+    for context in ("IMC_Default", "IMC_TargetLock"):
+        used.update(prop(row, "key").export_text() for row in mappings(load(INPUT_ROOT + "/" + context)))
+    for name, key_name in SKILLS.items():
+        key = ue.Key()
+        require(key.import_text(key_name) and key.export_text() not in used, "Conflicting key " + key_name)
+        used.add(key.export_text())
+        row = ue.EnhancedActionKeyMapping()
+        row.set_editor_property("action", load(ACTIONS[name]))
+        row.set_editor_property("key", key)
+        result.append(row)
+    return result
+
+
+def register_actions():
+    config = load(CONFIG)
+    entries = list(prop(config, "ability_input_actions"))
+    changed = False
+    for name, path in ACTIONS.items():
+        tag = "InputTag." + name
+        matches = [e for e in entries if prop(e, "input_tag").export_text() == make_tag(tag).export_text()]
+        if matches or ASSETS.does_asset_exist(path):
+            require(len(matches) == 1 and prop(matches[0], "input_action") == load(path), "Existing binding " + name)
+            continue
+        factory = ue.InputAction_Factory()
+        factory.set_editor_property("input_action_class", ue.InputAction)
+        action = create(path, ue.InputAction, factory)
+        save(action)
+        entry = ue.WarriorInputActionConfig()
+        require(entry.import_text(f'(InputTag=(TagName="{tag}"),InputAction="{action.get_path_name()}",'
+                                  'bShowInInputOptionMenu=False)'), "Cannot register " + name)
+        entries.append(entry)
+        changed = True
+    if changed:
+        config.set_editor_property("ability_input_actions", entries)
+        save(config)
+
+
+def bind(bp, context, upgrade):
+    root = guard(root_env="RPG_PACK_PRIVATE_ROOT")
+    for path in (ACTOR, CONTEXT, CONFIG, *ACTIONS.values()):
+        output = root / "Content" / (path[6:] + ".uasset")
+        require(output.resolve() == output, "Refusing linked output " + path)
+    actor = ue.get_default_object(bp.generated_class())
+    data = prop(actor, "player_weapon_data")
+    if upgrade:
+        require(prop(data, "weapon_input_mapping_context") == context and not prop(actor, "OptionalActionProfilePath")
+                and [prop(g, "ability_to_grant").get_path_name() for g in prop(data, "default_weapon_abilities")]
+                == [ABILITY, LOCK_ABILITY] and sorted(m.export_text() for m in mappings(context))
+                == sorted(m.export_text() for m in rows(True)), "Expected stage-one staff")
+    register_actions()
+    actor.set_editor_property("OptionalActionProfilePath", PROFILE)
+    grants = []
+    for tag, path in GRANTS:
+        grant = ue.RPGPlayerAbilitySet()
+        cls = ue.load_class(None, path)
+        require(cls and grant.import_text(f'(InputTag=(TagName="{tag}"),AbilityToGrant="{path}")')
+                and prop(grant, "ability_to_grant") == cls, "Missing staff ability " + path)
+        grants.append(grant)
+    data.set_editor_property("default_weapon_abilities", grants)
+    actor.set_editor_property("player_weapon_data", data)
+    group = prop(context, "default_key_mappings")
+    group.set_editor_property("mappings", rows())
+    context.set_editor_property("default_key_mappings", group)
+    save(context)
+    save(bp)
 
 
 def equipment():
     guard(ACTOR, ITEM, CONTEXT, root_env="RPG_PACK_PRIVATE_ROOT")
     context = ASSETS.duplicate_asset(INPUT_ROOT + "/IMC_GreatSword", CONTEXT)
     context.set_editor_property("mapping_profile_overrides", {})
-    group = prop(context, "default_key_mappings")
-    group.set_editor_property("mappings", rows())
-    context.set_editor_property("default_key_mappings", group)
-    save(context)
 
     factory = ue.BlueprintFactory()
     factory.set_editor_property("parent_class", ue.RPGPlayerWeapon.static_class())
@@ -153,19 +226,11 @@ def equipment():
     data = prop(actor, "player_weapon_data")
     data.set_editor_property("weapon_anim_layer_to_link", load(CHILD).generated_class())
     data.set_editor_property("weapon_input_mapping_context", context)
-    grants = []
-    for tag, path in (("InputTag.LightAttack.GreatSword", ABILITY), ("InputTag.Toggleable.TargetLock", LOCK_ABILITY)):
-        grant = ue.RPGPlayerAbilitySet()
-        cls = ue.load_class(None, path)
-        require(cls and grant.import_text(f'(InputTag=(TagName="{tag}"),AbilityToGrant="{path}")')
-                and prop(grant, "ability_to_grant") == cls, "Missing staff ability " + path)
-        grants.append(grant)
-    data.set_editor_property("default_weapon_abilities", grants)
     damage = prop(data, "weapon_base_damage")
     damage.set_editor_property("value", DAMAGE)
     data.set_editor_property("weapon_base_damage", damage)
     actor.set_editor_property("player_weapon_data", data)
-    save(bp)
+    bind(bp, context, False)
 
     item = create(ITEM, ue.RPGItemDefinition, ue.DataAssetFactory())
     item.set_editor_property("item_tag", make_tag(TAG))
@@ -195,11 +260,17 @@ def verify():
     require(prop(data, "weapon_anim_layer_to_link") == load(CHILD).generated_class()
             and prop(data, "weapon_input_mapping_context") == context
             and abs(prop(prop(data, "weapon_base_damage"), "value") - DAMAGE) < .001, "Wrong staff data")
-    require([prop(g, "ability_to_grant").get_path_name() for g in prop(data, "default_weapon_abilities")] == [ABILITY, LOCK_ABILITY]
+    require(prop(actor, "OptionalActionProfilePath") == PROFILE
+            and [(prop(g, "input_tag").export_text(), prop(g, "ability_to_grant").get_path_name())
+                 for g in prop(data, "default_weapon_abilities")] == [(make_tag(t).export_text(), p) for t, p in GRANTS]
             and sorted(m.export_text() for m in mappings(context)) == sorted(m.export_text() for m in rows()),
             "Wrong staff grants or bindings")
     registry = ue.AssetRegistryHelpers.get_asset_registry()
-    packages = (STAFF, AMBER, ACTOR, ITEM, CONTEXT)
+    entries = prop(load(CONFIG), "ability_input_actions")
+    for name, path in ACTIONS.items():
+        entry, = [e for e in entries if prop(e, "input_tag").export_text() == make_tag("InputTag." + name).export_text()]
+        require(prop(entry, "input_action") == load(path), "Wrong action " + name)
+    packages = (STAFF, AMBER, ACTOR, ITEM, CONTEXT, CONFIG, *ACTIONS.values())
     registry.scan_paths_synchronous(sorted({path.rsplit("/", 1)[0] for path in packages}), True)
     for package in packages:
         require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack"))
@@ -236,6 +307,8 @@ if __name__ == "__main__":
     if stage != "meshes":
         if stage == "equipment":
             equipment()
+        elif stage == "upgrade":
+            bind(load(ACTOR), load(CONTEXT), True)
         report = verify()
         if os.environ.get("RPG_PACK_PROOF"):
             Path(os.environ["RPG_PACK_PROOF"]).write_text(json.dumps(report, indent=2), encoding="utf-8")

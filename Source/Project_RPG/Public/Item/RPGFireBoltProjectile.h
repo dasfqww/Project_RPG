@@ -1,12 +1,10 @@
 #pragma once
 
 #include "Item/RPGProjectileBase.h"
-#include "Combat/RPGApprovedHitContext.h"
-#include "GameplayAbilitySpecHandle.h"
+#include "Item/RPGElementSpell.h"
 #include "RPGFireBoltProjectile.generated.h"
 
 class ARPGPlayerWeapon;
-class URPGBossThreatComponent;
 class UStaticMeshComponent;
 class UNiagaraSystem;
 struct FStreamableHandle;
@@ -42,9 +40,6 @@ private:
 	FVector HandOffset = FVector::ZeroVector;
 	float LaunchTime = 0.f;
 
-	FRPGApprovedHitContext SourceLifetime;
-	TWeakObjectPtr<ARPGPlayerWeapon> ShotWeapon;
-	TWeakObjectPtr<AController> ShotController;
-	FGameplayAbilitySpecHandle GrantHandle;
-	TMap<TWeakObjectPtr<URPGBossThreatComponent>, int32> BossEncounters;
+	FRPGElementCast Origin;
+	bool bFused = false;
 };

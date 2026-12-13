@@ -26,6 +26,9 @@ public:
 
 	static UAnimMontage* ResolveLocalMontage();
 
+	/** The basic staff grant owns one server-only chain across the four spells. */
+	static bool AdvanceFusion(APawn& Source, ARPGPlayerWeapon& Weapon, bool bFire);
+
 private:
 	static ARPGPlayerWeapon* ResolveWeapon(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info);
 	UFUNCTION()
@@ -42,4 +45,9 @@ private:
 	TWeakObjectPtr<UAnimInstance> ReleaseAnim;
 	int32 MontageInstanceId = INDEX_NONE;
 	bool bReleaseConsumed = false;
+	FRPGApprovedHitContext ChainLifetime;
+	TWeakObjectPtr<AController> ChainController;
+	double ChainDeadline = 0.;
+	bool bLastWasFire = false;
+	bool bFusionReady = false;
 };

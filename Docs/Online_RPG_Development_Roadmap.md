@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-13 [원소술사 주문과 지팡이 동작](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md#26-원소술사-주문과-지팡이-동작). 서리 파동·화염 지대·얼음창·원소 융합, 방향 이동·구르기·점프·발도·수납, 공통 타깃 고정 아군 제외. UE 5.9 설치 48/48·미설치 7/7, 원소술사와 창방패 기사 각각 Iris 전용 서버와 두 클라이언트 9단계 통과. 팩·파생 모션 Git 제외.
+
 - [x] 2026-12-13 [원소술사 훈련 지팡이와 좌클릭 화염탄](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md#25-원소술사-지팡이와-화염탄). `DA_Item_TrainingStaff`에 전용 이동 4종·자동 수납과 서버 권위 화염탄을 연결했다. UE 5.9 설치 43/43·미설치 2/2, Iris 전용 서버와 클라이언트 2개의 양방향 입력·비행·각 25 피해 확인. 다음 주문은 서리 파동이다.
 
 - [x] 2026-12-13 [첫 보스 일반 3~4인](COOP_ARPG_DESIGN.md). FirstBossParty 프로필과 개발 로비, 인원별 입장·티켓·비공개 성장 검사를 연결했다. 기존 ChapterOne과 FirstBossDuo 설정을 유지한다. 격리 Development/Memory/Iris에서 2·3·4인 실제 입력으로 처치와 개인 정산 확인, 인원별 전투 보정은 변경하지 않았다.
@@ -1097,6 +1099,10 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| mage2-lead | 원소술사 입력·레이어·통합과 직업 회귀 | Scripts/Editor/{ConfigureElementalistEquipment,BindElementalistLocomotion}.py, Project_RPGEditorUtilities.cpp, ElementalistEquipment.ini, 공개 입력·레이어·지팡이, PlayerGameplayAbility_TargetLock.cpp·GA_Player_TargetLock, 팩 문서·12절 본인분 | UE 5.9 설치 48/48·미설치 7/7, 원소술사·기사 Iris 각각 9단계 통과. 팀 임시 총 681,066,314B 정리 | 완료. 모션 598dcbc6·타깃 고정 7391451c 원격 확인. 팀 전투 통합만 main index/ref·origin/main 순차 게시 후 원격 일치 시 해제 |
+| mage2-motion | 원소술사 주문과 이동 비교·저작 | Scripts/Editor/ConfigureElementalist{Spells,Actions,Directional}*.py, 제외 LocalRPGAnimations/Elementalist 신규 | 39종 2,101자세 비교, 신규 42개 재로드. 사본 70,768,430B 정리 | 완료·해제 |
+| mage2-combat | 서리 파동·화염 지대·얼음창·융합 | Source/Project_RPG/{Public,Private}/{Ability/Player/RPGElement*,Item/RPGElement*,Ability/Player/RPGFireBoltAbility,Item/RPGFireBoltProjectile} | UE 5.9 자동화 주문 5종·서버 판정 확인 | 완료·해제 |
+| mage2-test | 원소술사 자동화·Iris 서버와 2인 | Source/Project_RPG/Private/Tests/RPGElementalist*, Scripts/Tests/RunElementalistNetwork.py | Iris 양방향 입력 9단계, 서버·두 클라 종료 0, 사본 4,296,976B 정리 | 완료·해제 |
 | berserker-pelvis-1213 | 버서커 전투 대기 골반을 위에서 본 시계 방향으로 30도 회전 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | 상체 로컬 자세 유지, 양다리와 손 IK 보정. UE 5.9 재로드 원본·압축 121키에서 오른발 52cm 전방, 발 이동 0.002mm 미만, 양손 높이·그립과 4초 루프 일치. Saved/BuildChecks/BerserkerPelvis59에 GIF·전후 비교·요약 보관 | 12/13 검증 완료. 임시 729,061,445바이트 정리 및 검증 예약 해제. 두 경로 본인분만 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | berserker-hands-1213 | 버서커 전투 대기에서 왼손을 중심으로 양손 높이 미세 조정 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE 5.9 재로드 121키에서 왼손 3.13~3.16cm·오른손 2.25cm 하향. 뒤쪽 방향과 양손 그립·152개 트랙·4초 루프 유지. Saved/BuildChecks/BerserkerHands59에 두 시점 GIF·전후 비교·요약 보관 | 12/13 검증 완료. 임시 915,944,066바이트 정리, 검증 예약 해제. 본인 두 경로만 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | job-party-1213 | 기존 1·2인 유지, 첫 보스 3~4인 개발 프로필·로비·다인 Iris 연결 | Backend/ProjectRpg.Backend/{ProjectRpg.Backend.csproj,Configuration/DungeonDevelopmentProfiles.cs,DevelopmentProfiles/FirstBossParty.json}, Backend/ProjectRpg.Backend.ContentProfileTests/{FirstBossDuoTests,Program}.cs, Source/Project_RPG/Private/{UI/Lobby/RPGOnlineLobby{DevelopmentProfile.h,DevelopmentProfile.cpp,DungeonSelection.cpp},Tests/{RPGDungeonSelectionTests,RPGCharacterProgressionRestoreE2E}.cpp}, Scripts/Tests/RunFirstBossDuo.py, Docs/COOP_ARPG_DESIGN.md와 12절 본인분 | C:/UE5/JobStream59 사본·별도 빌드·Iris/Memory·자동 정리, Saved/BuildChecks/JobStream59 | UE5.9 빌드·로비 7건·.NET9 Release HTTP 및 전용 서버 3·4인 입장·처치·정산 통과. 사본과 별도 빌드 폐기(콘텐츠 약 17.6GB 및 빌드 출력). 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |
