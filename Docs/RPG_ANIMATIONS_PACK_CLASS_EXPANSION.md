@@ -335,3 +335,42 @@ UE 5.9 장비 자동화에서 실제 아이템 정의로 장착 요청을 처리
 `ConfigureSpearShieldThrust.py`는 로컬 시퀀스와 `UpperBodySlot` 몽타주를 만들고 `ConfigureSpearThrustInput.py`는 공개 장비에 입력과 능력을 연결한다. 몽타주를 설치하지 않은 환경에서는 찌르기 입력이 발동하지 않는다.
 
 UE 5.9 정상 에디터 빌드에서 설치본 자동화 26개가 통과했다. 기사 검사에서는 경공격 입력 태그로 몽타주가 재생되고 앞쪽 적의 HP가 한 번 감소했다. 뒤쪽 적, 시야 차단, 사거리 밖, 적중 전 취소 및 무기 교체도 검사했다. 궁수·대검 애니메이션과 장비 로드아웃 회귀를 같은 실행에 포함했다.
+
+
+## 23. 창방패 기사 방패 자세와 전투 동작
+
+훈련 장비를 착용하면 장비 로드아웃이 GAS 능력과 `IMC_SpearShield`를 부여한다. 공통 `DA_InputConfig`의 능력 입력은 누름과 해제·취소를 ASC에 전달한다. 장비를 교체하면 해당 입력과 능력이 회수된다. C의 공용 저스트 가드와 Q·E·F·R 및 숫자 퀵슬롯을 그대로 사용한다. 아래는 훈련 장비의 기본 수치다. 캐릭터 생성, 영구 습득·편성 및 연마는 별도의 직업 정의 작업이다.
+
+| 입력 | 동작 | 서버 판정 | 재사용 기본값 | 팩 원본과 타격 프레임(30Hz) |
+|---|---|---|---|---|
+| 우클릭 유지 | 방패 자세 | 정면 120°에서 막을 때마다 스태미나 25 소비. 다음 타격을 막을 여력이 없으면 해제 | 1초 | Shield/Idle의 Block_Idle, 2초 반복 |
+| X | 받아치기 | 처음 0.25초에 정면 공격 1회 차단 시 피해 30 → 60 | 4초 | Shield/Parry의 Parry_2_InPlace, 17 |
+| 왼쪽 Shift | 진격 찌르기 | 지상에서 전진하며 피해 40. 공중과 이동 불가 상태에서는 시작하지 않음 | 5초 | Shield/Attack_C의 Attack_C_2, 16 |
+| 휠 클릭 | 관통 연격 | 전방 두 번, 한 번에 최대 4명에게 각각 피해 20 | 6초 | Shield/Attack_B의 Attack_B_Combo_InPlace, 11·28 |
+| Z | 방벽 전개 | 2초간 자신과 근처 아군을 정면 공격에서 보호 | 10초 | Block_Start_InPlace 0.3초 후 Block_Idle 1.7초 |
+
+- 기본 찌르기를 포함한 타격마다 서버가 현재 장비, 활성 몽타주 인스턴스, 실행 수명과 가시선을 확인한다. 적중한 타격당 스태미나를 최대 15 회복한다. 관통으로 여러 명에게 맞아도 한 번만 회복한다.
+- 방어는 NPC 근접 접촉과 방어 예고 조건을 만족하는 투사체에 적용한다. 방어 불가 공격·장판·잡기에는 적용하지 않는다. 방벽은 충돌 순간 시전자 기준 전방 40cm부터 후방 240cm, 좌우 150cm 이내, 높이 차 120cm 이내이고 시야가 열린 아군을 보호한다.
+- 보유한 `/Game/RPG_Animations_Pack/Anims/Spear`에서 34개 동작 1,657개 자세와 25개 루트 궤적을 비교했다. `/Game/LocalRPGAnimations/SpearShield/Combat`의 `AM_SpearShield{Guard,Counter,Advance,Flurry,Barrier}` 중 진격만 `FullBodySlot`과 루트 모션을 쓴다. 타격 시점의 전진량은 154cm, 전체 205cm다. 실제 변위는 캐릭터 이동과 충돌이 결정한다. 나머지는 제자리 `UpperBodySlot`을 사용한다. 타격 큐는 `SpearShieldThrustHit`이다.
+
+## 24. 창방패 기사 방향 이동과 동작 전환
+
+왼쪽 Ctrl로 타깃 고정에 성공하면 공통 발도 요청과 기사 Linked AnimLayer의 8방향 이동을 쓴다. 이동 속도 0·160·400·560cm/s와 방향 -180°부터 180°까지 45° 간격으로 36개 샘플을 둔다. 측후방은 Walk·Jogging A의 실제 루트 속도를 기준으로 재생률을 맞춘다. 고정을 풀면 일반 이동으로 돌아간다.
+
+- **왼쪽 Alt 또는 게임패드 아래 버튼**으로 점프한다. 장비 컨텍스트가 기존 `IA_BowJump`를 매핑한 경우에만 입력을 허용한다. 발도 상태에서 Jump A의 정지·이동 도약, 공중 반복, 정지·걷기·달리기 착지 6개를 쓴다.
+- **이동 중 Space**로 구른다. Roll Base A의 자세를 쓰고 공통 구르기의 루트 트랙, 0.833초 길이와 노티파이를 보존한다.
+- Fight_Ready_1과 Fight_End_1이 대기 B_1의 손 위치에 연결된다. 발도·수납은 각각 1.067초이며 직접 공격 시에는 즉시 꺼낸다. 구르기·점프 4계열과 전환 4쌍의 양손 위치를 비교했다. 선택한 자세의 리타기팅 후 대기 연결부 오차는 최대 1.36cm다.
+
+### 로컬 재현
+
+공개 입력·장비·레이어는 저장소에 포함한다. 팩과 파생 모션은 Git에서 제외한다. 20~22절의 로컬 이동과 기본 찌르기가 설치된 **물리 사본**에서 `RPG_PACK_PRIVATE_ROOT`와 `RPG_KNIGHT_PRIVATE_ROOT`를 사본 프로젝트 루트로 지정한다. 각 단계 후 환경 변수를 해제하고 새 에디터에서 기본 검증 모드를 실행한다.
+
+1. `Scripts/Editor/ConfigureSpearShieldCombat.py`와 `ConfigureSpearShieldDirectional.py`를 각각 `RPG_PACK_STAGE=author`로 실행한다.
+2. `ConfigureSpearShieldActions.py`를 `RPG_KNIGHT_STAGE=author`로 실행한다. 저장 경로는 기사 폴더의 `Directional/BS_SpearShieldDirectionalPack`, `Actions/DA_SpearShieldActions`다.
+3. 공개 자산을 22절 상태에서 새로 만들 때만 `ConfigureSpearThrustInput.py`의 `RPG_KNIGHT_STAGE=bind_combat`, `BindSpearShieldLocomotion.py`의 `RPG_PACK_STAGE=bind_directional`, `ConfigureSpearShieldActions.py`의 `RPG_KNIGHT_STAGE=bind` 순으로 적용한다. 이미 연결된 자산은 기본 검증만 사용한다.
+
+### 2026-12-13 검증 범위
+
+UE 5.9 Editor의 게임 모듈 `504cd5c5`에서 기사·궁수·대검·공용 애니메이션·장비·저스트 가드 등 설치 40/40, 원본 팩과 기사 로컬 폴더를 제외한 별도 프로세스 10/10이 통과했다. 검사 시작 전 두 프로세스에 각각 `Condition failed` 14건이 있었고, 실행 결과 중 설치 10건과 미설치 1건은 경고를 포함했다. 진격 검사에는 실제 `BP_Player`의 메시 상대 회전을 적용했다. 미설치 검사는 공용 BlendSpace를 참조하는 두 노드 중 재생 시간이 진행하는 노드를 확인한다.
+
+`Scripts/Tests/RunSpearShieldNetwork.py`는 Entry 테스트 맵에서 Iris 전용 서버와 클라이언트 2개를 구동한다. 장비의 비동기 로드와 입력 복제를 기다린 뒤 양쪽 컨트롤러의 `InputKey`로 누름·뗌을 전달했다. 가드·기본 찌르기·받아치기·관통 연격·방벽·진격·점프·이동 구르기·자동 수납 9단계에서 양쪽이 자신과 상대를 관찰했다. 서버의 공격별 피해는 각각 20·60·40·40, 진격 이동은 두 플레이어 모두 197.5cm였다. 세 프로세스 오류 0건, 종료 코드 0. NPC 접촉은 테스트에서 기존 충돌 처리로 전달했다. 실제 던전 AI 전투, 렌더링과 패키지 쿠킹은 별도 검증 대상이다.

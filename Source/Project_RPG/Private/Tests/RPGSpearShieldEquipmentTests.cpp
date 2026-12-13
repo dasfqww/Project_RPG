@@ -37,7 +37,7 @@ bool FRPGSpearShieldEquipmentTest::RunTest(const FString&)
 	// Exercise the shared accepted-attack notification before this item receives its first skill.
 	F.Loadout->NotifyAttackStarted(GetDefault<URPGBowBasicShotAbility>());
 	CheckCarry(TEXT("hand_r"), TEXT("hand_l"));
-	F.Tick(625);
+	F.Tick(720);
 	TestEqual(TEXT("Idle timer finishes stowing"), F.Loadout->GetCarryState(), ERPGWeaponCarryState::Stowed);
 	CheckCarry(TEXT("WeaponBackSocket"), TEXT("WeaponBackSocket"));
 	const TWeakObjectPtr<ARPGSpearShieldWeapon> Previous(Weapon);

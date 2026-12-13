@@ -5,6 +5,11 @@
 namespace RPGGameplayTags
 {
 	/** Input Tags **/
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(InputTag_SpearGuard, "InputTag.MustBeHeld.SpearGuard");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(InputTag_SpearCounter, "InputTag.SpearCounter");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(InputTag_SpearAdvance, "InputTag.SpearAdvance");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(InputTag_SpearFlurry, "InputTag.SpearFlurry");
+	UE_DEFINE_GAMEPLAY_TAG_STATIC(InputTag_SpearBarrier, "InputTag.SpearBarrier");
 	UE_DEFINE_GAMEPLAY_TAG(InputTag_Move, "InputTag.Move");
 	UE_DEFINE_GAMEPLAY_TAG(InputTag_Look, "InputTag.Look");
 	UE_DEFINE_GAMEPLAY_TAG(InputTag_CameraZoom, "InputTag.CameraZoom");
