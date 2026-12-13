@@ -14,6 +14,10 @@ class PROJECT_RPG_API URPGAnimNotify_CustomPlaySound : public UAnimNotify_PlaySo
 {
 	GENERATED_BODY()
 public:
+	/** Optional streamed cue. Leave the inherited Sound empty for streamed notifies. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AnimNotify")
+	TSoftObjectPtr<USoundBase> StreamedSound;
+
 	virtual void Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 		const FAnimNotifyEventReference& EventReference) override;
 };

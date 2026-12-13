@@ -3,6 +3,8 @@
 #include "PlayerClass/RPGPlayerClassLoader.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Engine/AssetManager.h"
+#include "Animation/AnimMontage.h"
+#include "AnimNotify/RPGAnimNotify_CustomPlaySound.h"
 #include "Engine/Engine.h"
 #include "HAL/PlatformMemory.h"
 #include "NiagaraSystem.h"
@@ -64,7 +66,16 @@ public:
 				const auto* Binding = Asset ? Asset->FindSkill(FGameplayTag::RequestGameplayTag(
 					TEXT("Player.Ability.Skill.Charge"))) : nullptr;
 				if (Binding && Binding->Definition)
+				{
 					Effect = Binding->Definition->SkillVFX.ToSoftObjectPath();
+					const auto* Montage = Binding->Definition->SkillMontage.Get();
+					Test->TestTrue(TEXT("Charge timing retains its streamed sound notify"), Montage &&
+						Montage->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& Event)
+						{
+							const auto* Audio = Cast<URPGAnimNotify_CustomPlaySound>(Event.Notify);
+							return Audio && !Audio->Sound && !Audio->StreamedSound.IsNull();
+						}));
+				}
 				Test->TestTrue(TEXT("Remaining player receives the requested class"), Asset && Asset->GetPrimaryAssetId() == Id);
 			}));
 			Test->TestEqual(TEXT("Two consumers share one stream"), ActiveHandles(), Baseline + 1);
@@ -109,7 +120,7 @@ private:
 		const auto Memory = FPlatformMemory::GetStats();
 		UE_LOG(LogTemp, Display, TEXT("JOB_STREAM %s GamePackages=%d UsedPhysical=%llu PeakPhysical=%llu Effect=%d"),
 			Stage, GamePackages, static_cast<uint64>(Memory.UsedPhysical), static_cast<uint64>(Memory.PeakUsedPhysical),
-			Effect.ResolveObject() != nullptr);
+			Effect.IsValid() ? int32(Effect.ResolveObject() != nullptr) : INDEX_NONE);
 	}
 	FSoftObjectPath Effect;
 	TSharedPtr<FRPGSkillAssetLease> Lease;
