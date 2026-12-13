@@ -1081,6 +1081,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| berserker-right-1213 | 버서커 대검 전투 대기 자세를 오른발 앞으로 변경 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 이 표 본인 행 | 오른발 52cm 전방, 골반·척추·무릎·발 IK 조정. UE5.9 재로드 원본·압축 121키에서 양손 그립과 손가락 상대 자세 유지, 발 이동 0.002mm 미만, 161본 루프 일치. Saved/BuildChecks/BerserkerRightLead59에 전신 GIF 80프레임과 요약 보관 | 12/13 완료. 임시 828,658,903바이트 정리, 검증 예약 해제. 두 경로 본인분만 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | throne-world-1213 | 결선 C [무릎 위의 왕좌](THRONE_WORLD_SETTING.md) 설정집과 본편 1판 | Docs/THRONE_WORLD_SETTING.md·Docs/WORLDBUILDING_WEBTOON_STUDY.md 선택 안내 및 본인 행 | 본편 7장·설정 인과·상대 링크 12개·표 7개 확인. 문서 전용, 임시 파일 없음 | 집필 완료. 본인 변경만 main index/ref·origin/main 순차 게시 예약. 원격 일치 시 해제 |
 | world-study-1212 | 웹툰 15편 연구와 신규 세계관 6안·결선 3안 | [세계관 후보와 작품별 분석](WORLDBUILDING_WEBTOON_STUDY.md) 및 이 표 본인 행만 | 공개 출처 26개 대조·내부 링크 3개·표 6개·후보 수 확인. 문서 전용, 임시 파일 없음 | 검토 완료, 채택 전. 두 경로의 본인 변경만 main index/ref·origin/main 순차 게시 예약. 원격 반영 시 해제 |
 | coop-dungeon-start-1212 | 첫 보스 전용 서버 초기 로드가 세션 시작·멤버 조회 HTTP 제한 시간을 소모하는 결함 수정 | Source/Project_RPG/Private/GameMode/RPGGameModeBase.cpp Scripts/Tests/RunFirstBossDuo.py Docs/Online_RPG_Steam_Architecture.md 및 12절 본인 행·항목 | UE5.9 4/4·관련 자동화 13/13, .NET9 Release, 동일 DLL 64dc049f 첫 보스 2인과 기존 1인 Iris HTTP 시간 초과 0·오류 0·전원 종료 0. 임시 38,299,476B 정리, BootDuo·BootSolo 요약 | 검증 완료. 본인 기능만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 자동 해제 |
