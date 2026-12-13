@@ -65,15 +65,15 @@ namespace RPGLootPresentation
 URPGLootPresentationComponent::URPGLootPresentationComponent()
 {
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flare(
-		TEXT("/Game/DrapEffet/Integration/M_LootLaunchFlash.M_LootLaunchFlash"));
+		TEXT("/Game/Effects/Packs/DrapEffet/Integration/M_LootLaunchFlash.M_LootLaunchFlash"));
 	LaunchFlareMaterial = Flare.Object;
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
 	SoundConcurrency = TSoftObjectPtr<USoundConcurrency>(FSoftObjectPath(
-		TEXT("/Game/DrapEffet/Integration/SC_LootDrops.SC_LootDrops")));
+		TEXT("/Game/Effects/Packs/DrapEffet/Integration/SC_LootDrops.SC_LootDrops")));
 	CollectedSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		TEXT("/Game/Interface_And_Item_Sounds/Cues/Abstract_Pop_01_Cue.Abstract_Pop_01_Cue")));
+		TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/Abstract_Pop_01_Cue.Abstract_Pop_01_Cue")));
 }
 
 void URPGLootPresentationComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -188,13 +188,13 @@ void URPGLootPresentationComponent::LoadPresentationAssets()
 	LoadedRarity = DropRarity;
 	const FString EffectName = DefaultEffectName(DropRarity).ToString();
 	ResolvedEffect = GroundEffect.IsNull() ? TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
-		FString::Printf(TEXT("/Game/DrapEffet/VFX/%s.%s"), *EffectName, *EffectName))) : GroundEffect;
+		FString::Printf(TEXT("/Game/Effects/Packs/DrapEffet/VFX/%s.%s"), *EffectName, *EffectName))) : GroundEffect;
 	const FString Cue = RPGLootPresentation::LandingCue(DropRarity);
 	ResolvedLandingSound = LandingSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
+		FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
 	const FString StartCue = RPGLootPresentation::LaunchCue(DropRarity);
 	ResolvedLaunchSound = LaunchSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
+		FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
 	TArray<FSoftObjectPath> Paths = {ResolvedEffect.ToSoftObjectPath(), ResolvedLandingSound.ToSoftObjectPath(),
 		ResolvedLaunchSound.ToSoftObjectPath()};
 	if (!CollectedSound.IsNull()) Paths.Add(CollectedSound.ToSoftObjectPath());

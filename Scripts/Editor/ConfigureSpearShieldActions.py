@@ -90,7 +90,7 @@ def verify(bound=True):
         require(verify_layer()["jump"], "Missing jump branch")
         actor = ue.get_default_object(load(ACTOR).generated_class())
         require(prop(actor, "OptionalActionProfilePath") == profile.get_path_name(), "Missing weapon actions")
-        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack"))
+        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack"))
                         for p in public_dependencies(ACTOR)), "Licensed dependency")
     return dict(hand_error_cm=errors, durations={k: prop(profile, k.lower()).get_play_length() for k in ACTIONS})
 

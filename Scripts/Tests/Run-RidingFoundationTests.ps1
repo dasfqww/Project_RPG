@@ -58,7 +58,7 @@ try {
     $null = [IO.Directory]::CreateDirectory($project)
     if ($IncludePresentation) {
         $proof.AssetInputs = @()
-        foreach ($asset in @('Content/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.uasset','Content/GreatswordComboPack/Demo/Mannequin/Character/Mesh/UE4_Mannequin_Skeleton.uasset','Content/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin_PhysicsAsset.uasset','Content/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.uasset','Content/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.uasset')) {
+        foreach ($asset in @('Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/UE4_Mannequin_Skeleton.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin_PhysicsAsset.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.uasset','Content/Assets/Animations/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.uasset')) {
             $proof.AssetInputs += @{Path=$asset;SHA256=(Get-FileHash -LiteralPath (Join-Path $workspace $asset)).Hash}
         }
         $null = New-Item -ItemType Junction -Path (Join-Path $project 'Content') -Target (Join-Path $workspace 'Content')
@@ -133,8 +133,12 @@ try {
     Write-Utf8 (Join-Path $project 'RidingFoundation.uproject') @'
 {"FileVersion":3,"EngineAssociation":"5.8","DisableEnginePluginsByDefault":true,"Plugins":[{"Name":"GameplayAbilities","Enabled":true}],"Modules":[{"Name":"Project_RPG","Type":"Runtime","LoadingPhase":"Default"}]}
 '@
+    if ($IncludePresentation) {
+        $redirect = Get-Content -LiteralPath (Join-Path $workspace 'Config/DefaultEngine.ini') | Where-Object { $_ -match '^\+PackageRedirects=\(OldName="/Game/GreatswordComboPack/' }
+        Write-Utf8 (Join-Path $project 'Config/DefaultEngine.ini') ("[CoreRedirects]`n$redirect`n")
+    }
     if ($IncludeActors) {
-        $cuePath = if ($IncludePresentation) { '/Game/GreatswordComboPack' } else { '/Game/' }
+        $cuePath = if ($IncludePresentation) { '/Game/Assets/Animations/GreatswordComboPack' } else { '/Game/' }
         Write-Utf8 (Join-Path $project 'Config/DefaultGame.ini') ("[/Script/GameplayAbilities.AbilitySystemGlobals]`n+GameplayCueNotifyPaths="+$cuePath+"`n")
     }
     if ($IncludeWorld -or $IncludeAbilities -or $IncludeConsume) {

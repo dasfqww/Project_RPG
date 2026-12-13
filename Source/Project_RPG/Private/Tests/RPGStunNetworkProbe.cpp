@@ -275,7 +275,7 @@ void URPGBossMapE2EProbeComponent::TickStunClient()
 		LightInputEndedHandle = ASC->OnAbilityEnded.AddUObject(this, &ThisClass::HandleLightHitInputEnded);
 		bLightInputBound = true;
 		// Resolve the optional visual before measuring a short control window.
-		LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/RPGEffects/ParticlesNiagara/StatusEffects/Stun/NS_Status_Stun.NS_Status_Stun"));
+		LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/StatusEffects/Stun/NS_Status_Stun.NS_Status_Stun"));
 	}
 	if (bOwner && StunLocalInputStep != StunExpected)
 	{

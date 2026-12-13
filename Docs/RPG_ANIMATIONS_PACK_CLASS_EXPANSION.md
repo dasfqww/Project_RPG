@@ -12,7 +12,7 @@
 
 ## 2. 보유 에셋 구성
 
-원본 경로는 `Content/RPG_Animations_Pack/Anims/`이다. 아래 수치는 해당 디렉터리의 하위 `.uasset` 파일 집계이며, 방향별 변형, 콤보, Root Motion/InPlace 버전 등을 포함한다. 서로 다른 독립 모션의 수나 실제 사용 가능성이 검증된 수는 아니다.
+원본 경로는 `Content/Assets/Animations/RPG_Animations_Pack/Anims/`이다. 아래 수치는 해당 디렉터리의 하위 `.uasset` 파일 집계이며, 방향별 변형, 콤보, Root Motion/InPlace 버전 등을 포함한다. 서로 다른 독립 모션의 수나 실제 사용 가능성이 검증된 수는 아니다.
 
 | 계열 | 파일 수 | 확인된 폴더와 활용 방향 |
 |---|---:|---|
@@ -122,7 +122,7 @@
 
 ## 8. 원본 팩 관리와 배포 주의사항
 
-- `Content/RPG_Animations_Pack/` 및 `Content/LocalRPGAnimations/`는 현재 `.gitignore`에서 추적 제외된다. 보유한 원본 팩과 로컬 파생 모션을 무단 배포하지 않는다.
+- `Content/Assets/Animations/RPG_Animations_Pack/` 및 `Content/LocalRPGAnimations/`는 현재 `.gitignore`에서 추적 제외된다. 보유한 원본 팩과 로컬 파생 모션을 무단 배포하지 않는다.
 - 기존 공통 이동 저작·연결 스크립트(`ConfigureCommonLocomotionPack.py`, `BindCommonLocomotionProfile.py`, `ConfigureGreatSwordLocomotionPack.py`, `BindGreatSwordLocomotionProfile.py`)의 독립 물리 프로젝트 저작, 읽기 전용 검사, 기존 파일 보호 방식을 참고한다.
 - 로컬 프로필이 없는 환경에서 기존 공통 이동이 정상 작동하는지 유지한다. 신규 직업의 필수 모션·장비가 누락된 경우의 동작과 배포 허용 범위는 해당 직업의 구현 계약으로 정한다.
 - 실제 출시 빌드에서 로컬 프로필을 사용하려면 명시적인 쿠킹 입력과 에셋 사용·배포 권한 확인이 필요하다. 문서 작성만으로 쿠킹이나 시각 검증 완료를 주장하지 않는다.
@@ -351,7 +351,7 @@ UE 5.9 정상 에디터 빌드에서 설치본 자동화 26개가 통과했다. 
 
 - 기본 찌르기를 포함한 타격마다 서버가 현재 장비, 활성 몽타주 인스턴스, 실행 수명과 가시선을 확인한다. 적중한 타격당 스태미나를 최대 15 회복한다. 관통으로 여러 명에게 맞아도 한 번만 회복한다.
 - 방어는 NPC 근접 접촉과 방어 예고 조건을 만족하는 투사체에 적용한다. 방어 불가 공격·장판·잡기에는 적용하지 않는다. 방벽은 충돌 순간 시전자 기준 전방 40cm부터 후방 240cm, 좌우 150cm 이내, 높이 차 120cm 이내이고 시야가 열린 아군을 보호한다.
-- 보유한 `/Game/RPG_Animations_Pack/Anims/Spear`에서 34개 동작 1,657개 자세와 25개 루트 궤적을 비교했다. `/Game/LocalRPGAnimations/SpearShield/Combat`의 `AM_SpearShield{Guard,Counter,Advance,Flurry,Barrier}` 중 진격만 `FullBodySlot`과 루트 모션을 쓴다. 타격 시점의 전진량은 154cm, 전체 205cm다. 실제 변위는 캐릭터 이동과 충돌이 결정한다. 나머지는 제자리 `UpperBodySlot`을 사용한다. 타격 큐는 `SpearShieldThrustHit`이다.
+- 보유한 `/Game/Assets/Animations/RPG_Animations_Pack/Anims/Spear`에서 34개 동작 1,657개 자세와 25개 루트 궤적을 비교했다. `/Game/LocalRPGAnimations/SpearShield/Combat`의 `AM_SpearShield{Guard,Counter,Advance,Flurry,Barrier}` 중 진격만 `FullBodySlot`과 루트 모션을 쓴다. 타격 시점의 전진량은 154cm, 전체 205cm다. 실제 변위는 캐릭터 이동과 충돌이 결정한다. 나머지는 제자리 `UpperBodySlot`을 사용한다. 타격 큐는 `SpearShieldThrustHit`이다.
 
 ## 24. 창방패 기사 방향 이동과 동작 전환
 

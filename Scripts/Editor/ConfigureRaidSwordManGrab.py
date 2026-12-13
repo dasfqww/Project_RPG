@@ -46,7 +46,7 @@ def axis_rotation(axis, degrees):
 def author_impale(folder):
     # Motion is baked onto the boss skeleton so both the server mesh and remote
     # montages carry the weapon. The source stab has its extension at 0.10 s.
-    stab = combo.load("/Game/GreatswordComboPack/Animations/InPlace/Dash/Greatsword_DashRightStab_ip")
+    stab = combo.load("/Game/Assets/Animations/GreatswordComboPack/Animations/InPlace/Dash/Greatsword_DashRightStab_ip")
     idle = sample(combo.load("/Game/Assets/BossyEnemy/Animations/Boss_Idle"), 0.)
     master = combo.load(combo.ANIMATIONS + "Boss_Attack_Uppercut_RM")
     grip = bone(sample(master, 1.), "weapon")

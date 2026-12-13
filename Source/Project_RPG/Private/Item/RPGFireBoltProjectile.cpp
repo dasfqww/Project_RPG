@@ -63,7 +63,7 @@ ARPGFireBoltProjectile::ARPGFireBoltProjectile()
 	ProjectileNiagaraComponent->SetupAttachment(FireOrigin);
 	ProjectileNiagaraComponent->SetAutoActivate(false);
 	FlameEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
-		TEXT("/Game/RPGEffects/ParticlesNiagara/Mage/Fireball/NS_Mage_Fireball.NS_Mage_Fireball")));
+		TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/Mage/Fireball/NS_Mage_Fireball.NS_Mage_Fireball")));
 	auto* Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("FireLight"));
 	Light->SetupAttachment(FireOrigin);
 	Light->SetCastShadows(false);

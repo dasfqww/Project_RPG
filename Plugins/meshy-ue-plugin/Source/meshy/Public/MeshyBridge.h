@@ -13,6 +13,10 @@
 #include "Misc/EngineVersionComparison.h"
 #include "MeshyBridge.generated.h"
 
+class UAnimSequence;
+class USkeletalMesh;
+class UStaticMesh;
+
 // UE 5.6/5.7 版本兼容性宏
 #ifndef UE_5_07_OR_LATER
     #if ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 7

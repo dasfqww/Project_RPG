@@ -8,6 +8,10 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Editor.h"
 #include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimSequence.h"
 #include "Json.h"
 #include "JsonObjectConverter.h"
 #include "Sockets.h"
@@ -728,8 +732,8 @@ void FMeshyBridge::ImportModel(const FMeshTransfer& Transfer)
     }
     
     // Create import directory
-    FString ImportDir = TEXT("/Game/MeshyImports");
-    FString ContentDir = FPaths::ProjectContentDir() / TEXT("MeshyImports");
+    FString ImportDir = TEXT("/Game/Assets/Meshes/MeshyImports");
+    FString ContentDir = FPaths::ProjectContentDir() / TEXT("Assets/Meshes/MeshyImports");
     
     // Ensure directory exists
     IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();

@@ -14,7 +14,7 @@ from ConfigureCommonLocomotionPack import ASSETS, PLAYER_SKELETON, load, prop, r
 from ConfigureBowBasicShot import guard, make_tag, slot_name
 import ConfigureBowRetreatShot as retreat
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Skill/InPlace/AS_Bow_Skill_7_InPlace"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/RapidShot"
 SEQ = DEST + "/A_BowRapidShot"
@@ -25,7 +25,7 @@ ABILITY = DEST + "/GA_BowRapidShot"
 TAG = "Player.Ability.Skill.Bow.RapidShot"
 CLASS, PROFILE = retreat.CLASS, retreat.PROFILE
 RELEASES = (("BowRapidShotRelease1", .50), ("BowRapidShotRelease2", .70), ("BowRapidShotRelease3", .92))
-ICON = "/Game/RPGEffects/Textures/T_Movement_Arrows"
+ICON = "/Game/Effects/Packs/RPGEffects/Textures/T_Movement_Arrows"
 COOLDOWN = 5.0
 DAMAGE = 15.0  # provisional per-hit game balance, three distinct releases
 

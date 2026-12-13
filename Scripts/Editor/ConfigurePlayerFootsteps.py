@@ -46,7 +46,7 @@ CONTACTS = {
 BLENDS = ("BS_Unarmed", "BS_DefaultLocomotion", "BS_DirectionalLocomotion_GreatSword", "BS_RageLocomotion")
 SINGLE_MOVEMENT_BLENDS = {"BS_Unarmed", "BS_DefaultLocomotion", "BS_RageLocomotion"}
 
-CRYPT = "/Game/RuinedCrypt/"
+CRYPT = "/Game/Environment/Packs/RuinedCrypt/"
 ARENA = "/Game/Assets/Arena/Materials/"
 MATERIALS = {
     "/Game/Maps/RegionTravel/M_OutskirtsGround": "Grass",

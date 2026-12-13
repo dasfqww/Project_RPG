@@ -7,7 +7,7 @@ The explicit cook label retains code-selected soft references in packaged builds
 import json
 import unreal
 
-ROOT = "/Game/DrapEffet/Integration"
+ROOT = "/Game/Effects/Packs/DrapEffet/Integration"
 MARKER = "RPGLootPresentation/v1"
 FX = ("NE_drop_effects01", "NE_drop_effcts02", "NE_drop_effects03", "NE_drop_effects04",
       "NE_drop_effect05", "NE_drop_effects06", "NE_drop_effects07")
@@ -23,8 +23,8 @@ def require(condition, message):
 def main():
     apply = "-RPGApplyLootPresentation" in unreal.SystemLibrary.get_command_line()
     assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
-    paths = ["/Game/DrapEffet/VFX/" + name for name in FX]
-    paths += ["/Game/Interface_And_Item_Sounds/Cues/" + name for name in CUES]
+    paths = ["/Game/Effects/Packs/DrapEffet/VFX/" + name for name in FX]
+    paths += ["/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/" + name for name in CUES]
     loaded = []
     for path in paths:
         asset = assets.load_asset(path)

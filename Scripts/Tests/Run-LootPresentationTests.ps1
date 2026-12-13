@@ -47,7 +47,13 @@ public class Project_RPG : ModuleRules {
 '@
  Put (Join-Path $native 'Source/Project_RPG/Module.cpp') '#include "Modules/ModuleManager.h"
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Project_RPG, "Project_RPG");'
- [IO.Directory]::CreateDirectory((Join-Path $native 'Content'))|Out-Null; foreach($folder in @('DrapEffet','Interface_And_Item_Sounds')){$null=New-Item -ItemType Junction -Path (Join-Path $native ('Content/'+$folder)) -Target (Join-Path $workspace ('Content/'+$folder))}
+ foreach ($folder in @('Effects/Packs/DrapEffet','Assets/Sounds/Interface_And_Item_Sounds')) {
+     $link = Join-Path $native ('Content/'+$folder)
+     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $link))
+     $null = New-Item -ItemType Junction -Path $link -Target (Join-Path $workspace ('Content/'+$folder))
+ }
+ $redirects = Get-Content -LiteralPath (Join-Path $workspace 'Config/DefaultEngine.ini') | Where-Object { $_ -match '^\+PackageRedirects=\(OldName="/Game/(DrapEffet|Interface_And_Item_Sounds)/' }
+ Put (Join-Path $native 'Config/DefaultEngine.ini') ("[CoreRedirects]`n"+($redirects -join "`n")+"`n")
  $nativeProject=Join-Path $native 'LootPresentation.uproject'
  if(!$IntegrationOnly){
  Build 'LootPresentationEditor' $nativeProject 'NativeBuild'

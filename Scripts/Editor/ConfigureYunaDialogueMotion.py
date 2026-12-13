@@ -5,9 +5,9 @@ import unreal
 
 MAP = "/Game/Maps/Progression/L_ProgressionIntro1"
 OUTPUT = "/Game/Maps/Progression/A_YunaDialogue"
-SOURCE = "/Game/RPG_Animations_Pack/Anims/NPC/Dialogue/AS_Dialogue_1"
-SOURCE_MESH = "/Game/RPG_Animations_Pack/Model/SKM_Manny"
-MANNEQUINS = "/Game/StoneGolem/Demo/Characters/Mannequins/"
+SOURCE = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/NPC/Dialogue/AS_Dialogue_1"
+SOURCE_MESH = "/Game/Assets/Animations/RPG_Animations_Pack/Model/SKM_Manny"
+MANNEQUINS = "/Game/Characters/Packs/StoneGolem/Demo/Characters/Mannequins/"
 TARGET_MESH = MANNEQUINS + "Meshes/SKM_Quinn"
 IDLE = MANNEQUINS + "Animations/Quinn/MF_Idle"
 ASSETS = unreal.EditorAssetLibrary

@@ -183,7 +183,7 @@ bool FRidingDashInputMapping::RunTest(const FString&)
     // Match only the 139 baseline asset diagnostics; input/GAS/physics warnings remain failures.
     AddExpectedMessage(TEXT("BP_ExperienceReadyComponentExample.*missing NodeGuid"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 3);
     AddExpectedMessage(TEXT("/Game/Characters/Mannequins/Rigs/CR_Mannequin_BasicFootIK"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
-    AddExpectedMessage(TEXT("(?:/Game/M5VFXVOL2/BluePrints/Niagara_BP/Nbuilding_DM_Blueprint|Nbuilding_DM_Blueprint\\.uasset)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 126);
+    AddExpectedMessage(TEXT("(?:/Game/Effects/Packs/M5VFXVOL2/BluePrints/Niagara_BP/Nbuilding_DM_Blueprint|Nbuilding_DM_Blueprint\\.uasset)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 126);
     AddExpectedMessage(TEXT("ThirdPersonCharacter_SF\\.uasset:.*Input"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 7);
     AddExpectedMessage(TEXT("FMemberReference::ResolveMember \\((addfire|Chunks_numbers)\\)"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 2);
     FFixture F; if (!TestTrue(TEXT("Local fixture"), F.Initialize()) || !TestTrue(TEXT("Mounted"), F.Mount())) return false;

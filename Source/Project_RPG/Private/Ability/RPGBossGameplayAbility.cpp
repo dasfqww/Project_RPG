@@ -22,7 +22,7 @@ URPGBossGameplayAbility::URPGBossGameplayAbility()
 	AbilityActivationPolicy = ERPGAbilityActivationPolicy::OnTriggered;
 	ActivationPolicy = ERPGGladiatorAbilityActivationPolicy::Manual;
 	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> DefaultImpact(
-		TEXT("/Game/MixedVFX/Particles/Slashes/SeparateParts/Hits/NS_VampireSlash_Hit.NS_VampireSlash_Hit"));
+		TEXT("/Game/Effects/Packs/MixedVFX/Particles/Slashes/SeparateParts/Hits/NS_VampireSlash_Hit.NS_VampireSlash_Hit"));
 	HitEffect = DefaultImpact.Object;
 }
 

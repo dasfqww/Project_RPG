@@ -15,7 +15,7 @@ from ConfigureBowBasicShot import guard, make_tag, slot_name
 import ConfigureBowRetreatShot as retreat
 import ConfigureBowRapidShot as rapid
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Skill/InPlace/AS_Bow_Skill_4_InPlace"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/PiercingShot"
 SEQ = DEST + "/A_BowPiercingShot"
@@ -26,7 +26,7 @@ ABILITY = DEST + "/GA_BowPiercingShot"
 TAG = "Player.Ability.Skill.Bow.PiercingShot"
 CLASS, PROFILE = retreat.CLASS, retreat.PROFILE
 RELEASES = (("BowPiercingShotRelease", 1.38),)
-ICON = "/Game/RPGEffects/Textures/T_Movement_Arrows"
+ICON = "/Game/Effects/Packs/RPGEffects/Textures/T_Movement_Arrows"
 COOLDOWN = 8.0
 DAMAGE = 55.0  # provisional per-target game balance; one release
 

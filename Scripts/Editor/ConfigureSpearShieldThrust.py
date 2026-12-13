@@ -13,7 +13,7 @@ import unreal as ue
 sys.path.insert(0, str(Path(__file__).parent))
 from ConfigureCommonLocomotionPack import ASSETS, PLAYER_SKELETON, load, prop, require, retarget_sequences, save
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Spear/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Spear/"
 SOURCE = "Shield/Attack_B/InPlace/AS_Spear_Shield_Attack_B_1_InPlace"
 # Maximum forward right-hand extension relative to the pelvis at frame 11 (30 fps).
 HIT_TIME = 11.0 / 30.0

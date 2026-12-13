@@ -259,7 +259,7 @@ def verify():
     registry = ue.AssetRegistryHelpers.get_asset_registry()
     registry.scan_paths_synchronous([ART, ACTOR.rsplit("/",1)[0], ITEM.rsplit("/",1)[0]], True)
     for package in (SPEAR, SHIELD, ENAMEL, ACTOR, ITEM):
-        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack"))
+        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack"))
                         for p in public_dependencies(package)), "Private package dependency: " + package)
     settings = ue.ValidateAssetsSettings()
     settings.set_editor_property("validation_usecase", ue.DataValidationUsecase.SCRIPT)

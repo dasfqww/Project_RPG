@@ -7,7 +7,7 @@ def main():
     root = "/Game/Blueprints/Character/Player"
     settings = unreal.GameMapsSettings.get_game_maps_settings()
     unreal.log("RAID_ATTACK_AUDIT CONFIG_GAME_INSTANCE " + settings.get_editor_property("game_instance_class").export_text())
-    instance_bp = unreal.load_asset("/Game/Generic/BP_RPGGameInstance")
+    instance_bp = unreal.load_asset("/Game/Blueprints/Generic/BP_RPGGameInstance")
     instance_default = unreal.get_default_object(instance_bp.generated_class())
     unreal.log("RAID_ATTACK_AUDIT AUTHORED_GAME_INSTANCE SkillTable=" +
                str(instance_default.get_editor_property("skill_data_table")))

@@ -5,8 +5,9 @@ Paragon: Grux and Paragon: Crunch Fab/Marketplace packs. Each source package and
 its transitive project dependencies are listed in Manifest.json.
 
 Restore the listed files from your own licensed Epic Games Launcher VaultCache
-(pack directory / data / Content / ...) to the exact repository-relative paths.
-Keep package paths intact; do not rename or flatten directories during copy.
+(pack directory / data / Content / ...) to the repository-relative paths in Manifest.json.
+Place the three pack folders under Content/Effects/Packs and preserve their internal layout.
+Keep the project DefaultEngine.ini package redirects for the original Fab paths.
 Verify SHA-256 against the manifest for this specific downloaded revision.
 If a different source revision is present, verify the dependency closure in UE
 before using it. Do not upload third-party raw assets to the public repository.

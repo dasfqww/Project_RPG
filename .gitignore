@@ -101,9 +101,13 @@ Thumbs.db
 
 # Locally licensed Fab source VFX (restore from own library; do not publish raw assets).
 /Content/InfinityBladeEffects/
+/Content/Effects/Packs/InfinityBladeEffects/
 /Content/ParagonGrux/
+/Content/Effects/Packs/ParagonGrux/
 /Content/ParagonCrunch/
+/Content/Effects/Packs/ParagonCrunch/
 
 # Owned local animation source pack and generated animation profiles.
 /Content/RPG_Animations_Pack/
+/Content/Assets/Animations/RPG_Animations_Pack/
 /Content/LocalRPGAnimations/

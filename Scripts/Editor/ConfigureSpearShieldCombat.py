@@ -15,7 +15,7 @@ from ConfigureCommonLocomotionPack import (
     ASSETS, PLAYER_SKELETON, get_position, load, prop, require, retarget_sequences, sample_pose, save,
 )
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Spear/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Spear/"
 DEST = "/Game/LocalRPGAnimations/SpearShield/Combat"
 NOTIFY = "SpearShieldThrustHit"
 

@@ -352,7 +352,7 @@ void URPGBossMapE2EProbeComponent::TickKnockbackClient()
 		LightInputSubsystem = Input; LightInputASC = ASC; LightHitPlayerAbility = Spec->Handle;
 		LightInputEndedHandle = ASC->OnAbilityEnded.AddUObject(this, &ThisClass::HandleLightHitInputEnded);
 		bLightInputBound = true;
-		LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/RPGEffects/ParticlesNiagara/StatusEffects/Stun/NS_Status_Stun.NS_Status_Stun"));
+		LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/StatusEffects/Stun/NS_Status_Stun.NS_Status_Stun"));
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("RPGBossMapE2EAirborne")))
 	{

@@ -27,7 +27,7 @@
 - 출발 즉시 화면을 향하는 발광 섬광과 주변을 비추는 포인트 라이트를 표시한다.
   등급색을 사용하고 기본 등급은 따뜻한 빛을 쓴다. 강도는 0.22초 동안 줄어들며,
   등장음의 볼륨은 설정값의 85%다.
-- 착지 시 `Content/DrapEffet/VFX`의 Niagara와 공간 사운드를 재생한다.
+- 착지 시 `Content/Effects/Packs/DrapEffet/VFX`의 Niagara와 공간 사운드를 재생한다.
   빛기둥은 아이템 메시의 배율·회전과 독립적으로 똑바로 선다.
 - 예약 중에는 빛기둥을 숨기고 거절 시 복원한다. 획득 완료 연출은 기존 지급
   컴포넌트가 영수증을 확정한 뒤 `PickedUp()`에서만 호출한다.
@@ -64,7 +64,7 @@
 유니크는 값 5를 사용한다. 유니크는 기존 cook 라벨에 포함된 Niagara를 사용하고 착지음은
 영웅과 공유한다.
 
-사운드는 기존 `Interface_And_Item_Sounds/Cues`를 사용한다. 공통
+사운드는 기존 `Content/Assets/Sounds/Interface_And_Item_Sounds/Cues`를 사용한다. 공통
 `SC_LootDrops`는 최대 4개 음성과 짧은 재트리거 간격으로 다량 드롭의 소리 중첩을 제한한다.
 기본 획득 Cue는 `Abstract_Pop_01_Cue`다. `DA_LootPresentationAssets`의 명시적
 AlwaysCook 라벨은 코드에서 선택하는 VFX 7개·Cue 6개·공통 concurrency와 그 의존성을 보존한다.

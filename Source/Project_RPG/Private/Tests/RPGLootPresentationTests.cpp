@@ -103,14 +103,14 @@ bool FRPGLootAuthoredAssetsTest::RunTest(const FString&)
 	{
 		const FName Name = URPGLootPresentationComponent::DefaultEffectName(Rarity);
 		Variants.Add(Name);
-		const FString Path = FString::Printf(TEXT("/Game/DrapEffet/VFX/%s.%s"), *Name.ToString(), *Name.ToString());
+		const FString Path = FString::Printf(TEXT("/Game/Effects/Packs/DrapEffet/VFX/%s.%s"), *Name.ToString(), *Name.ToString());
 		TestNotNull(*Path, LoadObject<UNiagaraSystem>(nullptr, *Path));
 	}
 	TestEqual(TEXT("Six distinct authored rarity variants"), Variants.Num(), 6);
 	for (const TCHAR* Cue : {TEXT("Pop_02_Cue"), TEXT("Abstract_Pop_03_Cue"), TEXT("Special_Musical_01_Cue"),
 		TEXT("Special_Powerup_04_Cue"), TEXT("Special_Powerup_10_Cue")})
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Interface_And_Item_Sounds/Cues/%s.%s"), Cue, Cue);
+		const FString Path = FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), Cue, Cue);
 		TestNotNull(*Path, LoadObject<USoundBase>(nullptr, *Path));
 	}
 	return true;
@@ -121,7 +121,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGLootVisualLifecycleTest, "ProjectRPG.Item.L
 bool FRPGLootVisualLifecycleTest::RunTest(const FString&)
 {
 	// Preload authored data so this test observes production components without IO timing assumptions.
-	LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/DrapEffet/VFX/NE_drop_effect05.NE_drop_effect05"));
+	LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/Effects/Packs/DrapEffet/VFX/NE_drop_effect05.NE_drop_effect05"));
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false,
 		MakeUniqueObjectName(GetTransientPackage(), UWorld::StaticClass()), GetTransientPackage());
 	if (!TestNotNull(TEXT("Visual fixture world"), World)) return false;

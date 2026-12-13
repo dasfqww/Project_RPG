@@ -118,7 +118,7 @@ def main():
     options.set_editor_property("include_hard_package_references", True)
     options.set_editor_property("include_soft_package_references", True)
     dependencies = [str(p) for p in registry.get_dependencies(ABP, options)]
-    require(not any(p.startswith("/Game/LocalRPGAnimations") or p.startswith("/Game/RPG_Animations_Pack")
+    require(not any(p.startswith("/Game/LocalRPGAnimations") or p.startswith("/Game/Assets/Animations/RPG_Animations_Pack")
                     for p in dependencies), "Shared ABP must not require the licensed local pack")
     result = {"saved": apply, "compiled": True, "fallback": fallback.get_path_name(),
               "jog_graph": path, "getter": getters[0], "local_pack_dependency": False}

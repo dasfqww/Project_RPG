@@ -90,7 +90,7 @@ def verify(master_path=MASTER, child_path=CHILD, profile_path=PROFILE, direction
         require(cdo.get_editor_property(NORMAL) == neutral and cdo.get_editor_property(PROPERTY) == profile,
                 "Wrong neutral fallback or optional family profile")
         dependencies = public_dependencies(bp.get_path_name().split(".")[0])
-        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack"))
+        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack"))
                         or "AnimLayer_Bow" in p or "GreatSword" in p for p in dependencies),
                 "Public layer references licensed content or another weapon family")
     nodes, jump = strip_weapon_jump(graph(master))

@@ -55,7 +55,7 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickInterval = .05f;
 	BurnBody = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/Rage/NS_SampleSKFire.NS_SampleSKFire"));
-	CleanseVisual = Asset<UNiagaraSystem>(TEXT("/Game/RPGEffects/ParticlesNiagara/Priest/HealBurst/NS_Priest_Heal_Burst.NS_Priest_Heal_Burst"));
+	CleanseVisual = Asset<UNiagaraSystem>(TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/Priest/HealBurst/NS_Priest_Heal_Burst.NS_Priest_Heal_Burst"));
 	CleanseMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_CleanseBurst.M_CleanseBurst"));
 	BodyMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	BodyMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatDebuffBody.M_StatDebuffBody"));
@@ -63,8 +63,8 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	MarkerMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatusDebuffMark.M_StatusDebuffMark"));
 	AdditionalMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_AdditionalDebuff.M_AdditionalDebuff"));
 	PoisonCloudMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_PoisonCloud.M_PoisonCloud"));
-	OptionalColdAura = Asset<UParticleSystem>(TEXT("/Game/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01.P_AuraCircle_Ice_Base_01"));
-	OptionalBleedBurst = Asset<UParticleSystem>(TEXT("/Game/ParagonGrux/FX/Particles/Abilities/Primary/FX/P_Grux_ApplyBleed.P_Grux_ApplyBleed"));
+	OptionalColdAura = Asset<UParticleSystem>(TEXT("/Game/Effects/Packs/InfinityBladeEffects/Effects/FX_Skill_Aura/P_AuraCircle_Ice_Base_01.P_AuraCircle_Ice_Base_01"));
+	OptionalBleedBurst = Asset<UParticleSystem>(TEXT("/Game/Effects/Packs/ParagonGrux/FX/Particles/Abilities/Primary/FX/P_Grux_ApplyBleed.P_Grux_ApplyBleed"));
 }
 
 void URPGCombatStatusVFXComponent::BeginPlay()

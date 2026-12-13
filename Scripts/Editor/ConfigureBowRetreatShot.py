@@ -20,7 +20,7 @@ from ConfigureCommonLocomotionPack import (
 )
 from ConfigureBowBasicShot import guard, make_tag
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Attack_Jump/AS_Bow_Attack_Jump_B"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/RetreatShot"
 SEQ = DEST + "/A_BowRetreatShot"
@@ -34,7 +34,7 @@ TAG = "Player.Ability.Skill.Bow.RetreatShot"
 RELEASE = "BowRetreatShotRelease"
 SHARED_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_PlayerSkill"
 TABLE_TEMPLATE = "/Game/Blueprints/GameData/Skill/DT_Skill"
-ICON = "/Game/RPGEffects/Textures/T_Movement_Arrow"
+ICON = "/Game/Effects/Packs/RPGEffects/Textures/T_Movement_Arrow"
 COOLDOWN = 6.0
 DAMAGE = 30.0  # provisional game balance, no real ballistic model
 RELEASE_FRACTION = .45  # provisional presentation cue, measured against clip length

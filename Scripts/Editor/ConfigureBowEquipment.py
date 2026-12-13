@@ -216,7 +216,7 @@ def verify_equipment():
     opts.set_editor_property("include_soft_package_references", True)
     for package in (ACTOR, ITEM):
         deps = registry.get_dependencies(package, opts)
-        require(deps is not None and not any(str(p).startswith(("/Game/RPG_Animations_Pack", "/Game/LocalRPGAnimations")) or
+        require(deps is not None and not any(str(p).startswith(("/Game/Assets/Animations/RPG_Animations_Pack", "/Game/LocalRPGAnimations")) or
                                             "GreatSword" in str(p) or str(p).endswith("/BP_PlayerWeapon") for p in deps),
                 "Unexpected licensed or sword-family dependency")
     settings = ue.ValidateAssetsSettings()

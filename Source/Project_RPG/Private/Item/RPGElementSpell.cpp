@@ -87,9 +87,9 @@ ARPGElementSpell::ARPGElementSpell()
 		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	Crystals->SetStaticMesh(Cone.Object);
 	Crystals->SetMaterial(0, Surface.Object);
-	FireFX = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/MixedVFX/Particles/Fires/NS_BigFire.NS_BigFire")));
+	FireFX = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Effects/Packs/MixedVFX/Particles/Fires/NS_BigFire.NS_BigFire")));
 	FusionFX = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
-		TEXT("/Game/MixedVFX/Particles/Explosions/NS_ExplosionGroundMedium.NS_ExplosionGroundMedium")));
+		TEXT("/Game/Effects/Packs/MixedVFX/Particles/Explosions/NS_ExplosionGroundMedium.NS_ExplosionGroundMedium")));
 }
 
 void ARPGElementSpell::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

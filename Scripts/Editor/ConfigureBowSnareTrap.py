@@ -16,7 +16,7 @@ import ConfigureBowRetreatShot as retreat
 import ConfigureBowRapidShot as rapid
 import ConfigureBowPiercingShot as piercing
 
-ROOT = "/Game/RPG_Animations_Pack/Anims/Actions/"
+ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Actions/"
 SOURCE = "Item/AS_Item_Get_2"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/SnareTrap"
 SEQ = DEST + "/A_BowSnareTrap"
@@ -27,7 +27,7 @@ ABILITY = DEST + "/GA_BowSnareTrap"
 TAG = "Player.Ability.Skill.Bow.SnareTrap"
 CLASS, PROFILE = retreat.CLASS, retreat.PROFILE
 RELEASES = (("BowSnareTrapRelease", 0.34),)
-ICON = "/Game/RPGEffects/Textures/T_Movement_Arrows"
+ICON = "/Game/Effects/Packs/RPGEffects/Textures/T_Movement_Arrows"
 COOLDOWN = 10.0
 DAMAGE = 12.0  # provisional per-target game balance; one release
 
