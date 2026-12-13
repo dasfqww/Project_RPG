@@ -173,17 +173,21 @@ void UPlayerGameplayAbility_TargetLock::GetAvailableActorsToLock()
 		true
 	);
 
+	// Remote players have no local controller, and ordinary AI controllers
+	// exist only on the server. Reject co-op players and known allies here.
+	// An unknown team can be aimed at, but server hit validation still applies.
+	const auto* PC = GetPlayerControllerFromActorInfo();
+	const auto Team = PC ? PC->GetGenericTeamId() : FGenericTeamId::NoTeam;
 	for (const FHitResult& TraceHit : BoxTraceHits)
 	{
-		if (AActor* HitActor = TraceHit.GetActor())
-		{
-			if (HitActor != GetPlayerCharacterFromActorInfo())
-			{
-				AvailableActorsToLock.AddUnique(HitActor);
-
-				
-			}
-		}
+		auto* Candidate = Cast<APawn>(TraceHit.GetActor());
+		if (!IsValid(Candidate) || Candidate->IsA<ARPGPlayer>() || Candidate->IsPlayerControlled()
+			|| URPGAbilityFunctionLibrary::NativeDoesActorHaveTag(Candidate, RPGGameplayTags::Shared_Status_Death))
+			continue;
+		const auto* Agent = Cast<IGenericTeamAgentInterface>(Candidate);
+		if (Agent && Team != FGenericTeamId::NoTeam && Agent->GetGenericTeamId() == Team)
+			continue;
+		AvailableActorsToLock.AddUnique(Candidate);
 	}
 }
 
