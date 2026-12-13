@@ -12,6 +12,7 @@
 class URPGSkillDefinition;
 class URPGPlayerClassDefinition;
 class FLifetimeProperty;
+struct FRPGSkillAssetLease;
 
 USTRUCT()
 struct FRPGReplicatedSkillSaveEntry
@@ -186,6 +187,9 @@ protected:
 	void OnRep_ReplicatedSkillData();
 	
 private:
+	void RefreshSkillPresentation();
+	TArray<TSharedPtr<FRPGSkillAssetLease>> PresentationLeases;
+
 	friend struct FRPGRpcIngressTestAccess;
 	bool AdmitConfigurationRequest();
 	FRPGServerRequestBudget ConfigurationRequestBudget{32, 16.0};

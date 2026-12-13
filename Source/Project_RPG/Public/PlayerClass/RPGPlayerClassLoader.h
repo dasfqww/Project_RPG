@@ -7,6 +7,16 @@
 class URPGPlayerClassDefinition;
 struct FStreamableHandle;
 
+/** Dropping the last lease releases the asset even when streaming is still pending. */
+struct PROJECT_RPG_API FRPGSkillAssetLease
+{
+	explicit FRPGSkillAssetLease(TSharedPtr<FStreamableHandle> InHandle) : Handle(MoveTemp(InHandle)) {}
+	~FRPGSkillAssetLease();
+
+private:
+	TSharedPtr<FStreamableHandle> Handle;
+};
+
 /** One in-flight stream per job. Only consumers retain completed definitions. */
 UCLASS()
 class PROJECT_RPG_API URPGPlayerClassLoader final : public UGameInstanceSubsystem
@@ -18,6 +28,7 @@ public:
 	/** Bind a UObject callback. A new request replaces this consumer's previous subscription. */
 	void Request(FPrimaryAssetId ClassId, FOnLoaded Callback);
 	void Cancel(const UObject* Consumer);
+	TSharedPtr<FRPGSkillAssetLease> AcquireSkillAsset(const FSoftObjectPath& Path);
 	virtual void Deinitialize() override;
 
 private:
@@ -29,6 +40,7 @@ private:
 	};
 	void Finish(FPrimaryAssetId ClassId, uint64 Serial);
 	TMap<FPrimaryAssetId, FPending> Pending;
+	TMap<FSoftObjectPath, TWeakPtr<FRPGSkillAssetLease>> SkillAssets;
 	uint64 NextSerial = 0;
 	bool bShuttingDown = false;
 };

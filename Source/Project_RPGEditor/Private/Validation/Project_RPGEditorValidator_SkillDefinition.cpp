@@ -256,7 +256,7 @@ UProject_RPGEditorValidator_SkillDefinition::ValidateLoadedAsset_Implementation(
 				Option.OverrideExecutionConfig.IsValid() ||
 				Option.OverrideTargetingPolicyClass ||
 				Option.OverrideTargetingConfig.IsValid() ||
-				Option.OverrideMontage || Option.OverrideVFX;
+				Option.OverrideMontage || !Option.OverrideVFX.IsNull();
 			if (!bHasBehavior)
 			{
 				Fail(FText::Format(

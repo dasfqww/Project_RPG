@@ -173,7 +173,7 @@ public:
 	TObjectPtr<UAnimMontage> SkillMontage;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Visual")
-	TObjectPtr<UNiagaraSystem> SkillVFX;
+	TSoftObjectPtr<UNiagaraSystem> SkillVFX;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown")
 	float BaseCooldown = 1.0f;

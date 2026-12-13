@@ -4,6 +4,27 @@
 #include "Engine/StreamableManager.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 
+FRPGSkillAssetLease::~FRPGSkillAssetLease()
+{
+	if (Handle) Handle->CancelHandle();
+}
+
+TSharedPtr<FRPGSkillAssetLease> URPGPlayerClassLoader::AcquireSkillAsset(const FSoftObjectPath& Path)
+{
+	check(IsInGameThread());
+	if (bShuttingDown || !Path.IsValid()) return nullptr;
+	if (auto Existing = SkillAssets.FindRef(Path).Pin()) return Existing;
+
+	// Sweep expired paths on misses. Only consumers retain live assets.
+	for (auto It = SkillAssets.CreateIterator(); It; ++It)
+		if (!It.Value().IsValid()) It.RemoveCurrent();
+	auto Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Path);
+	if (!Handle) return nullptr;
+	auto Lease = MakeShared<FRPGSkillAssetLease>(MoveTemp(Handle));
+	SkillAssets.Add(Path, Lease);
+	return Lease;
+}
+
 void URPGPlayerClassLoader::Request(const FPrimaryAssetId ClassId, FOnLoaded Callback)
 {
 	check(IsInGameThread());
@@ -78,6 +99,7 @@ void URPGPlayerClassLoader::Cancel(const UObject* Consumer)
 void URPGPlayerClassLoader::Deinitialize()
 {
 	bShuttingDown = true;
+	SkillAssets.Reset();
 	auto Canceled = MoveTemp(Pending);
 	for (auto& Entry : Canceled)
 		if (Entry.Value.Handle) Entry.Value.Handle->CancelHandle();

@@ -4,6 +4,11 @@
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Engine/AssetManager.h"
 #include "Engine/Engine.h"
+#include "HAL/PlatformMemory.h"
+#include "NiagaraSystem.h"
+#include "Skill/RPGSkillDefinition.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -38,6 +43,7 @@ public:
 			const FPrimaryAssetId Id(TEXT("RPGPlayerClassDefinition:GreatSwordWarrior"));
 			Path = UAssetManager::Get().GetPrimaryAssetPath(Id);
 			if (!Test->TestTrue(TEXT("Registered player class"), Path.IsValid())) return true;
+			Measure(TEXT("BeforeClass"));
 			Baseline = ActiveHandles();
 			Deadline = FPlatformTime::Seconds() + 30;
 			using FCallback = URPGPlayerClassLoader::FOnLoaded;
@@ -55,6 +61,10 @@ public:
 			Loader->Request(Id, FCallback::CreateWeakLambda(Loader, [this, Id](URPGPlayerClassDefinition* Asset)
 			{
 				++CompletedCalls;
+				const auto* Binding = Asset ? Asset->FindSkill(FGameplayTag::RequestGameplayTag(
+					TEXT("Player.Ability.Skill.Charge"))) : nullptr;
+				if (Binding && Binding->Definition)
+					Effect = Binding->Definition->SkillVFX.ToSoftObjectPath();
 				Test->TestTrue(TEXT("Remaining player receives the requested class"), Asset && Asset->GetPrimaryAssetId() == Id);
 			}));
 			Test->TestEqual(TEXT("Two consumers share one stream"), ActiveHandles(), Baseline + 1);
@@ -63,12 +73,46 @@ public:
 			return false;
 		}
 		if (!CompletedCalls && FPlatformTime::Seconds() < Deadline) return false;
+		if (Lease)
+		{
+			if (!Effect.ResolveObject() && FPlatformTime::Seconds() < Deadline) return false;
+			Test->TestNotNull(TEXT("Stream resolves an authored Niagara system"), Cast<UNiagaraSystem>(Effect.ResolveObject()));
+			Measure(TEXT("OwnerEffect"));
+			Lease.Reset();
+			Test->TestEqual(TEXT("Last completed lease releases the effect"), ActiveHandles(), Baseline);
+			return true;
+		}
 		Test->TestEqual(TEXT("Canceled listeners stay silent"), AbandonedCalls, 0);
 		Test->TestEqual(TEXT("Remaining listener completes once"), CompletedCalls, 1);
 		Test->TestEqual(TEXT("Completed stream is not pinned"), ActiveHandles(), Baseline);
-		return true;
+		if (!Test->TestTrue(TEXT("Charge effect reference survives migration"), Effect.IsValid())) return true;
+		Measure(TEXT("ClassOnly"));
+		Path = Effect;
+		Baseline = ActiveHandles();
+		auto* Loader = Instance->GetSubsystem<URPGPlayerClassLoader>();
+		Lease = Loader->AcquireSkillAsset(Path);
+		Lease.Reset();
+		Test->TestEqual(TEXT("Abandoned stream released"), ActiveHandles(), Baseline);
+		Lease = Loader->AcquireSkillAsset(Path);
+		auto Other = Loader->AcquireSkillAsset(Path);
+		Test->TestTrue(TEXT("Consumers share the same effect lease"), Lease && Lease == Other);
+		Other.Reset();
+		Test->TestEqual(TEXT("Remaining consumer holds a single stream"), ActiveHandles(), Baseline + 1);
+		return !Lease;
 	}
 private:
+	void Measure(const TCHAR* Stage) const
+	{
+		int32 GamePackages = 0;
+		for (TObjectIterator<UPackage> It; It; ++It)
+			if (It->GetName().StartsWith(TEXT("/Game/"))) ++GamePackages;
+		const auto Memory = FPlatformMemory::GetStats();
+		UE_LOG(LogTemp, Display, TEXT("JOB_STREAM %s GamePackages=%d UsedPhysical=%llu PeakPhysical=%llu Effect=%d"),
+			Stage, GamePackages, static_cast<uint64>(Memory.UsedPhysical), static_cast<uint64>(Memory.PeakUsedPhysical),
+			Effect.ResolveObject() != nullptr);
+	}
+	FSoftObjectPath Effect;
+	TSharedPtr<FRPGSkillAssetLease> Lease;
 	int32 ActiveHandles() const
 	{
 		TArray<TSharedRef<FStreamableHandle>> Handles;

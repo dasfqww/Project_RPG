@@ -187,7 +187,7 @@ struct FRPGSkillRefinementOption
 	TObjectPtr<UAnimMontage> OverrideMontage;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Visual")
-	TObjectPtr<UNiagaraSystem> OverrideVFX;
+	TSoftObjectPtr<UNiagaraSystem> OverrideVFX;
 };
 
 USTRUCT(BlueprintType)

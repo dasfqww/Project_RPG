@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "DataTable/SkillData.h"
 #include "GameFramework/Actor.h"
+#include "NiagaraSystem.h"
 #include "Skill/RPGSkillAction.h"
 #include "Skill/RPGSkillExecutionPolicy.h"
 #include "Skill/RPGSkillTargetingTypes.h"
@@ -580,7 +581,7 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 	{
 		OutSpec.DisplayName = SkillName;
 		OutSpec.Icon = SkillIcon;
-		OutSpec.VFX = SkillVFX;
+		OutSpec.VFX = SkillVFX.Get();
 	}
 	OutSpec.SkillLevel = NormalizedSaveData.SkillLevel;
 	OutSpec.Montage = SkillMontage;
@@ -693,9 +694,9 @@ void URPGSkillDefinition::BuildRuntimeSpec(
 		{
 			OutSpec.Montage = Option.OverrideMontage;
 		}
-		if (bPresent && Option.OverrideVFX)
+		if (bPresent && !Option.OverrideVFX.IsNull())
 		{
-			OutSpec.VFX = Option.OverrideVFX;
+			OutSpec.VFX = Option.OverrideVFX.Get();
 		}
 	}
 

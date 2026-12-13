@@ -1,5 +1,8 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "HAL/PlatformTime.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 
 #include "Net/UnrealNetwork.h"
 #include "RPGDebugHelper.h"
@@ -39,6 +42,7 @@ void URPGPlayerSkillComponent::GetLifetimeReplicatedProps(
 void URPGPlayerSkillComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	bEndingPlay = true;
+	PresentationLeases.Reset();
 	++SkillAccessState.RestoreGeneration;
 	SkillAccessState.LoadState = ERPGPlayerSkillLoadState::Failed;
 	Super::EndPlay(EndPlayReason);
@@ -126,6 +130,7 @@ bool URPGPlayerSkillComponent::CompleteClassSkillRestore(const uint32 RequestId,
 	SkillAccessState.bIdentityUnlocked = Data.bIdentityUnlocked;
 	SkillAccessState.bConfigurationMutable = Data.bConfigurationMutable;
 	SkillAccessState.LoadState = ERPGPlayerSkillLoadState::Ready;
+	RefreshSkillPresentation();
 	TouchAuthoritativeRevision();
 	OnSkillDataChanged.Broadcast(FGameplayTag());
 	return true;
@@ -145,6 +150,7 @@ void URPGPlayerSkillComponent::InvalidateClassSkillRestore(const uint32 RequestI
 	if (!IsAuthorityOwner() || bEndingPlay || !RequestId || RequestId != SkillAccessState.RestoreGeneration) return;
 	SkillAccessState.LoadState = ERPGPlayerSkillLoadState::Failed;
 	SkillAccessState.ClassDefinition = nullptr;
+	PresentationLeases.Reset();
 	TouchAuthoritativeRevision();
 	OnSkillDataChanged.Broadcast(FGameplayTag());
 }
@@ -503,6 +509,35 @@ void URPGPlayerSkillComponent::ServerSelectRefinement_Implementation(
 	TouchAuthoritativeRevision();
 }
 
+void URPGPlayerSkillComponent::RefreshSkillPresentation()
+{
+	// Reacquire before dropping old leases so repeated replication never restarts I/O.
+	TArray<TSharedPtr<FRPGSkillAssetLease>> Next;
+	const auto* Definition = GetPlayerClassDefinition();
+	auto* World = GetWorld();
+	if (World && Definition && World->GetNetMode() != NM_DedicatedServer
+		&& GetOwner()->GetLocalRole() != ROLE_SimulatedProxy)
+	{
+		if (auto* Loader = UGameInstance::GetSubsystem<URPGPlayerClassLoader>(World->GetGameInstance()))
+		{
+			// Local refinement changes can precede server reconciliation.
+			TSet<FSoftObjectPath> Paths;
+			for (const auto& Binding : Definition->Skills)
+			{
+				const auto* Skill = Binding.Definition.Get();
+				if (!Skill || !IsSkillAcquired(Skill->SkillTag)) continue;
+				if (!Skill->SkillVFX.IsNull()) Paths.Add(Skill->SkillVFX.ToSoftObjectPath());
+				for (const auto& Tier : Skill->RefinementTiers)
+					for (const auto& Option : Tier.Options)
+						if (!Option.OverrideVFX.IsNull()) Paths.Add(Option.OverrideVFX.ToSoftObjectPath());
+			}
+			for (const auto& Path : Paths)
+				if (auto Lease = Loader->AcquireSkillAsset(Path)) Next.Add(MoveTemp(Lease));
+		}
+	}
+	PresentationLeases = MoveTemp(Next);
+}
+
 void URPGPlayerSkillComponent::OnRep_ReplicatedSkillData()
 {
 	// Reconcile the whole predicted view before notifying UI consumers, even
@@ -519,6 +554,7 @@ void URPGPlayerSkillComponent::OnRep_ReplicatedSkillData()
 		}
 	}
 
+	RefreshSkillPresentation();
 	for (const TPair<FGameplayTag, FRPGSkillSaveData>& Entry : SkillDataMap)
 	{
 		const FRPGSkillSaveData* Previous = PreviousData.Find(Entry.Key);

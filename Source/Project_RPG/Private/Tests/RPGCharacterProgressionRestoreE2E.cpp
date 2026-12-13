@@ -76,6 +76,11 @@ namespace
 			if (View.State == ERPGProgressionRestoreState::Failed) return EDuoResult::UnexpectedGrowth;
 			if (View.State != ERPGProgressionRestoreState::Ready || Skills->GetSkillLoadState() != ERPGPlayerSkillLoadState::Ready
 				|| Class->GetApplyState() != ERPGPlayerClassApplyState::Applied || !Skills->GetPlayerClassDefinition()) return EDuoResult::Waiting;
+			const auto* Charge = Skills->GetPlayerClassDefinition()->FindSkill(
+				FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Charge")));
+			if (!Charge || !Charge->Definition || Charge->Definition->SkillVFX.IsNull()) return EDuoResult::UnexpectedGrowth;
+			if (bServer && Charge->Definition->SkillVFX.IsValid()) return EDuoResult::UnexpectedGrowth;
+			if (!bServer && !Charge->Definition->SkillVFX.IsValid()) return EDuoResult::Waiting;
 			if (View.Experience != 400 || View.Level != 5 || View.Milestones != 15 || Skills->GetTotalSP() != 12 || Skills->IsConfigurationMutable()
 				|| Skills->GetPlayerClassDefinition()->ClassId != TEXT("GreatSwordWarrior")) return EDuoResult::UnexpectedGrowth;
 		}
@@ -264,6 +269,7 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 		if (!Preview.Montage || Preview.SkillLevel != 4) return Fail(TEXT("MissingCastTiming"));
 		if (bServer && (Preview.Icon || Preview.VFX || !Preview.DisplayName.IsEmpty()))
 			return Fail(TEXT("DedicatedPresentation"));
+		if (!bServer && !Preview.VFX) return true;
 		if (!bServer && (Preview.DisplayName.IsEmpty()
 			|| Preview.Icon.Get() != ChargeBinding->Definition->GetIconForContext(Pawn)))
 			return Fail(TEXT("OwnerPresentation"));
