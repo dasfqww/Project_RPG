@@ -19,16 +19,25 @@
 
 namespace
 {
-	bool IsLocalBowDirectionalBlendSpace(const UBlendSpace* Profile)
+	bool IsWeaponLayerForActionAuthoring(const UBlueprint* Blueprint)
+	{
+		if (!IsValid(Blueprint)) return false;
+		const FString Name = Blueprint->GetOutermost()->GetName();
+		return Name == TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")
+			|| Name == TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_SpearShield");
+	}
+
+	bool IsLocalDirectionalBlendSpace(const UBlendSpace* Profile)
 	{
 		return IsValid(Profile) && Profile->GetClass() == UBlendSpace::StaticClass()
-			&& Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack")
+			&& (Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack")
+				|| Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/SpearShield/Directional/BS_SpearShieldDirectionalPack"))
 			&& Profile->GetBlendSamples().Num() == 36;
 	}
 
 	bool IsLocalCommonLocomotionBlendSpace(const UBlendSpace* Profile)
 	{
-		if (IsLocalBowDirectionalBlendSpace(Profile)) return true;
+		if (IsLocalDirectionalBlendSpace(Profile)) return true;
 		if (!IsValid(Profile) || !Profile->IsA<UBlendSpace1D>()) return false;
 		const FString Package = Profile->GetOutermost()->GetName();
 		return (Package == TEXT("/Game/LocalRPGAnimations/Common/BS_UnarmedPack") && Profile->GetBlendSamples().Num() == 3)
@@ -43,7 +52,7 @@ bool UProject_RPGEditorUtilities::VerifyCommonLocomotionBlendSpace(UBlendSpace* 
 {
 	if (!IsLocalCommonLocomotionBlendSpace(Profile)) return false;
 	const auto& Samples = Profile->GetBlendSamples();
-	const bool bDirectional = IsLocalBowDirectionalBlendSpace(Profile);
+	const bool bDirectional = IsLocalDirectionalBlendSpace(Profile);
 	for (int32 Index = 0; Index < Samples.Num(); ++Index)
 	{
 		const FBlendSample& Sample = Samples[Index];
@@ -136,14 +145,14 @@ bool UProject_RPGEditorUtilities::AddUnarmedTransitionPoseNodes(UBlueprint* Blue
 
 bool UProject_RPGEditorUtilities::AddBowWeaponJumpPose(UBlueprint* Blueprint, UAnimSequence* Fallback)
 {
-	if (!Blueprint || Blueprint->GetOutermost()->GetName() != TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")) return false;
+	if (!IsWeaponLayerForActionAuthoring(Blueprint)) return false;
 	return InsertSequencePose(Blueprint, Fallback, TEXT("ArmedLocomotionState"), TEXT("AnimGraphNode_Root_0"),
 		TEXT("Result"), TEXT("AnimGraphNode_BlendListByBool_0"));
 }
 
 bool UProject_RPGEditorUtilities::AddBowDirectionalPoseNodes(UBlueprint* Blueprint)
 {
-	if (!Blueprint || Blueprint->GetOutermost()->GetName() != TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")) return false;
+	if (!IsWeaponLayerForActionAuthoring(Blueprint)) return false;
 	TArray<UEdGraph*> Graphs;
 	Blueprint->GetAllGraphs(Graphs);
 	UEdGraph* Graph = nullptr;

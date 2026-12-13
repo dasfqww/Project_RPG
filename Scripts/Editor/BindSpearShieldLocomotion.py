@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from SeparateGreatSwordAnimLayer import (ROOT, COMMON, NATIVE, NORMAL, DIRECTIONAL, asset, compile_bp,
                                         graph, layer_editor, require)
 from BindBowLocomotionProfile import (FALLBACK, GETTER, KEEP, PLAYER, PROPERTY, REMOVE, RESULT, SPEED,
-                                     public_dependencies)
+                                     public_dependencies, strip_weapon_jump, strip_directional_branch)
+import BindBowDirectionalLocomotion as directional
 
 FOLDER = ROOT + "AnimLayer"
 MASTER = FOLDER + "/MasterAnimLayer_SpearShield"
@@ -62,6 +63,19 @@ def author():
         require(ue.EditorAssetLibrary.save_loaded_asset(bp, only_if_is_dirty=False), "Could not save " + bp.get_name())
 
 
+DIRECTIONAL_PATH = "/Game/LocalRPGAnimations/SpearShield/Directional/BS_SpearShieldDirectionalPack.BS_SpearShieldDirectionalPack"
+
+
+def bind_directional():
+    root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).absolute()
+    private = os.environ.get("RPG_PACK_PRIVATE_ROOT")
+    require(private and root == Path(private).absolute(), "Expected the designated private project")
+    for package in (MASTER, CHILD):
+        output = root / "Content" / (package[6:] + ".uasset")
+        require(output.is_file() and output.resolve() == output, "Refusing linked layer output")
+    directional.bind_directional(MASTER, CHILD, DIRECTIONAL_PATH)
+
+
 def verify():
     master, child, common = asset(MASTER), asset(CHILD), asset(COMMON)
     interface = asset(ROOT + "ALI_Player").generated_class()
@@ -79,7 +93,12 @@ def verify():
         require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/RPG_Animations_Pack"))
                         or "AnimLayer_Bow" in p or "GreatSword" in p for p in dependencies),
                 "Public layer references licensed content or another weapon family")
-    nodes = graph(master)
+    nodes, jump = strip_weapon_jump(graph(master))
+    nodes, has_directional = strip_directional_branch(nodes)
+    if has_directional:
+        directional.inspect(master)
+    require(ue.get_default_object(child.generated_class()).get_editor_property(directional.PROPERTY)
+            == (DIRECTIONAL_PATH if has_directional else ""), "Unexpected directional profile")
     links = nodes[PLAYER]["pins"]["BlendSpace"]["links"]
     require(len(links) == 1 and links[0].endswith(":ReturnValue"), "Missing profile selection")
     resolver = links[0].split(":", 1)[0]
@@ -88,13 +107,15 @@ def verify():
             and nodes[RESULT]["pins"]["Result"]["links"] == [PLAYER + ":Pose"], "Wrong locomotion graph wiring")
     call = next(n for n in layer_editor(master).list_all_nodes() if n.get_name() == resolver)
     require("GetArmedNormalLocomotion" in str(call.get_node_title()).replace(" ", ""), "Wrong profile resolver")
-    return {"master": MASTER, "child": CHILD, "optional_profile": PROFILE, "fallback": FALLBACK,
+    return {"directional": has_directional, "jump": jump, "master": MASTER, "child": CHILD, "optional_profile": PROFILE, "fallback": FALLBACK,
             "skeleton": skeleton.get_path_name(), "interface": interface.get_path_name()}
 
 
 if __name__ == "__main__":
     if os.environ.get("RPG_PACK_BIND") == "1":
         author()
+    elif os.environ.get("RPG_PACK_STAGE") == "bind_directional":
+        bind_directional()
     report = verify()
     if os.environ.get("RPG_PACK_PROOF"):
         Path(os.environ["RPG_PACK_PROOF"]).write_text(json.dumps(report, indent=2), encoding="utf-8")

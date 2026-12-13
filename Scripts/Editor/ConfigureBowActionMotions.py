@@ -30,11 +30,11 @@ def path(name):
     return DEST + "/" + name
 
 
-def create_carry_montage(name, sequence):
+def create_carry_montage(name, sequence, destination=DEST):
     factory = ue.AnimMontageFactory()
     factory.set_editor_property("source_animation", sequence)
     factory.set_editor_property("target_skeleton", prop(sequence, "skeleton"))
-    montage = create_asset(path(name), ue.AnimMontage, factory)
+    montage = create_asset(destination + "/" + name, ue.AnimMontage, factory)
     tracks = list(prop(montage, "slot_anim_tracks"))
     tracks[0].set_editor_property("slot_name", slot_name())
     montage.set_editor_property("slot_anim_tracks", tracks)
@@ -111,24 +111,29 @@ def verify_clips():
     hand = lambda clip,t: get_position(sample_pose(clip, clip.get_play_length() * t), "hand_l")
     require((hand(stow, 0) - hand(stow, 1)).length() > 35 and (hand(draw, 0) - hand(stow, 1)).length() < 2
             and (hand(draw, 1) - hand(stow, 0)).length() < 2, "Carry segments must meet at the shoulder and grip")
-    roll, base = load(path("AM_BowRoll")), load(BASE_MONTAGE)
-    require(abs(roll.get_play_length() - base.get_play_length()) < .001 and
-            prop(roll, "slot_anim_tracks")[0].export_text().find(path("A_BowRoll") + ".A_BowRoll") >= 0,
-            "Original roll clock or replacement segment lost")
-    ev = ue.AnimationLibrary.get_animation_notify_events
-    signature = lambda m: [(str(prop(n,"notify_name")), ue.AnimationLibrary.get_anim_notify_event_trigger_time(n),
-                             ue.AnimationLibrary.get_anim_notify_event_duration(n)) for n in ev(m)]
-    require(signature(base) == signature(roll), "Original roll windows changed")
-    reference, alternate = load(BASE_SEQUENCE), load(path("A_BowRoll"))
-    for i in range(21):
-        t = reference.get_play_length() * i / 20
-        require((get_position(sample_pose(alternate,t), "root") - get_position(sample_pose(reference,t), "root")).length() < .01,
-                "Changed roll displacement")
+    roll, ev = verify_roll(path("AM_BowRoll"), path("A_BowRoll"))
     for name in ("AM_BowDraw","AM_BowStow"):
         m = load(path(name))
         require(prop(prop(m,"slot_anim_tracks")[0],"slot_name") == slot_name() and .3 <= m.get_play_length() <= .7,
                 "Wrong carry segment " + name)
     return {"durations": lengths, "roll_seconds": roll.get_play_length(), "roll_notifies": len(ev(roll))}
+
+
+def verify_roll(montage, sequence):
+    roll, base = load(montage), load(BASE_MONTAGE)
+    require(abs(roll.get_play_length() - base.get_play_length()) < .001 and
+            prop(roll, "slot_anim_tracks")[0].export_text().find(sequence + "." + sequence.rsplit("/", 1)[1]) >= 0,
+            "Original roll clock or replacement segment lost")
+    ev = ue.AnimationLibrary.get_animation_notify_events
+    signature = lambda m: [(str(prop(n,"notify_name")), ue.AnimationLibrary.get_anim_notify_event_trigger_time(n),
+                             ue.AnimationLibrary.get_anim_notify_event_duration(n)) for n in ev(m)]
+    require(signature(base) == signature(roll), "Original roll windows changed")
+    reference, alternate = load(BASE_SEQUENCE), load(sequence)
+    for i in range(21):
+        t = reference.get_play_length() * i / 20
+        require((get_position(sample_pose(alternate,t), "root") - get_position(sample_pose(reference,t), "root")).length() < .01,
+                "Changed roll displacement")
+    return roll, ev
 
 
 PROFILE = path("DA_BowActions")
@@ -157,11 +162,8 @@ def roll_nodes(bp):
     return ed, nodes["K2Node_LatentAbilityCall_0"].find_input_pin("MontageToPlay")
 
 
-def bind():
+def insert_jump_branch(root):
     import BindBowLocomotionProfile as layer
-    guard(layer.BOW_ROOT, layer.BOW_CHILD, BOW, ROLL_BP)
-    profile, bow = load(PROFILE), load(BOW)
-    root, child, roll = load(layer.BOW_ROOT), load(layer.BOW_CHILD), load(ROLL_BP)
     before = layer.graph(root)
     require(not layer.strip_weapon_jump(before)[1], "Bow jump graph already configured")
     fallback = next(s.get_editor_property("animation") for s in prop(load(layer.FALLBACK), "sample_data")
@@ -178,6 +180,14 @@ def bind():
         getter = ed.add_get_member_variable_node(var)
         require(getter and getter.find_output_pin(var).try_create_connection(node.find_input_pin(target)), "Cannot bind " + var)
     require(layer.strip_weapon_jump(layer.graph(root))[0] == before, "Original Bow gait graph changed")
+
+
+def bind():
+    import BindBowLocomotionProfile as layer
+    guard(layer.BOW_ROOT, layer.BOW_CHILD, BOW, ROLL_BP)
+    profile, bow = load(PROFILE), load(BOW)
+    root, child, roll = load(layer.BOW_ROOT), load(layer.BOW_CHILD), load(ROLL_BP)
+    insert_jump_branch(root)
     ed, target = roll_nodes(roll)
     require(not target.list_connected_pins() and target.get_pin_value() == load(BASE_MONTAGE).get_path_name(), "Roll graph changed")
     resolver = ed.add_call_function_node(ROLL_FN)

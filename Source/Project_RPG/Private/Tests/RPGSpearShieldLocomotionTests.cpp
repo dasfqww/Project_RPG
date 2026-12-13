@@ -155,6 +155,14 @@ bool FRPGSpearShieldLocomotionTest::RunTest(const FString&)
 		auto* Node = Property->ContainerPtrToValuePtr<FAnimNode_BlendSpacePlayerBase>(Linked);
 		if (Node->GetBlendSpace() == Expected) Players.Add(Node);
 	}
+	// Both graph branches can hold BS_Unarmed when the local pack is absent.
+	// Identify the active one by its clock, independent of compiled property order.
+	TArray<float> InitialTimes;
+	for (auto* PlayerNode : Players) InitialTimes.Add(PlayerNode->GetAccumulatedTime());
+	for (int32 I = 0; I < 5; ++I) Tick();
+	for (int32 I = Players.Num() - 1; I >= 0; --I)
+		if (FMath::IsNearlyEqual(Players[I]->GetAccumulatedTime(), InitialTimes[I], .001f))
+			Players.RemoveAt(I);
 	if (!TestEqual(TEXT("Knight graph has one active normal gait player"), Players.Num(), 1)) return false;
 	const auto* Node = Players[0];
 	TestTrue(TEXT("Idle supplies zero gait speed"), FMath::IsNearlyZero(Node->GetPosition().X, .1));

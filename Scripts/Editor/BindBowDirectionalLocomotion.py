@@ -59,7 +59,11 @@ def inspect(bp):
 
 def author():
     guard()
-    root, child = asset(BOW_ROOT), asset(BOW_CHILD)
+    bind_directional(BOW_ROOT, BOW_CHILD, PROFILE_PATH)
+
+
+def bind_directional(master, family, profile):
+    root, child = asset(master), asset(family)
     before = graph(root)
     common_before, sword_before = graph(asset(COMMON)), graph(asset(SPECIAL))
     require(not strip_directional_branch(before)[1], "Already configured; use verification")
@@ -83,8 +87,8 @@ def author():
         require(node.find_output_pin("ReturnValue").try_create_connection(target.find_input_pin(pin)), "Cannot bind " + function)
     compile_bp(root)
     compile_bp(child)
-    ue.get_default_object(child.generated_class()).set_editor_property(PROPERTY, PROFILE_PATH)
-    require(strip_directional_branch(graph(root))[0] == before, "Original Bow normal graph changed beyond directional inputs")
+    ue.get_default_object(child.generated_class()).set_editor_property(PROPERTY, profile)
+    require(strip_directional_branch(graph(root))[0] == before, "Original normal graph changed beyond directional inputs")
     require(graph(asset(COMMON)) == common_before and graph(asset(SPECIAL)) == sword_before, "Other family graph mutated")
     for bp in (root, child):
         require(ue.EditorAssetLibrary.save_loaded_asset(bp, only_if_is_dirty=False), "Could not save " + bp.get_name())

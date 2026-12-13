@@ -229,7 +229,7 @@ void ARPGPlayerController::OnRep_Pawn()
 
 void ARPGPlayerController::OnUnPossess()
 {
-	ReleaseBowJump();
+	ReleaseWeaponJump();
 	if (IsInteracting()) EndInteract();
 	Super::OnUnPossess();
 }
@@ -615,12 +615,12 @@ void ARPGPlayerController::SetupInputComponent()
 	// 1. 모든 Native 입력 자동 바인딩 (리플렉션 이용)
 	// 규칙: 태그 InputTag.Move -> 함수 Input_Move
 	RPGInputComponent->BindNativeInputActions(InputConfigDataAsset, this);
-	BoundBowJumpAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/Blueprints/Character/Player/Input/IA_BowJump.IA_BowJump"));
-	if (BoundBowJumpAction)
+	BoundWeaponJumpAction = LoadObject<UInputAction>(nullptr, TEXT("/Game/Blueprints/Character/Player/Input/IA_BowJump.IA_BowJump"));
+	if (BoundWeaponJumpAction)
 	{
-		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Started, this, &ThisClass::StartBowJump);
-		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Completed, this, &ThisClass::ReleaseBowJump);
-		RPGInputComponent->BindAction(BoundBowJumpAction.Get(), ETriggerEvent::Canceled, this, &ThisClass::ReleaseBowJump);
+		RPGInputComponent->BindAction(BoundWeaponJumpAction.Get(), ETriggerEvent::Started, this, &ThisClass::StartWeaponJump);
+		RPGInputComponent->BindAction(BoundWeaponJumpAction.Get(), ETriggerEvent::Completed, this, &ThisClass::ReleaseWeaponJump);
+		RPGInputComponent->BindAction(BoundWeaponJumpAction.Get(), ETriggerEvent::Canceled, this, &ThisClass::ReleaseWeaponJump);
 	}
 	SkillWindowComponent->BindInput(RPGInputComponent, InputConfigDataAsset);
 
@@ -688,7 +688,7 @@ void ARPGPlayerController::BeginPlay()
 
 void ARPGPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	ReleaseBowJump();
+	ReleaseWeaponJump();
 	bItemPresentationEnded = true;
 	if (ContentEntryPopup) ClosePlayerModal(*ContentEntryPopup);
 	CloseItemCodex();
@@ -1062,7 +1062,7 @@ void ARPGPlayerController::ServerRequestDungeonLobbyDisconnect_Implementation()
 
 // --- 핸들러 구현부 (이름 규칙: Input_태그명) ---
 
-void ARPGPlayerController::StartBowJump()
+void ARPGPlayerController::StartWeaponJump()
 {
 	auto* JumpingPawn = Cast<ARPGPlayer>(GetPawn());
 	if (!JumpingPawn || !IsLocalController() || IsMoveInputIgnored() || WindowInputState->HasOpenWindows()
@@ -1070,12 +1070,14 @@ void ARPGPlayerController::StartBowJump()
 		|| IsDungeonGameplayRevoked(JumpingPawn) || !JumpingPawn->CanJump()) return;
 	const auto* Loadout = JumpingPawn->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
 	const auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
-	if (!IsValid(Weapon) || Weapon->GetWeaponType() != ERPGGladiatorWeaponType::Bow) return;
+	const auto* Context = IsValid(Weapon) ? Weapon->PlayerWeaponData.WeaponInputMappingContext.Get() : nullptr;
+	if (!Context || !BoundWeaponJumpAction || !Context->GetMappings().ContainsByPredicate(
+		[this](const auto& Mapping) { return Mapping.Action == BoundWeaponJumpAction; })) return;
 	JumpInputPawn = JumpingPawn;
 	JumpingPawn->Jump();
 }
 
-void ARPGPlayerController::ReleaseBowJump()
+void ARPGPlayerController::ReleaseWeaponJump()
 {
 	if (auto* JumpingPawn = JumpInputPawn.Get()) JumpingPawn->StopJumping();
 	JumpInputPawn.Reset();

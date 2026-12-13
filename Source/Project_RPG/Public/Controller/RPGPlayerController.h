@@ -401,11 +401,11 @@ private:
 	TStrongObjectPtr<UInputMappingContext> SkillQuickSlotInputContext;
 
 	/** The active Bow input context supplies the jump keys. */
-	void StartBowJump();
-	void ReleaseBowJump();
+	void StartWeaponJump();
+	void ReleaseWeaponJump();
 	// Enhanced Input bindings hold weak action references before the bow context is equipped.
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> BoundBowJumpAction;
+	TObjectPtr<UInputAction> BoundWeaponJumpAction;
 	TWeakObjectPtr<ARPGPlayer> JumpInputPawn;
 
 	FVector2D SwitchDirection = FVector2D::ZeroVector;
