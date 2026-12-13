@@ -24,6 +24,7 @@ namespace
 		if (!IsValid(Blueprint)) return false;
 		const FString Name = Blueprint->GetOutermost()->GetName();
 		return Name == TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Bow")
+			|| Name == TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_Elementalist")
 			|| Name == TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/MasterAnimLayer_SpearShield");
 	}
 
@@ -31,6 +32,7 @@ namespace
 	{
 		return IsValid(Profile) && Profile->GetClass() == UBlendSpace::StaticClass()
 			&& (Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/Bow/Directional/BS_BowDirectionalPack")
+				|| Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/Elementalist/Directional/BS_ElementalistDirectionalPack")
 				|| Profile->GetOutermost()->GetName() == TEXT("/Game/LocalRPGAnimations/SpearShield/Directional/BS_SpearShieldDirectionalPack"))
 			&& Profile->GetBlendSamples().Num() == 36;
 	}
