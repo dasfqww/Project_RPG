@@ -1,4 +1,7 @@
 #include "Town/RPGTownChannelHost.h"
+#include "Town/RPGTownCharacterComponent.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
 #include "Components/ArrowComponent.h"
 #include "Components/BoxComponent.h"
 #include "Engine/Engine.h"
@@ -53,22 +56,51 @@ bool FRPGTownChannelHost::HasReservation(const FString& Options) const
 	return !Pending.IsEmpty() && FPaths::FileExists(Pending);
 }
 
+bool URPGTownCharacterComponent::Decode(const FString& Body, const FString& PlatformId, bool bRequireSteam,
+	FString& OutName, FString& OutSteamId, FRPGCharacterProgressionSnapshot& OutRecord)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedPtr<FJsonObject>* Progression = nullptr;
+	FString CharacterId, SnapshotBody, Error;
+	if (Body.Len() > 272 * 1024 || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body), Root)
+		|| !Root || !Root->TryGetStringField(TEXT("steamId"), OutSteamId) || OutSteamId.IsEmpty()
+		|| OutSteamId.Len() > 20 || (bRequireSteam && OutSteamId != PlatformId)
+		|| !Root->TryGetStringField(TEXT("name"), OutName) || OutName.IsEmpty() || OutName.Len() > 128
+		|| !Root->TryGetStringField(TEXT("characterId"), CharacterId)
+		|| !Root->TryGetObjectField(TEXT("progression"), Progression) || !Progression || !Progression->IsValid())
+		return false;
+	for (const TCHAR C : OutSteamId)
+		if (C < TEXT('0') || C > TEXT('9')) return false;
+	const auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&SnapshotBody);
+	return FJsonSerializer::Serialize(Progression->ToSharedRef(), Writer)
+		&& FRPGCharacterProgressionSnapshotCodec::Decode(SnapshotBody, CharacterId, OutRecord, Error);
+}
+
 bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options, const FString& PlatformId, FString& OutName)
 {
 	const FString Pending = PendingPath(Options);
 	FString Identity, SteamId;
-	if (Pending.IsEmpty() || !FFileHelper::LoadFileToString(Identity, *Pending) ||
-		!Identity.Split(TEXT("\n"), &SteamId, &OutName) || OutName.IsEmpty()) return false;
-	const bool bRegionArrival = OutName.RemoveFromEnd(TEXT("\nregion"));
-	if (OutName.IsEmpty()) return false;
+	if (!Controller.HasAuthority() || Controller.FindComponentByClass<URPGTownCharacterComponent>()
+		|| Pending.IsEmpty() || !FFileHelper::LoadFileToString(Identity, *Pending)) return false;
+	const bool bRegionArrival = Identity.RemoveFromEnd(TEXT("\nregion"), ESearchCase::CaseSensitive);
 	bool bRequireSteam = true;
 #if !UE_BUILD_SHIPPING
 	bRequireSteam = !FParse::Param(FCommandLine::Get(), TEXT("nosteam"));
 #endif
-	if (bRequireSteam && (SteamId.IsEmpty() || SteamId != PlatformId)) return false;
+	FRPGCharacterProgressionSnapshot Record;
+	if (!URPGTownCharacterComponent::Decode(Identity, PlatformId, bRequireSteam, OutName, SteamId, Record)) return false;
 	auto& Files = FPlatformFileManager::Get().GetPlatformFile();
 	const FString Claimed = FPaths::ChangeExtension(Pending, TEXT("active"));
 	if (!Files.MoveFile(*Claimed, *Pending)) return false;
+	auto* Seat = NewObject<URPGTownCharacterComponent>(&Controller);
+	Seat->SteamId = MoveTemp(SteamId);
+	Seat->Record = MoveTemp(Record);
+	Seat->RegisterComponent();
+	if (!Seat->IsRegistered())
+	{
+		Files.DeleteFile(*Claimed);
+		return false;
+	}
 	Active.Add(&Controller, Claimed);
 	if (bRegionArrival && !bField) TownArrivals.Add(&Controller);
 	return true;
@@ -76,6 +108,8 @@ bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options,
 
 void FRPGTownChannelHost::Release(AController* Controller)
 {
+	if (IsValid(Controller))
+		if (auto* Seat = Controller->FindComponentByClass<URPGTownCharacterComponent>()) Seat->DestroyComponent();
 	TownArrivals.Remove(Controller);
 	if (auto* Player = Cast<APlayerController>(Controller))
 	{

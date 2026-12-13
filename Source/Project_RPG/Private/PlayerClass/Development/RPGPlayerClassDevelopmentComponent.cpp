@@ -27,7 +27,8 @@ void URPGPlayerClassDevelopmentComponent::BeginPlay()
 #if WITH_EDITOR
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !GetWorld() || !GetWorld()->IsGameWorld()) return;
 	FString ProfilePath;
-	if (!FParse::Value(FCommandLine::Get(), TEXT("RPGDevelopmentClassProfile="), ProfilePath)) return;
+	if (FParse::Param(FCommandLine::Get(), TEXT("RPGManagedTown"))
+		|| !FParse::Value(FCommandLine::Get(), TEXT("RPGDevelopmentClassProfile="), ProfilePath)) return;
 	RequestedProfile = FSoftObjectPath(ProfilePath);
 	if (!RequestedProfile.IsValid() || !FPackageName::IsValidLongPackageName(RequestedProfile.GetLongPackageName()))
 	{

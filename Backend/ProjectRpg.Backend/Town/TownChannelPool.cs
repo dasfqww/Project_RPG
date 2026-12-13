@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
+using System.Text.Json;
+using ProjectRpg.Backend.Api;
+using ProjectRpg.Backend.Domain;
 
 namespace ProjectRpg.Backend.Town;
 
@@ -66,8 +69,16 @@ internal sealed class TownChannelPool : BackgroundService
 
     public bool Enabled => options.Executable.Length > 0;
 
-    public async Task<IResult> AdmitAsync(Guid character, string steamId, string name, string world, CancellationToken ct, Region region = Region.Town)
+    public async Task<IResult> AdmitAsync(CharacterProgressionState state, string steamId, string name, string world, CancellationToken ct, Region region = Region.Town)
     {
+        Guid character = state.CharacterId;
+        // Only the server-side seat contains the verified character and progression.
+        // The browser response and travel URL still carry just an opaque single-use ticket.
+        string seat = JsonSerializer.Serialize(new
+        {
+            steamId, name, characterId = character,
+            progression = CharacterProgressionApiEndpoints.ToResponse(state)
+        }, JsonSerializerOptions.Web);
         Worker worker;
         Guid ticket;
         lock (gate)
@@ -99,7 +110,7 @@ internal sealed class TownChannelPool : BackgroundService
                     return Results.StatusCode(503);
                 }
                 worker = available ?? Launch(world, region);
-                ticket = Reserve(worker, character, $"{steamId}\n{name}");
+                ticket = Reserve(worker, character, seat);
                 if (worker.Tickets.Count == options.Capacity && CanLaunch() &&
                     FindAvailable(world, region) == null)
                 {

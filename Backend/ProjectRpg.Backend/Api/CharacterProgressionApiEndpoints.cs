@@ -76,7 +76,7 @@ public static class CharacterProgressionApiEndpoints
         catch (ProgressionConflictException) { return false; }
     }
 
-    private static object ToResponse(CharacterProgressionState state)
+    internal static object ToResponse(CharacterProgressionState state)
     {
         // A replay may carry the original, pre-migration class ID.
         var profile = CharacterProgressionProfiles.Registered.Resolve(state, allowLegacy: true);

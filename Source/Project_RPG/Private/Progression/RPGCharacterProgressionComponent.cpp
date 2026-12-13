@@ -12,6 +12,16 @@
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
+#include "Town/RPGTownCharacterComponent.h"
+
+namespace
+{
+const URPGTownCharacterComponent* FindTownSeat(const AController* Controller)
+{
+	const auto* Seat = IsValid(Controller) ? Controller->FindComponentByClass<URPGTownCharacterComponent>() : nullptr;
+	return IsValid(Seat) && Seat->IsRegistered() ? Seat : nullptr;
+}
+}
 
 URPGCharacterProgressionComponent::URPGCharacterProgressionComponent()
 {
@@ -61,6 +71,14 @@ void URPGCharacterProgressionComponent::CaptureContext()
 	ExpectedState = ObservedState;
 	ExpectedController = Pawn->GetController();
 	ExpectedWorld = GetWorld();
+	if (const auto* Seat = FindTownSeat(ExpectedController.Get()))
+	{
+		ExpectedCharacterId = Seat->GetRecord().CharacterId;
+		ExpectedSteamId = Seat->GetSteamId();
+		ExpectedSessionId.Reset();
+		ExpectedConnectionGeneration = 0;
+		return;
+	}
 	ExpectedCharacterId = ExpectedState->GetBackendCharacterId();
 	ExpectedSteamId = ExpectedState->GetAuthenticatedSteamId();
 	ExpectedSessionId = ExpectedState->GetBackendDungeonSessionId();
@@ -70,14 +88,22 @@ void URPGCharacterProgressionComponent::CaptureContext()
 bool URPGCharacterProgressionComponent::HasCurrentContext() const
 {
 	const auto* Pawn = Cast<APawn>(GetOwner());
-	return !bStopped && IsRegistered() && IsValid(Pawn) && Pawn->HasAuthority() && !Pawn->IsActorBeingDestroyed()
+	const bool bValidOwner = !bStopped && IsRegistered() && IsValid(Pawn) && Pawn->HasAuthority() && !Pawn->IsActorBeingDestroyed()
 		&& !IsDungeonGameplayRevoked(Pawn) && ExpectedWorld.Get() == GetWorld() && GetWorld() && !GetWorld()->bIsTearingDown
 		&& ExpectedController.IsValid() && Pawn->GetController() == ExpectedController.Get()
 		&& ExpectedController->GetPawn() == Pawn && ExpectedState.IsValid() && Pawn->GetPlayerState() == ExpectedState.Get()
-		&& ExpectedState->HasAuthenticatedCharacter() && !ExpectedState->IsAuthenticatedIdentityRevoked()
+		&& !ExpectedState->IsAuthenticatedIdentityRevoked() && ClassOwner.IsValid();
+	if (!bValidOwner) return false;
+	if (ExpectedSessionId.IsEmpty())
+	{
+		const auto* Seat = FindTownSeat(ExpectedController.Get());
+		return Seat && !ExpectedState->HasAuthenticatedCharacter()
+			&& Seat->GetSteamId() == ExpectedSteamId && Seat->GetRecord().CharacterId == ExpectedCharacterId;
+	}
+	return ExpectedState->HasAuthenticatedCharacter()
 		&& ExpectedState->GetBackendCharacterId() == ExpectedCharacterId && ExpectedState->GetAuthenticatedSteamId() == ExpectedSteamId
 		&& ExpectedState->GetBackendDungeonSessionId() == ExpectedSessionId
-		&& ExpectedState->GetBackendConnectionGeneration() == ExpectedConnectionGeneration && ClassOwner.IsValid();
+		&& ExpectedState->GetBackendConnectionGeneration() == ExpectedConnectionGeneration;
 }
 
 bool URPGCharacterProgressionComponent::CanRebindReadyContext() const
@@ -120,8 +146,9 @@ void URPGCharacterProgressionComponent::TryInitialize()
 	if (bStopped || bFinished || bApplying || bStarted || !ClassOwner.IsValid() || !ClassOwner->IsAbilitySystemReady()) return;
 	BindPlayerState();
 	const auto* State = ObservedState.Get();
-	if (!State || !State->HasAuthenticatedCharacter()) return;
 	const auto* Pawn = Cast<APawn>(GetOwner());
+	const auto* Seat = Pawn ? FindTownSeat(Pawn->GetController()) : nullptr;
+	if (!State || (!State->HasAuthenticatedCharacter() && !Seat)) return;
 	// PossessedBy/startup runs before APlayerController::SetPawn. Wait for the
 	// engine's restart notification rather than treating that normal gap as a failure.
 	if (!Pawn || !Pawn->GetController() || Pawn->GetController()->GetPawn() != Pawn) return;
@@ -149,6 +176,15 @@ void URPGCharacterProgressionComponent::TryInitialize()
 	OnRep_View();
 	if (bStopped || bFinished) return;
 	if (!HasCurrentContext()) { Fail(FText::FromString(TEXT("Progression context changed before the backend request."))); return; }
+	if (Seat)
+	{
+		// Never read a channel record from a client RPC or use a dungeon server token here.
+		FRPGCharacterProgressionResult Result;
+		Result.bSuccessful = true;
+		Result.Snapshot = Seat->GetRecord();
+		HandleRecord(++RequestSerial, MoveTemp(Result));
+		return;
+	}
 	const auto* Instance = GetWorld()->GetGameInstance();
 	auto* Manager = Instance ? Instance->GetSubsystem<UHttpWebManager>() : nullptr;
 	const uint64 Serial = ++RequestSerial;

@@ -1,3 +1,4 @@
+using ProjectRpg.Backend.Api;
 using ProjectRpg.Backend.Authentication;
 using ProjectRpg.Backend.Data;
 using ProjectRpg.Backend.Domain;
@@ -9,7 +10,8 @@ internal static class TownEndpoints
     public static void MapTownChannels(this WebApplication app)
     {
         app.MapPost("/api/characters/{characterId:guid}/town", async (Guid characterId, string? destination, HttpContext http,
-            ICharacterRepository repository, TownChannelPool pool, CancellationToken ct) =>
+            ICharacterRepository repository, ICharacterProgressionRepository progression, TimeProvider clock,
+            TownChannelPool pool, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             var principal = http.GetProjectRpgPrincipal();
@@ -28,8 +30,18 @@ internal static class TownEndpoints
             if (character == null) return Results.StatusCode(403);
             var rosters = await repository.GetRostersAsync(principal.SteamId, ct);
             var roster = rosters.FirstOrDefault(r => r.RosterId == character.RosterId);
-            return roster == null ? Results.StatusCode(403) :
-                await pool.AdmitAsync(characterId, principal.SteamId, character.Name, roster.WorldId, ct, region.Value);
+            if (roster == null) return Results.StatusCode(403);
+            try
+            {
+                var state = await progression.LoadProgressionAsync(characterId, clock.GetUtcNow(), ct);
+                if (state == null || state.CharacterId != characterId)
+                    return Results.Conflict(new { error = "progression_not_initialized" });
+                return await pool.AdmitAsync(state, principal.SteamId, character.Name, roster.WorldId, ct, region.Value);
+            }
+            catch (ProgressionConflictException error)
+            {
+                return Results.Conflict(new { error = error.Message });
+            }
         });
     }
 }
