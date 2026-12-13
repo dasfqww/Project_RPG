@@ -79,6 +79,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| berserker-body-1214 | 05c65462 대기 자세에서 목 아래 및 검을 시계 방향 30도 회전하고 목·머리 방향 유지 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE5.9 재로드 121키·4초 루프. Manny 재생 시 머리 방향 차이 0.20도 이내, 발 이동 0.08mm 이내. Saved/BuildChecks/BerserkerBody59에 비교·GIF·요약 보관, 임시 505,544,193B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
 | region-pair-1213 | GAS 아바타 연결 시 빈 스킬 행 조회 제거 | Source/Project_RPG/Private/Ability/RPGPlayerGameplayAbility.cpp와 본인 기록 | UE5.9 Editor·기존 회귀, 2인 마을·필드 개별 왕복 5단계, RegionPair59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | party-hp-1213 | 첫 보스 일반 초기 인원별 체력 | RPGDungeonServerDefinition, RPGGameModeBase, RPGBossBattleGameMode, DA_DungeonServer_FirstBoss, 서버 정의·입장 검사와 성장 계약 | UE5.9 Editor·13건, 2·3·4인 Memory HTTP Iris 처치·개인 보상, 임시 검사 제거 후 2인 입장·복제, PartyHP59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | berserker-lower-1214 | 직전 골반 조정 취소 후 38593bb7 기준 상체·검 유지, 골반부터 양발까지 시계 방향 30도 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE5.9 재로드 121키·4초 루프, Manny 재생 상체와 검 소켓 위치 차이 0.1mm 미만 확인. Saved/BuildChecks/BerserkerLower59에 전후 비교·GIF·요약 보관, 임시 607,902,642B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
