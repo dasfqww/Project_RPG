@@ -2,7 +2,9 @@ namespace ProjectRpg.Backend.Domain;
 
 public sealed class CharacterProgressionProfiles(params CharacterProgressionProfile[] profiles)
 {
-    public static CharacterProgressionProfiles Registered { get; } = new(GreatSwordProgression.Rules);
+    // Every selectable job must be restorable. Retired profiles can be appended here
+    // without putting a retired job back into the creation menu.
+    public static CharacterProgressionProfiles Registered { get; } = new([.. CharacterCreationCatalog.Profiles]);
 
     public CharacterProgressionProfile Resolve(CharacterProgressionState state, bool allowLegacy = false) =>
         profiles.SingleOrDefault(profile => profile.Matches(state, allowLegacy))

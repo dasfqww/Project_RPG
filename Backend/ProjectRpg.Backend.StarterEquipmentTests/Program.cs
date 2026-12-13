@@ -65,6 +65,16 @@ Require(CharacterCreationCatalog.Options.Count == 1
     && CharacterCreationCatalog.Options[0].ClassId == FirstSliceProgression.ClassId
     && CharacterCreationCatalog.IsSupported(FirstSliceProgression.ClassId)
     && CharacterCreationCatalog.IsSupported(null), "The offered and legacy default classes must use the implemented recipe.");
+foreach (var option in CharacterCreationCatalog.Options)
+{
+    var recipe = CharacterCreationCatalog.Resolve(option.ClassId) ?? throw new InvalidOperationException("Missing recipe.");
+    var id = Guid.NewGuid();
+    var created = recipe.CreateProgression(id);
+    Require(created.CharacterId == id && created.ClassId == option.ClassId
+        && CharacterProgressionProfiles.Registered.Resolve(created) == recipe.Profile
+        && recipe.CreateEquipment(id).All(item => item.Owner == new ItemOwnerRef(ItemOwnerType.Character, id.ToString("D"))),
+        "Every selectable job must restore its own progression and grant equipment to the same character.");
+}
 foreach (var (job, family) in new[] { ("SpearShieldKnight", "Warrior"), ("BowArcher", "Hunter"),
     ("Elementalist", "Mage"), ("DualBladeAssassin", "Assassin") })
 {

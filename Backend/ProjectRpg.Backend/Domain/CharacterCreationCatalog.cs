@@ -37,34 +37,45 @@ public sealed record ClassFamily(string Id, string Name)
     }
 }
 
-public sealed record CharacterCreationRecipe(
-    CharacterCreationOption Option,
-    Func<Guid, CharacterProgressionState> CreateProgression,
-    Func<Guid, IReadOnlyList<ItemRecord>> CreateEquipment);
+public sealed record CharacterCreationRecipe
+{
+    internal CharacterCreationRecipe(CharacterProgressionProfile profile, string name, string description,
+        Func<Guid, IReadOnlyList<ItemRecord>> equipment)
+    {
+        var family = ClassFamily.Find(profile.ClassId)
+            ?? throw new InvalidDataException($"No family for {profile.ClassId}.");
+        Option = new(profile.ClassId, name, description, family.Id, family.Name);
+        Profile = profile;
+        CreateProgression = profile.Create;
+        CreateEquipment = equipment;
+    }
+
+    public CharacterCreationOption Option { get; }
+    public CharacterProgressionProfile Profile { get; }
+    public Func<Guid, IReadOnlyList<ItemRecord>> CreateEquipment { get; init; }
+    public Func<Guid, CharacterProgressionState> CreateProgression { get; init; }
+}
 
 /// <summary>Only creation recipes implemented by the current storage providers are offered.</summary>
 public static class CharacterCreationCatalog
 {
     public const string LegacyDefaultClassId = FirstSliceProgression.ClassId;
-    public static CharacterCreationRecipe Default { get; } = new(
-        CreateOption(LegacyDefaultClassId, "대검 전사",
-            "대검의 차지 공격과 회전 공격으로 빈틈을 공략하는 근접 전투 직업입니다."),
-        GreatSwordProgression.Rules.Create, FirstSliceStarterEquipment.Create);
-
-    private static readonly CharacterCreationRecipe[] Recipes = [Default];
+    private static readonly CharacterCreationRecipe[] Recipes =
+    [
+        new(GreatSwordProgression.Rules, "대검 전사",
+            "대검의 차지 공격과 회전 공격으로 빈틈을 공략하는 근접 전투 직업입니다.",
+            FirstSliceStarterEquipment.Create)
+    ];
+    private static readonly Dictionary<string, CharacterCreationRecipe> ById =
+        Recipes.ToDictionary(recipe => recipe.Option.ClassId, StringComparer.Ordinal);
+    public static CharacterCreationRecipe Default { get; } = ById[LegacyDefaultClassId];
+    internal static IEnumerable<CharacterProgressionProfile> Profiles => Recipes.Select(recipe => recipe.Profile);
     public static IReadOnlyList<CharacterCreationOption> Options { get; } =
         Array.AsReadOnly(Recipes.Select(recipe => recipe.Option).ToArray());
 
-    // A missing field preserves the existing name-only creation contract.
-    // Explicit empty, unknown, draft alias or differently cased IDs are rejected.
-    public static CharacterCreationRecipe? Resolve(string? classId) => Recipes.SingleOrDefault(recipe =>
-        string.Equals(recipe.Option.ClassId, classId ?? LegacyDefaultClassId, StringComparison.Ordinal));
+    // Only an omitted class selects the legacy default. Aliases are for restoring existing saves.
+    public static CharacterCreationRecipe? Resolve(string? classId) =>
+        ById.GetValueOrDefault(classId ?? LegacyDefaultClassId);
 
     public static bool IsSupported(string? classId) => Resolve(classId) is not null;
-
-    private static CharacterCreationOption CreateOption(string classId, string name, string description)
-    {
-        var family = ClassFamily.Find(classId) ?? throw new InvalidDataException($"No family for {classId}.");
-        return new(classId, name, description, family.Id, family.Name);
-    }
 }
