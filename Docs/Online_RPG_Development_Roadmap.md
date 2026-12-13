@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-13 [마을·필드](REGION_TRAVEL.md) 두 사용자 동시 접속 후 한 명씩 왕복하며 본인 성장과 상대 비공개를 확인했다. GAS 아바타 연결 시 행 이름이 없는 능력에서 공용 스킬 표 조회를 건너뛰어 동일 경로의 빈 행 경고가 96건에서 0건으로 줄었다.
+
 - [x] 2026-12-13 [첫 보스 일반 체력](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)을 최초 배정 인원으로 고정했다. 2·3·4인 최대 체력 333·499.5·666, 소환 기믹 후 처치와 전원 개인 보상을 확인했다.
 
 - [x] 2026-12-13 [궁수의 기본 사격과 집중 조준](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)에서 동기 로드를 제거했다. 무기 교체 및 고유 능력 회수 시 참조 해제와 활·지팡이 혼합 입력을 확인했다.
@@ -77,6 +79,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| region-pair-1213 | GAS 아바타 연결 시 빈 스킬 행 조회 제거 | Source/Project_RPG/Private/Ability/RPGPlayerGameplayAbility.cpp와 본인 기록 | UE5.9 Editor·기존 회귀, 2인 마을·필드 개별 왕복 5단계, RegionPair59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | party-hp-1213 | 첫 보스 일반 초기 인원별 체력 | RPGDungeonServerDefinition, RPGGameModeBase, RPGBossBattleGameMode, DA_DungeonServer_FirstBoss, 서버 정의·입장 검사와 성장 계약 | UE5.9 Editor·13건, 2·3·4인 Memory HTTP Iris 처치·개인 보상, 임시 검사 제거 후 2인 입장·복제, PartyHP59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | docs-context-1213 | Markdown 중복·완료 기록 정리 | AGENTS.md, 로드맵·기능 문서, 스킬 재개 요약 | 문서 검토, 임시 파일 없음 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | bow-stream-1213 | 궁수 기본 사격과 집중 조준 스트리밍 | RPGBowBasicShotAbility, RPGBowFocusAimAbility, RPGBowStreamTest와 사격·관통 검사, 클래스 확장 계약 | UE5.9 Editor·자동화 14건, 활과 지팡이 혼합 Iris 2인, BowStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |

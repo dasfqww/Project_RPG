@@ -316,7 +316,8 @@ void URPGPlayerGameplayAbility::OnAvatarSet(const FGameplayAbilityActorInfo* Act
 	CachedPlayerController.Reset();
 	Super::OnAvatarSet(ActorInfo, Spec);
 
-	LoadSkillData(SkillName);
+	// Only abilities with an authored legacy skill row read the shared table.
+	if (!SkillName.IsNone()) LoadSkillData(SkillName);
 }
 
 ARPGPlayer* URPGPlayerGameplayAbility::GetPlayerCharacterFromActorInfo()
