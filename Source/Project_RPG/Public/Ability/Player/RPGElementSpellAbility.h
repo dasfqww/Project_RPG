@@ -2,16 +2,18 @@
 
 #include "Ability/RPGPlayerGameplayAbility.h"
 #include "Animation/AnimInstance.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
 #include "Item/RPGElementSpell.h"
 #include "RPGElementSpellAbility.generated.h"
 
 /** Weapon-granted staff spells share the predicted montage and a single authoritative release. */
 UCLASS(Abstract)
-class PROJECT_RPG_API URPGElementSpellAbility : public URPGPlayerGameplayAbility
+class PROJECT_RPG_API URPGElementSpellAbility : public URPGPlayerGameplayAbility, public IRPGWeaponMontageSource
 {
 	GENERATED_BODY()
 public:
 	URPGElementSpellAbility();
+	virtual FSoftObjectPath GetWeaponMontagePath() const override { return PathForPackage(MontagePackage); }
 	UAnimMontage* ResolveLocalMontage() const;
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,

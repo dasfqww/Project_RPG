@@ -16,7 +16,6 @@
 #include "GameFramework/Pawn.h"
 #include "GameplayEffect.h"
 #include "Item/Weapon/RPGSpearShieldWeapon.h"
-#include "Misc/PackageName.h"
 #include "NativeGameplayTags.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
@@ -81,9 +80,7 @@ URPGSpearCombatAbility::URPGSpearCombatAbility()
 
 UAnimMontage* URPGSpearCombatAbility::ResolveMontage() const
 {
-	if (!FPackageName::DoesPackageExist(MontagePackage)) return nullptr;
-	const FString Path = MontagePackage + TEXT(".") + FPackageName::GetShortName(MontagePackage);
-	return LoadObject<UAnimMontage>(nullptr, *Path);
+	return FindReadyMontage(GetWeaponMontagePath());
 }
 
 bool URPGSpearCombatAbility::CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,

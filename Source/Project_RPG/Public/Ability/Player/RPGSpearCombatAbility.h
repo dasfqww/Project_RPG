@@ -2,18 +2,20 @@
 
 #include "Ability/RPGPlayerGameplayAbility.h"
 #include "Animation/AnimInstance.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
 #include "RPGSpearCombatAbility.generated.h"
 
 class ARPGSpearShieldWeapon;
 
 /** Weapon-granted actions share the same montage lifetime, equipment proof and server hit path. */
 UCLASS(Abstract)
-class PROJECT_RPG_API URPGSpearCombatAbility : public URPGPlayerGameplayAbility
+class PROJECT_RPG_API URPGSpearCombatAbility : public URPGPlayerGameplayAbility, public IRPGWeaponMontageSource
 {
 	GENERATED_BODY()
 
 public:
 	URPGSpearCombatAbility();
+	virtual FSoftObjectPath GetWeaponMontagePath() const override { return PathForPackage(MontagePackage); }
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
 		const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags,
 		FGameplayTagContainer* RelevantTags) const override;

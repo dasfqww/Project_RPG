@@ -3,6 +3,8 @@
 
 #include "Ability/RPGGameplayAbility.h"
 #include "Ability/RPGComboSkillAbility.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
+#include "Misc/PackageName.h"
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -369,6 +371,22 @@ void URPGPlayerWeaponLoadoutComponent::RefreshWeaponAssets(
 		{
 			const auto* Profile = Weapon->GetActionProfile();
 			if (!Profile || !Profile->Stow) Paths.Add(StowMontage.ToSoftObjectPath());
+		}
+		// The authority and the input owner need the notify timing to validate casts.
+		// A simulated peer never walks the weapon's ability list.
+		if (bLocalPlayer || GetOwner()->HasAuthority())
+		{
+			const auto GatherTiming = [Loader, &Next](const FRPGPlayerAbilitySet& Entry)
+			{
+				const auto* Source = Cast<IRPGWeaponMontageSource>(Entry.AbilityToGrant.GetDefaultObject());
+				if (!Source) return;
+				const auto Path = Source->GetWeaponMontagePath();
+				if (!Path.IsValid() || !FPackageName::DoesPackageExist(Path.GetLongPackageName())) return;
+				if (auto Lease = Loader->AcquireSkillAsset(Path, URPGPlayerClassLoader::EAssetUse::CastTiming))
+					Next.AddUnique(MoveTemp(Lease));
+			};
+			for (const auto& Entry : Weapon->PlayerWeaponData.DefaultWeaponAbilities) GatherTiming(Entry);
+			for (const auto& Entry : Weapon->PlayerWeaponData.SpecialWeaponAbilities) GatherTiming(Entry);
 		}
 		// Only the input owner warms the first swing. Peers use montage playback.
 		if (bLocalPlayer)

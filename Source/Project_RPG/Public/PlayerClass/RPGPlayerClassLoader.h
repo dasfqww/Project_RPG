@@ -28,7 +28,8 @@ public:
 	/** Bind a UObject callback. A new request replaces this consumer's previous subscription. */
 	void Request(FPrimaryAssetId ClassId, FOnLoaded Callback);
 	void Cancel(const UObject* Consumer);
-	TSharedPtr<FRPGSkillAssetLease> AcquireSkillAsset(const FSoftObjectPath& Path);
+	enum class EAssetUse : uint8 { Presentation, CastTiming };
+	TSharedPtr<FRPGSkillAssetLease> AcquireSkillAsset(const FSoftObjectPath& Path, EAssetUse Use = EAssetUse::Presentation);
 	virtual void Deinitialize() override;
 
 private:

@@ -14,7 +14,6 @@
 #include "GameplayEffect.h"
 #include "Item/RPGFireBoltProjectile.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
-#include "Misc/PackageName.h"
 #include "NativeGameplayTags.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
@@ -26,7 +25,6 @@ namespace
 {
 	UE_DEFINE_GAMEPLAY_TAG_STATIC(TAG_FireBolt, "Player.Ability.Attack.Light.FireBolt");
 	const FName FireBoltNotify(TEXT("FireBoltRelease"));
-	const TCHAR* FireBoltPackage = TEXT("/Game/LocalRPGAnimations/Elementalist/Attack/AM_FireBolt");
 }
 
 URPGFireBoltAbility::URPGFireBoltAbility()
@@ -50,9 +48,7 @@ URPGFireBoltAbility::URPGFireBoltAbility()
 
 UAnimMontage* URPGFireBoltAbility::ResolveLocalMontage()
 {
-	auto* Montage = FPackageName::DoesPackageExist(FireBoltPackage)
-		? LoadObject<UAnimMontage>(nullptr, TEXT("/Game/LocalRPGAnimations/Elementalist/Attack/AM_FireBolt.AM_FireBolt"))
-		: nullptr;
+	auto* Montage = FindReadyMontage(GetDefault<URPGFireBoltAbility>()->GetWeaponMontagePath());
 	return Montage && !Montage->HasRootMotion() && Montage->SlotAnimTracks.Num() == 1
 		&& Montage->SlotAnimTracks[0].SlotName == TEXT("UpperBodySlot") ? Montage : nullptr;
 }

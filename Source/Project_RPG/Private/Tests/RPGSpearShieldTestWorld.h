@@ -9,6 +9,10 @@
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
+#include "Engine/AssetManager.h"
+#include "Misc/PackageName.h"
+#include "Engine/StreamableManager.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
@@ -113,7 +117,22 @@ struct FRPGSpearShieldTestWorld
 		if (!Test.TestTrue(TEXT("Active slot carries the reconciled item"),
 			Equipment->FindSnapshotInSlot(EEquipmentSlotType::Weapon_Primary_R, Snapshot) && Snapshot.ItemId == Record.GetItemId()
 			&& Snapshot.EquippedActor == Loadout->GetPresentationWeapon())) return nullptr;
-		return Loadout->GetPresentationWeapon();
+		// This synchronous fixture does not pump the engine async tick between equip and input.
+		// Wait only for requests made by the loadout, without loading missing packs ourselves.
+		auto* Weapon = Loadout->GetPresentationWeapon();
+		for (const auto& Spec : ASC->GetActivatableAbilities())
+		{
+			const auto* Source = Cast<IRPGWeaponMontageSource>(Spec.Ability);
+			if (!Source || Spec.SourceObject.Get() != Weapon) continue;
+			const auto MontagePath = Source->GetWeaponMontagePath();
+			if (!FPackageName::DoesPackageExist(MontagePath.GetLongPackageName())) continue;
+			TArray<TSharedRef<FStreamableHandle>> Handles;
+			UAssetManager::GetStreamableManager().GetActiveHandles(MontagePath, Handles);
+			if (!Test.TestFalse(MontagePath.ToString() + TEXT(" requested on equip"), Handles.IsEmpty())) return nullptr;
+			for (const auto& Handle : Handles) Handle->WaitUntilComplete();
+			if (!Test.TestNotNull(MontagePath.ToString(), IRPGWeaponMontageSource::FindReadyMontage(MontagePath))) return nullptr;
+		}
+		return Weapon;
 	}
 
 	void Tick(int32 Count)

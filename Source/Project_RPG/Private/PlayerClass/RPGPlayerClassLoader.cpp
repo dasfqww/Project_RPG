@@ -9,7 +9,7 @@ FRPGSkillAssetLease::~FRPGSkillAssetLease()
 	if (Handle) Handle->CancelHandle();
 }
 
-TSharedPtr<FRPGSkillAssetLease> URPGPlayerClassLoader::AcquireSkillAsset(const FSoftObjectPath& Path)
+TSharedPtr<FRPGSkillAssetLease> URPGPlayerClassLoader::AcquireSkillAsset(const FSoftObjectPath& Path, EAssetUse Use)
 {
 	check(IsInGameThread());
 	if (bShuttingDown || !Path.IsValid()) return nullptr;
@@ -18,7 +18,9 @@ TSharedPtr<FRPGSkillAssetLease> URPGPlayerClassLoader::AcquireSkillAsset(const F
 	// Sweep expired paths on misses. Only consumers retain live assets.
 	for (auto It = SkillAssets.CreateIterator(); It; ++It)
 		if (!It.Value().IsValid()) It.RemoveCurrent();
-	auto Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Path);
+	const auto Priority = Use == EAssetUse::CastTiming
+		? FStreamableManager::AsyncLoadHighPriority : FStreamableManager::DefaultAsyncLoadPriority;
+	auto Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Path, FStreamableDelegate(), Priority);
 	if (!Handle) return nullptr;
 	auto Lease = MakeShared<FRPGSkillAssetLease>(MoveTemp(Handle));
 	SkillAssets.Add(Path, Lease);

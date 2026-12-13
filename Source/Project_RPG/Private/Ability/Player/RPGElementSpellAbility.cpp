@@ -15,7 +15,6 @@
 #include "GameFramework/Pawn.h"
 #include "GameplayEffect.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
-#include "Misc/PackageName.h"
 #include "NativeGameplayTags.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
@@ -75,9 +74,7 @@ URPGIceSpearAbility::URPGIceSpearAbility()
 
 UAnimMontage* URPGElementSpellAbility::ResolveLocalMontage() const
 {
-	if (MontagePackage.IsEmpty() || !FPackageName::DoesPackageExist(MontagePackage)) return nullptr;
-	const FString Path = MontagePackage + TEXT(".") + FPackageName::GetShortName(MontagePackage);
-	auto* Montage = LoadObject<UAnimMontage>(nullptr, *Path);
+	auto* Montage = FindReadyMontage(GetWeaponMontagePath());
 	if (!Montage || Montage->HasRootMotion() || Montage->SlotAnimTracks.Num() != 1
 		|| Montage->SlotAnimTracks[0].SlotName != TEXT("UpperBodySlot")) return nullptr;
 	int32 Releases = 0;

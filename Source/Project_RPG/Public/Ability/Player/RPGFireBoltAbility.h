@@ -2,6 +2,7 @@
 
 #include "Ability/RPGGameplayAbility.h"
 #include "Animation/AnimInstance.h"
+#include "Ability/Player/RPGWeaponMontageSource.h"
 #include "RPGFireBoltAbility.generated.h"
 
 class ARPGPlayerWeapon;
@@ -9,12 +10,13 @@ class UAnimMontage;
 
 /** The staff grants a predicted spell montage. Its release belongs to the server. */
 UCLASS()
-class PROJECT_RPG_API URPGFireBoltAbility final : public URPGGameplayAbility
+class PROJECT_RPG_API URPGFireBoltAbility final : public URPGGameplayAbility, public IRPGWeaponMontageSource
 {
 	GENERATED_BODY()
 
 public:
 	URPGFireBoltAbility();
+	virtual FSoftObjectPath GetWeaponMontagePath() const override { return PathForPackage(TEXT("/Game/LocalRPGAnimations/Elementalist/Attack/AM_FireBolt")); }
 
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* Info, const FGameplayTagContainer* SourceTags = nullptr,

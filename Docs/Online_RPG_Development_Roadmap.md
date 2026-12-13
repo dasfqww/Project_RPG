@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-13 [장비 판정 몽타주](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 비동기 요청을 서버와 입력 소유자로 한정했다. 창방패와 지팡이의 장착, 첫 공격, 상호 관찰 및 자동 수납을 확인했다.
+
 - [x] 2026-12-13 [수납과 기본 공격](WEAPON_AUTO_STOW.md)의 장비 수명에 맞춰 대검 수납 동기 로드를 없애고 소유자만 기본 콤보 연출을 미리 준비한다. 장비 변경·등록 해제와 원소술사 기존 발도·수납을 검사했다.
 
 - [x] 2026-12-13 [대검·공통 몽타주 연출](COOP_ARPG_DESIGN.md) 12종에서 Niagara 17개·사운드 25개 추가 분리. 분노 진입은 직업 정의와 함께 준비하고 관찰자는 재생 중인 몽타주만 참조한다. GAS 경고 2개를 클라이언트가 미리 읽는다. 격리 Iris 2인 입장 후 서버 977→847, 각 클라이언트 1,059→973 패키지.
@@ -1103,6 +1105,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| combat-stream-1213 | 창방패·지팡이 판정 몽타주 비동기 준비 | RPGWeaponMontageSource, 세 능력, Loadout, ClassLoader, RPGSpearShieldTestWorld와 클래스 확장 계약 | UE5.9 Editor·자동화 24건, 혼합 장비와 두 직업별 2인 Iris, CombatStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | stream-stow-1213 | 장비 수납과 기본 공격 선로딩 | RPGPlayerWeaponLoadoutComponent, RPGComboSkillAbility, RPGWeaponAutoStowTests, WEAPON_AUTO_STOW.md | UE5.9 공용 빌드와 24/24, 원소술사 Iris 2인 9단계. 2,942,745B 정리 | 완료. main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
 | streamfx-1213 | 몽타주 Niagara·사운드와 GAS 큐 선택 로드 | 대검·공통 몽타주 12종, 대검 직업 정의, RPGStreamedNiagara, RPGPlayerAnimInstance, 스킬·분노, RPGGameplayCueManager, 설정·회귀·협동 설계 | 3ab58811 격리 UE 5.9 빌드, 24/24, 시점·경로 등 131건 일치, Iris 2인 입력과 소유자·관찰자 해제. 25,985,690,247B 정리 | 완료. main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
 | mage2-lead | 원소술사 입력·레이어·통합과 직업 회귀 | Scripts/Editor/{ConfigureElementalistEquipment,BindElementalistLocomotion}.py, Project_RPGEditorUtilities.cpp, ElementalistEquipment.ini, 공개 입력·레이어·지팡이, PlayerGameplayAbility_TargetLock.cpp·GA_Player_TargetLock, 팩 문서·12절 본인분 | UE 5.9 설치 48/48·미설치 7/7, 원소술사·기사 Iris 각각 9단계 통과. 팀 임시 총 681,066,314B 정리 | 완료. 모션 598dcbc6·타깃 고정 7391451c 원격 확인. 팀 전투 통합만 main index/ref·origin/main 순차 게시 후 원격 일치 시 해제 |
