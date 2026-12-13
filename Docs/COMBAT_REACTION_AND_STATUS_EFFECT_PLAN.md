@@ -686,22 +686,7 @@ GPU 실행은 전투 검사를 통과했으나 첫 표본이 Niagara 비동기 �
 
 ### 21.3 검증 기록
 
-**소스 구현과 분리 빌드 검증을 완료했다. 아래는 최초 통합 보류 기록이며, 이후 현재 프로젝트 통합 완료는 22절을 따른다.**
-
-- 검증용 `Saved/CombatReactionDev/BuildProject`의 Editor 전체 타깃 빌드가 성공했다. 최종 DLL은 `83AAD1381A6BBAFA354E45515C7464AD74A11E2010C2979757B3D98430647F37`이며 Source 947개를 포함한 입력 1610개가 이 분리 빌드 스냅샷과 일치한다.
-- **같은 DLL에서 native 72개가 모두 Success/종료 0**이다. 기존 65개와 새 면역 7개로, 분류/설정 고정·실제 장착 SkillContainer의 commit/취소/쿨다운·개별 상태 판정·기존 상태의 비정화·다중 실행의 중첩/종료/부여 회수·경직의 승인 라우팅 및 직접/이벤트 활성화 거절·사망/재사용/ActorInfo 교체·GE 적용 콜백 중 취소/리셋과 외부 GE 보존을 확인했다. 같은 능력 인스턴스를 적용 콜백에서 종료 후 즉시 재발동하는 사례도 추가해, 이전 실행의 실패가 새 실행이나 면역을 종료하지 않고 새 GE 하나만 남는지 검사했다. 일반 GA는 예약한 토큰, SkillContainer는 기존 실행 serial을 재확인하도록 보완했다. 증거: `Saved/CombatImmunity/Test-84cadaa8b3ef470dadd57106da6d73dd/Result.json`.
-- **같은 DLL의 원격 2인 Iris 검사, 각 NetDriver 80~160ms/5% 손실**이 통과했다. 활성 면역 중 늦은 참가, 양방향 실제 Player/NPC 피해 승인 핸들러에서 피해 유지와 스턴/둔화/수평 넉백/에어본 거절, 중첩 하나의 취소 뒤 잔여 면역, 정상 종료와 외부 면역 보존, 경직+피격이상 면역 밖의 스턴 적용/능력 취소, NPC 면역 종료 후 둔화 적용 및 치명 타격 정리를 확인했다. 소유자는 0~7, 늦은 관찰자는 1~7단계를 관측했다. 보안 위반 0건, 완료 후 추가 2초 동안 fatal/assert/ensure/Net·Iris·BP 실행 오류가 없었다. 증거: `Saved/CombatReactionDev/BuildProject/Saved/Tests/SharedHit/2c712629155b4d038a8faf000601c683/SharedHit.proof.json`.
-- 네트워크 면역 실행은 개발용 공용 네이티브 GA의 실제 GAS 활성화/종료를 사용한다. 기존 장착 공격은 Enhanced Input으로 준비하지만, 피해 타이밍은 서버 피해 이벤트 핸들러로 자극한 검사다. 모든 운영 스킬의 원격 예측·몽타주 구간·자연 공격 타이밍을 검증한 것은 아니다. 첫 검사는 같은 클래스 능력 두 개를 같은 틱에 요청해 기존 발동 간격 보안에 거절됐다. 실제 정책의 최소 간격 뒤에 두 번째 능력을 시작하도록 검사 준비만 수정했으며 보안 정책은 유지했다. 초기 실패 로그도 보존했다.
-- 공유 인벤토리·스킬·이동 소스의 동시 수정을 여러 차례 추가 빌드에 반영했다. `RPGGameplayAbility_SkillContainer.h`, `RPGSkillTargetingTypes.h`의 추가 변경까지 보존/반영한 마지막 빌드와 위 검증 후, **공유 입력 1610개가 모두 일치하는 시점**을 확보해 적용 파일 6개(DLL/PDB)의 계획을 만들었다. `BundlePlan.json`에 입력/적용 전후 해시와 BuildId 검사를 기록했다.
-- 기존 에디터 PID 360의 현재 PIE가 꺼져 있음을 MCP로 확인하고 일반 닫기를 요청했다. 종료 정리가 30초를 넘겨 보조 스크립트는 모듈을 쓰지 않고 중단했다. 이후 `LogExit: Exiting.`과 PID 소멸로 정상 종료를 확인했으며 강제 종료는 하지 않았다. 그 사이 **별도의 던전 멤버십 네트워크 검사 서버/클라이언트 3개가 현재 모듈을 사용하기 시작했다.** 이 프로세스들을 중단하거나 모듈을 교체하지 않고, 기존 둔화 단계 DLL `2CC7545EE846ED0470331D15AF1C6DDD37B20B97AD18765CF506DC361FBCFB95`로 `bossmap` 에디터를 복원했다. `EditorBeforeClose.json`, `ReopenedEditorProcess.json`, `ReopenedEditor.log`에 기록했다. 모듈/콘텐츠 적용은 0개이며 **현재 열린 에디터에는 새 면역이 아직 반영되지 않았다.**
-
-최초 결과는 `Saved/CombatImmunityIntegration/PreviousSnapshotVerification.json`에 보존했다. 당시 `implementationAndSnapshotChecksPassed=true`, `rootIntegration=false`를 구별한다. 현재의 최종 결과는 22절과 `Saved/CombatImmunity/Verification.proof.json`을 따른다. 테스트 단계 오류는 0이며 기존 기동 `Condition failed` 15줄과 NonInstanced 사용 중단 예정 경고는 별도다. 몽타주 구간별 슈퍼아머, 새 기간형 경직, 지속 피해, 원격 예측 운영 스킬 전체·모든 보스 패턴·여러 PC/Steam/Shipping 및 면역 전용 HUD/연출은 추가 작업이다.
-
-### 21.4 최초 보류 시 작성한 통합 절차
-
-별도 던전 검사가 끝나 현재 모듈을 해제한 뒤, 우선 공유 입력/분리 빌드/DLL 해시를 다시 확인한다. 현재 검증한 스냅샷이 유지되면 위 증거를 사용한다. 입력이 바뀌었다면 최신 Source/Config/플러그인/관련 BP를 분리 프로젝트에 다시 맞추고 Editor 전체 타깃을 빌드한다. `Saved/CombatImmunity/Build.ps1`, `Run-Native.ps1`, `Scripts/Network/Run-SharedHitPresentationTest.ps1 -Immunity`를 사용한다. 후자는 분리 프로젝트 경로와 지연·손실 옵션을 명시한다. **DLL이 바뀌면 새 DLL의 native 72개와 2인 네트워크 증거를 다시 확보해야 한다.** 이전 DLL의 통과를 새 DLL의 결과로 대체하지 않는다.
-
-입력/BuildId/해시가 모두 맞으면 `ApplyVerifiedBundle.py plan`으로 구체적인 적용 파일 목록을 만들고, `Apply-ToIdleEditor.ps1`에 해당 native/network 증거 경로를 넘긴다. 이 보조 스크립트는 현재 PIE가 꺼져 있음을 조회하고 일반 닫기만 사용하며, 저장되지 않은 작업으로 닫기가 지연되면 강제 종료하지 않는다. 적용은 정확한 DLL/PDB만 백업/교체한다. 이어서 현재 프로젝트에서 native/2인 네트워크 검사를 수행하고, 이 작업에서 에디터를 닫았다면 복원한 뒤에 `rootIntegration=true`로 기록한다. 이후 22절에서는 현재 프로젝트의 직접 빌드로 통합을 완료했으므로 이전 분리 DLL 적용 계획은 사용하지 않는다.
+분리 빌드 후 정상 모듈의 적용·검증 결과는 22절을 따른다.
 
 ## 22. 공용 면역의 현재 프로젝트 통합·재검증 완료 — 2026-10-26
 
@@ -959,13 +944,7 @@ NPC 초기 참가에서는 별도의 충돌도 확인했다. `BP_RPGNPCBase`의 
 
 ### 28.4 검증 결과
 
-분리 프로젝트는 `C:/UE5/AJ_1a95d0`이며 물리 경로는 `Saved/CombatAirborneLateJoin/Snapshot-34bd21659ad14b55b5ecea04d553f8ce`다. 전체 Editor 모듈 빌드 605개 작업 성공 뒤 변경한 C++ 여섯 개를 같은 컴파일러/응답 파일로 다시 컴파일하고 링크했다. NPC 가상 함수 변경에 필요한 생성 코드와 native 보스 코드도 갱신했다. 전체를 다시 컴파일하던 `DependentCompile.log`는 중단한 실행이며 전체 성공 증거로 사용하지 않는다. 공유 플러그인 import library 여섯 개는 별도 복사본의 해시를 고정해 링크했다. 빌드 로그는 `BaseIsolatedBuildSucceeded.log`, `IncrementalCompileLink.log`, 링크 입력은 `PinnedLinkInputs.json`에 보존한다. 일부 기존 오브젝트의 PCH 디버그 정보가 바뀌어 LNK4206 경고가 있으며, 해당 오브젝트의 디버그 심볼 품질은 제한된다. 링크 성공과 런타임 검증을 모든 빌드 경고 0으로 표현하지 않는다.
-
-검증 DLL SHA256은 **`594B8567567205BD3A9FC22D2296982D579108D1DE0705D3E1B9FE32A34AB161`**다. 같은 DLL에서 신규 검사 포함 native 94개가 모두 Success/종료 0으로 끝났다. 테스트 시작 이후 오류는 0이며, 기존 기동 단계 `Condition failed` 15줄은 별도 집계한다. 증거는 `Saved/CombatAirborneLateJoin/Test-271e780c43534bac9498bd6bf16f7596/Result.json`이다.
-
-같은 DLL에서 Player/NPC × Airborne/Downed/GettingUp 여섯 조합이 모두 통과했다. 서버와 두 클라이언트의 Iris 및 실제 NetDriver 지연 80~160ms/손실 5%를 확인했다. 원래 실행/단계 시작 시각, 초기 단계의 현재 포즈/이동 진행, 실제 착지·다운·기상·회복과 체크포인트를 대조했고 이동 보안 위반은 0이다.
-
-2026-10-29 재개 시에는 조율 표에 분리 프로젝트/DLL·전용 포트를 등록했다. 10월 28일 통과한 다섯 조합과 native 94개 결과를 보존하고, 중단됐던 NPC 공중 참가 한 조합만 같은 DLL에서 실행했다. 재빌드·공유 DLL 교체·C++/에셋 추가 수정은 하지 않았다. 조율 표의 본인 행 외 공용 로드맵 진행 항목은 수정하지 않았다.
+분리 DLL에서 Player/NPC × Airborne/Downed/GettingUp 여섯 조합이 통과했다. 서버와 두 클라이언트에서 Iris와 NetDriver 지연 80~160ms·손실 5%를 확인했다. 단계 시각·포즈·이동 진행과 실제 착지·다운·기상·회복을 대조했고 이동 보안 위반은 없었다.
 
 | 대상 | 최초 관측 단계 | 단계 경과(초) | 포즈 오차(초) | 증거 run ID |
 |---|---|---:|---:|---|
@@ -977,10 +956,6 @@ NPC 초기 참가에서는 별도의 충돌도 확인했다. `BP_RPGNPCBase`의 
 | NPC | GettingUp | 0.976 | 0.327 | `8795355422414f8f96dd568a5f7e1c79` |
 
 각 run의 `SharedHit.proof.json`과 서버/양쪽 클라이언트 로그는 검증 프로젝트의 `Saved/Tests/SharedHit/<run ID>`에 있다. 최종 감사는 `Saved/CombatAirborneLateJoin/Verification.proof.json`, 재감사 도구는 같은 폴더의 `Audit.py`다.
-
-복사한 Source·Config·Content/Blueprints 입력 1383개의 해시 변동은 0이며, 공유 플러그인 import library 여섯 개의 고정 해시도 확인했다. 테스트에 실제 로드한 DLL 경로와 해시는 native/여섯 네트워크 실행 모두 일치한다. `rootIntegration=false`, `isolatedRuntimeVerification=true`, `latestRootWholeRegressionVerified=false`로 범위를 구분한다.
-
-초기 맵 준비가 멈춘 실행, 초기 시각 보정 전 포즈 지연, NPC BeginPlay 등장 몽타주 덮어쓰기, 후속 NPC 비행 경로의 관찰자 충돌, 지연 생성 fixture의 AttributeSet 등록 누락을 포함한 중간 실패는 최종 성공 증거에서 제외했다. 관련 로그와 분류는 작업 폴더/최종 감사에 보존한다. 최종 DLL의 native 검사 단계 오류는 0이다. 네트워크 여섯 실행도 완료 후 추가 2초까지 fatal/assert/ensure/Net·Iris·BP 실행 오류가 없다. Iris 기동 시 모듈 추가 로드 경고와 기존 누락 자산/태그 경고까지 0이라는 뜻은 아니다.
 
 ### 28.5 검증 범위와 후속
 
@@ -1080,19 +1055,11 @@ Guardian CDO의 `CharacterStartUpData`는 기존 `DA_Guardian`을 가리키고, 
 
 현재 러너는 이 조건을 통과해야 전체 `Network.proof.json`을 생성한다. `-AuditRun <관측 폴더>`는 UE를 다시 띄우지 않고 같은 원본 관측에 기준을 적용하며, 이번 자료에서는 예상대로 종료 1/`MotionContract.proof.json.passed=false`다. 이전 느슨한 조건의 성공 기록은 `PhasePoseAndLanding.proof.json`으로 이름을 구분해 보존했다. 최종 `Saved/CombatGuardianMelee2Network/Verification.proof.json`도 `passed=false`이며, 상태/포즈/피해/최종 위치 하위 결과와 비행 실패를 별도 필드로 기록한다. `Audit.py <run ID>`의 종료 0은 입력/기록 무결성 대조의 성공이고 전투 검사의 성공 코드가 아니다.
 
-### 31.3 분리 빌드와 보존한 증거
-
-이전 본인 분리 빌드 `AJ_1a95d0`의 소스/PCH/객체와 고정 import library를 기준으로 새 검사 CPP 한 개를 컴파일했다. 링크 객체는 별도 사본을 사용하고 기존 분리 DLL/공유 Intermediate에는 쓰지 않는다. 새 RuntimeProject의 Blueprint/Config를 복사해 고정하고, Guardian 시작 데이터만 이번 원래 `7B8767D7…B807FC` 사본으로 반영했다. 원래 플레이어/Guardian/GA/공용 공격 부모/무기 에셋은 루트와 같은 해시임을 확인했다. 그 밖의 Content/Plugins는 공유 경로에 연결돼 있어 프로젝트 전체를 고정한 사본으로 표현하지 않는다.
-
-최종 실행 DLL은 `2CEDCCEA0697F7E0FA067F05845000CB3D04FE77531D854F802DC3D01BD7663B`다. 고정 입력 2498개와 실제 로드 경로/해시를 전후 대조했다. 컴파일/링크는 종료 0이며 기존 객체의 PCH 디버그 정보에 관한 LNK4206 경고 360개가 남는다. 실행 중 관측 완료 이전 Error/fatal/assert/ensure는 0이다. 전체 종료 신호 후 서버가 먼저 닫혀 관찰자에 기록된 Host closed/ConnectionLost Error 2줄은 별도 집계했다. 누락 에셋/태그·기존 콘텐츠 경고도 보존한다.
-
-최초 준비 대기는 Iris가 동적 NPC 인스턴스 이름을 다르게 생성했는데 검사에서 서버 이름을 찾은 문제였다. 실제 클래스와 PlayerState ID로 대상을 식별하도록 검사만 수정했다. 중간 실행 `9a1098ad…`의 소유 클라이언트 상승은 약 207cm였지만 관찰자 자신에게도 피해가 기록돼 최종 분리 관측으로 사용하지 않는다. 초기 컴파일의 보호된 프로필 접근 실패와 준비 만료·중간 로그/결과도 전용 작업 폴더에 보존한다. 확인되지 않은 게임 코드 원인으로 단정하지 않는다.
-
-루트 DLL `AA6C9CB0…127810`·기존 C++/GA/맵/무기·UI 에셋과 다른 담당의 프로세스/빌드/검사는 유지했다. 기존 native 94개/여섯 후발 참가 검사나 전체 회귀는 반복하지 않았다.
+당시 분리 빌드로 관측했다. 소유자 보정은 32절, 정상 모듈 검증은 35절을 참조한다.
 
 ### 31.4 다음 수정과 완료 기준
 
-다음은 `RPGCombatAirborne.cpp`의 `OnRep_AirborneState`/`ApplyAirborneMotion`/소스 채택과 소유 클라이언트의 CMC 보정·저장 이동 재생 순서를 대조하는 작업이다. 현재 자료로 중복 루트 모션, 시작 시각/진행도, 예측 재생 중 어느 것이 원인인지 확정할 수 없다. 다른 담당과 파일/자원을 다시 조율하고 소유 클라이언트의 소스 ID·진행 시간·보정 전후 높이를 관측해 원인을 좁힌다. 수치·중력·타이머·검사 상한을 완화해 맞추지 않는다.
+이 관측만으로 원인을 확정할 수 없었다. 소유자 보정과 저장 이동 재생 순서를 대조한 결과는 32절을 참조한다.
 
 수정 후 같은 원래 Melee2 한 사례에서 소유자 상승 오차까지 통과하고, 피해/포즈/실제 착지/회복·관찰자 보존·이동 보안 정리를 함께 유지해야 한다. 그 다음 변경이 영향을 주는 기존 집중 검사만 선택한다. 이번 증거는 NullRHI/한 PC/직접 IP/개발용 GameMode 장면이며 실제 입력·픽셀 화면·AI 패턴 선택·티켓/백엔드 입장·최신 정상 공유 모듈 통합/여러 PC·Steam/Shipping의 완료를 뜻하지 않는다.
 
@@ -1124,10 +1091,6 @@ Guardian CDO의 `CharacterStartUpData`는 기존 `DA_Guardian`을 가리키고, 
 
 신규 `OwnerMoveClockBootstrap`을 포함한 에어본 집중 native **10/10·종료 0**이다. 늦은 초기 GameState, 이미 진행된 CMC 이동 시계, 앞선 GameState 시각에서 기존 소스 유지/중복 생성 방지, 이동 타임스탬프 초기화의 제한된 fallback을 검사한다. 기존 실제 착지/회복·면역/교체/정화·천장/벽/낙하 만료·수명/보안·재진입·경사/단차·시각/포즈 재동기화도 통과했다. 초기 추가 테스트는 제거 예정인 이전 소스를 중복으로 세어 9/10으로 실패했으며, 같은 실행의 유효 소스만 세도록 테스트를 수정한 뒤 최종 10/10을 확인했다. 해당 실패를 삭제하거나 게임 동작 성공으로 표현하지 않는다.
 
-최종 네트워크 DLL은 `A556DC7C06FF3C6EACD3436D3D17F58B6114A23900CE5B3EA4E8BF6B687E5E24`였으며 검증 당시 `UnrealEditor-FinalGameplay.dll`에 보관했다. 최종 native DLL은 `5BE64B919B50119785BF05566BE4B3695C4C1286B8ACC2468BA87A272E5A2A4F`였다. 두 모듈 사이에는 위 테스트의 집계 수정만 있다. 링크 입력 전체의 전후 해시를 대조해 `RPGAirborneTests.obj` 한 개 외 게임/생성 코드/라이브러리 입력이 동일함을 확인했으므로, 테스트 수정 때문에 통과한 게임 네트워크 실행을 반복하지 않았다. 두 DLL의 해시/증거 범위를 합쳐 하나의 실행으로 주장하지 않는다. 두 검증 바이너리와 입력 사본은 33절의 자동 폐기 지침에 따라 정리했으며, 이 해시는 당시 실행의 증거다.
-
-새 UHT 출력/생성 코드와 실제 컴파일 객체·DLL은 전부 `Saved/CombatAirborneOwnerFix/`에 분리했다. 이전 AJ/네트워크 실패 DLL·결과와 공유 Intermediate에는 쓰지 않았다. 고정 입력 2624개의 변동은 0이다. UHT/컴파일/링크는 성공했고 기존 객체의 PCH 디버그 정보 LNK4206 경고 360개는 남는다. 최초 자동 선택 컴파일러의 PCH 버전 거절은 `CompilerSelectionFailure.log`에 보존하고 기존 PCH와 같은 MSVC 14.44를 명시해 해결했다.
-
 최종 증거는 `Saved/CombatAirborneOwnerFix/Verification.proof.json`이며 `passed=true`다. 원시 관측은 위 네트워크 run, 최종 native 결과는 `Native-1eeb6f6cec654f089e4b6072a2cd58e7`에 남긴다. 검증 당시 `Audit.py <native 폴더> <network run ID>`로 고정 입력·실제 DLL/로그·이동 시작 시계 수신·한 테스트 객체만의 차이를 대조했다. 33절의 폐기 후 같은 입력/DLL의 재감사는 불가능하며, 새 실행에는 새 빌드와 별도 증거가 필요하다. 기동 콘텐츠 경고와 native의 기존 기동 오류는 관측 결과와 구분하며, 링크 경고/프로젝트 전체 오류가 0이라고 주장하지 않는다.
 
 ### 32.3 당시 재실행 명령과 남은 통합
@@ -1144,22 +1107,7 @@ Scripts/Network/Run-GuardianMelee2NetworkTest.ps1 `
 
 ## 33. 검증 산출물 폐기와 네트워크 러너의 자동 정리 — 2026-10-30
 
-### 33.1 이번 작업과 공유 빌드 경계
-
-재개 시 로드맵 12절의 최신 조율 표와 승인 적중→공용 Knockback/Airborne 호출, 복제 상태/이동 시작 시계 코드를 다시 확인했다. 공유 UHT/UBT·Intermediate는 `action-progress-state-20261029` 담당자가 예약 중이어서 정상 모듈 빌드에 착수하지 않았다. 독립 작업으로 사용자 지시의 검증 종료 후 임시 산출물 자동 폐기를 적용했다. 에어본 게임 소스 네 개는 32절의 최종 검증 해시와 같다.
-
-### 33.2 정리 결과와 남긴 증거
-
-본인 `Saved/CombatAirborneOwnerFix/`, `Saved/CombatGuardianMelee2Network/`의 빌드/생성 코드·소스/실행 프로젝트 사본, 분리 DLL과 UserDir를 폐기했다. 본인 Freeze.py/Run-Native.ps1이 만든 `Saved/CombatAirborneLateJoin/`의 일곱 `Snapshot-*`, 전용 DDC와 `Test-*/User`, 별칭 `C:/UE5/AJ_1a95d0`도 정리했다. 원본 게임 Source/Content/Config/Plugins/Binaries/Intermediate·공유 DDC와 다른 담당자의 경로는 정리 대상에 넣지 않았다.
-
-- 삭제한 일반 파일: **19,278개 / 13,054,024,882 bytes(12.1575GiB)**. 이는 파일 길이 합계이며 디스크 할당량 측정값은 아니다.
-- 링크만 해제한 항목: **296개**. Content/Plugins·이전 DDC의 연결 대상을 따라가지 않았다.
-- 보존 대상 **362개**의 최종 SHA256 일치. 이전 성공/실패 proof·소스/모듈 해시·명령과 필요한 로그는 남겼다. 후발 참가의 스냅샷 안에 있던 작은 실행 결과/로그는 별도 `LateJoinEvidence/`로 옮겨 보존했다.
-- 정리 범위의 남은 대형 예외/예약 대상: 없음. 원본 DLL은 여전히 `AA6C9CB08578832686CEB5CBC474A43CF7DB76F0121A335E78EF17AD00127810`이다.
-
-첫 정리는 임시 소스 사본의 읽기 전용 디렉터리 삭제에서 중단됐다. 실패 계획/결과를 남기고, 일반 임시 디렉터리의 읽기 전용 속성만 해제하는 처리를 보완한 뒤 남은 경로를 다시 계획·정리했다. 원래 전체 목록의 잔여 0과 보존 파일 해시를 대조해 중단 직전 일부 삭제까지 포함한 최종 용량을 집계했다. 최종 결과는 `Saved/Maintenance/CombatVerificationCleanup-20261030/Completion.proof.json`의 `passed=true`이며, 최초 실패는 `InitialCleanupFailure.json`에 남겼다.
-
-28~32절의 검증 결과는 당시 실행의 증거다. **해당 스냅샷·DLL·고정 입력은 폐기했으므로 같은 바이너리의 재실행이나 입력 재감사는 불가능하다.** 기존 proof를 새 실행 성공으로 갱신하지 않았다. 재검증에는 새로 조율한 빌드와 새로운 실행 기록이 필요하다.
+28~32절의 임시 스냅샷·DLL·고정 입력은 폐기했다. 보존한 proof와 해시는 당시 실행의 근거다.
 
 ### 33.3 유지할 러너 동작과 검증
 
@@ -1169,13 +1117,9 @@ Scripts/Network/Run-GuardianMelee2NetworkTest.ps1 `
 
 `Scripts/Tests/Test-GuardianMelee2Artifacts.ps1`의 **18개 검사항목이 통과**했다. 경로 이탈/루트/링크 부모 거절, 읽기 전용 임시 폴더 삭제와 Junction 대상 보존, 실제 작은 PowerShell 자식 프로세스를 이용한 정상/시작 실패 후 종료·UserDir 정리, 결과/호출자 모듈/환경변수 보존을 확인했다. 로그와 게임 결과만 모형이며 UE·UDP·게임 빌드/실행은 사용하지 않았다. fixture도 종료 후 폐기했다. 초기 가짜 프로세스가 러너의 실제 Process 형식과 맞지 않은 시험 실패를 보존하고 실제 자식 프로세스 방식으로 보완했으며, 게임 검증 실패와 혼동하지 않는다. 결과는 같은 정리 폴더의 `RunnerLifecycle.proof.json`에 있다. 세 유지 스크립트의 PowerShell 구문 검사도 통과했다.
 
-다음은 공유 예약 종료를 확인한 뒤 최신 프로젝트 소스와 새 UHT 스키마로 정상 모듈을 빌드하는 것이다. 그 새 모듈에서 영향 범위의 에어본 집중 검사와 원래 Guardian Melee2의 소유자/관찰자 검증을 연결한다. 이번 정리·러너 검증이 정상 모듈 통합이나 새 게임 네트워크 실행의 완료를 뜻하지 않는다.
-
 ## 34. 정상 통합용 에어본 집중 검증 러너 — 2026-10-30
 
 ### 이번 변경
-
-재개 시 공유 UHT/UBT·Intermediate의 `action-progress-state-20261029` 예약이 유지되고 있음을 확인했다. 정상 통합 빌드는 시작하지 않았으며, 이전 Saved 경로/DLL에 의존하던 에어본 집중 검증을 유지할 스크립트로 옮겼다. 게임 소스·에셋·다른 담당의 파일/프로세스와 공유 DLL은 변경하지 않았다.
 
 - `Scripts/Tests/Run-AirborneAutomationTest.ps1`: 지정 프로젝트의 Config/DLL/module descriptor를 작은 자체 RuntimeProject로 복사하고, 전용 UserDir에서 에어본 검사를 실행한다. Content/Plugins는 공유 링크이므로 프로젝트 전체의 고정 사본으로 표현하지 않는다. 선택 입력·모듈의 전후 SHA256, 관측한 실제 로드 DLL 경로/해시, 프로세스 종료 코드와 명령을 기록한다. 선택한 DLL이 빌드 결과와 같은지 제한하려면 `-ExpectedModuleSHA256`을 사용한다. 이 해시만으로 DLL이 최신 소스에서 빌드됐다고 증명하지는 않는다.
 - `Scripts/Tests/AirborneAutomationReport.ps1`: `OwnerMoveClockBootstrap`을 포함한 필수 10개 이름을 관리한다. JSON 요약·각 검사 결과/오류 수·발견 로그·각 완료 로그와 종료 코드가 모두 맞아야 통과한다. 누락/중복/추가·미실행·실패·검사 이후 Error/fatal/assert/ensure를 거절한다. 검사 발견 이전 Error는 별도로 집계한다.
@@ -1186,8 +1130,6 @@ Scripts/Network/Run-GuardianMelee2NetworkTest.ps1 `
 ### 이번 검증과 한계
 
 최종 **러너/보고서 검사항목 20개 통과**, 세 PS 파일의 구문 검사 통과다. 빈 보고서, 소유자 이동 시계 검사 누락, 중복/미실행/실패, JSON과 로그의 불일치, 비정상 종료 등을 거절했다. 보존된 실제 32절의 10개 성공 보고서와 로그도 읽기 전용으로 감사해 기존 기동 Error 15개/검사 이후 0을 확인했고, 원본 해시를 보존했다. 가짜 DLL에 잘못된 기대 해시를 주면 UE 실행 전에 거절하고 실패 증거/호출자 모듈을 보존하며 Temp를 남기지 않는다.
-
-이것은 새 UE 실행이 아니다. **정상 모듈 통합·새 모듈의 native 10개 실행·실제 모듈 로드 관측/실행 중 종료·전체 live 러너 경로는 이번에 검증하지 않았다.** 소스/모듈 해시의 안정성은 전체 모듈 빌드 출처의 보장이 아니며, 실제 네트워크 검증은 별도 러너로 수행한다. 런타임 프로세스 종료/정리 처리의 실제 UE 경로도 첫 조율된 실행에서 확인해야 한다.
 
 최종 결과는 `Saved/Tests/AirborneAutomation/Implementation.proof.json`의 `passed=true`다. 마지막 20개 판정은 `RunnerChecks-cf96c066bedd4b0893de0e1d14010834/RunnerChecks.proof.json`에 있다. 두 도구 검사에서 임시 fixture 총 **11,840 bytes**를 폐기했으며 대형 예외/임시 잔여는 없다. 작은 결과와 스크립트 해시만 남겼다. 공유 DLL은 계속 `AA6C9CB0…127810`이며 에어본 소스 네 개도 32절의 해시와 같다.
 
@@ -1205,8 +1147,6 @@ Scripts/Tests/Run-AirborneAutomationTest.ps1 `
 ## 35. 정상 Editor 모듈 통합과 실제 공격 재검증 완료 — 2026-10-30
 
 ### 35.1 공유 빌드와 정상 출력
-
-HUD 담당의 공유 UHT/UBT·Intermediate 예약 해제와 정상 DLL 설치 기록을 확인했다. 등록 재조회 사이 던전·파티의 `online-editor-integration-20261030`와 빌드 예약이 겹쳐 양쪽 모두 실행 전에 중단했다. 그 담당의 **airborne 우선 진행·공유 예약 해제** 인계를 확인하고 본인 범위를 다시 예약한 뒤 한 번의 정상 빌드와 에어본 검증을 순차 수행했다. 다른 담당의 예약/프로세스를 임의로 해제·종료하지 않았다.
 
 `Project_RPGEditor Win64 Development` 정상 빌드는 **종료 0**이다. 이미 생성/컴파일된 최신 입력을 사용해 CPP 재컴파일 0·링크 6개·타깃 메타데이터를 갱신했고, 컴파일/링크 경고 0이다. 이번에 UHT/CPP를 새로 생성·컴파일했다고 표현하지 않는다. 정상 설치 DLL은 이전 `4BCAB2FB…7B764E7`에서 다음 해시로 갱신됐다.
 
@@ -1247,10 +1187,6 @@ C428B66FA0BC1A164ACDCD86F6D590278D2BBC80F8F2BDC4BF408AA8981070ED
 
 최종 결과는 `Saved/Tests/CombatNormalIntegration-20261030/Verification.proof.json`의 **passed=true**이며, `DetailedObservation.proof.json`에 복제 이동 시계·오류 구간·정리 상태를 별도로 남겼다. 본인 실행기의 조율표 조회는 담당 열과 다른 행의 인계 참조를 구분하도록 보완했고, 최종 집계의 PowerShell 속성 개수 조회도 보완했다. 실행 전 차단/집계 실패 기록은 남겼으며 게임 입력/DLL 변경이 없어 이미 성공한 UE 검사를 반복하지 않았다.
 
-자체 임시 사본/UserDir/캐시·중복 콘솔 로그 **155,857,906 bytes(148.6377MiB)**를 폐기했고 남은 대형 예외/임시 경로는 없다. 작은 결과·명령·입력/모듈 해시·필수 로그를 보존했다. native의 RuntimeProject 사본은 폐기했으므로 그 사본 재실행/고정 입력 재감사는 불가능하다. 원본 정상 DLL은 최종 결과물로 유지했다. 이후 다른 담당의 빌드가 들어오면 이 해시는 이번 검증 시점의 증거로 구분해야 한다.
-
-빌드·고정 DLL/Source/Config/Content/Plugins 입력·UDP19107 예약을 해제했다. 던전·파티 담당은 이 정상 DLL과 자신의 선택 입력을 새로 고정해 로비 Back/결과 탐색 2개를 이어서 확인할 수 있다. 그 검사는 이번 에어본 통과 항목에 포함하지 않는다.
-
 이번 결과는 한 PC·NullRHI·Entry 시험 장면/직접 IP의 정상 모듈 검증이다. GPU/실물 입력·AI 패턴 선택·티켓/백엔드/Steam·여러 PC·Shipping, 이동 발판과 모든 지형/공격 조합, 실제 장시간 이동 타임스탬프 초기화는 별도다. 기존 전체 94개/여섯 후발 참가 조합은 이번에 반복하지 않았다.
 
 ## 36. 이동 발판의 정상 운반과 에어본 회복 경계 수정 — 2026-10-31
@@ -1290,8 +1226,6 @@ C428B66FA0BC1A164ACDCD86F6D590278D2BBC80F8F2BDC4BF408AA8981070ED
 최종 입력 1,433개는 빌드→native 종료 뒤 SHA256 변경 0이다. 수정 전/후 입력 차이도 위 두 CPP뿐이다. 결과는 `Saved/Tests/CombatMovingPlatform-20261030/Verification.proof.json`의 `passed=true`이며, 최종 보고서는 `Final/Report/index.json`, 실패 재현은 `Baseline/Report/index.json`에 남겼다. `Fixed`의 기능 수정 DLL과 `Final`의 테스트 API 정리 DLL을 같은 바이너리로 합쳐 기록하지 않았다.
 
 ### 36.4 정리와 남은 범위
-
-성공뿐 아니라 최초 실패 실행도 종료 후 자기 Temp의 DLL/RuntimeProject·UserDir/캐시와 중복 콘솔 로그를 폐기했다. 누적 **622,407,723 bytes(593.5743MiB)** 정리·임시 잔여/대형 예외 0이다. 정상 Binaries/Intermediate·최종 DLL/PDB와 작은 결과·명령·입력/모듈 해시·필수 로그는 유지했다. 폐기한 실행 사본/이전 DLL은 재실행·고정 입력 재감사가 불가능하며 해시는 당시 증거다.
 
 이번 fixture는 컨트롤러 없는 네이티브 캐릭터에 서버 물리를 실행한 NullRHI 검사다. 공용 전투 컴포넌트의 발판 운반/회복 경계를 확인했으며, **실제 플레이어의 이동 발판 보안 검증·발판 Iris 복제·GPU/실물 입력은 확인하지 않았다.** 회전/물리 시뮬레이션 발판·발판 전환/복잡한 충돌도 후속이다. 35절의 실제 Guardian Iris 결과는 당시 C428 DLL의 기록이며 이번 85E DLL의 새 네트워크 실행으로 확대하지 않는다. 기존 광역 94개/후발 참가 6조합도 반복하지 않았다. 본인 공유 빌드/소스·입력 예약을 해제했다.
 
@@ -1339,15 +1273,7 @@ DDBCA4774421584FC138EFF13F9142C22BC3B1161732B16C6117398878248A7C
 
 입력 1,435개의 빌드/실행 전후 해시가 동일하다. 상세 결과는 `Saved/Tests/PlatformPlayerSecurity-20261031/Fixed/{Build,Native}.proof.json`, `Report/index.json`과 최상위 `Verification.proof.json`에 남긴다. 최초 빌드/fixture 실패와 실제 결함 재현을 최종 성공으로 덮어쓰지 않았다.
 
-### 37.4 정상 반영 대기와 후속 범위
-
-현재 **소스 수정·분리 모듈 집중 검증 완료, 정상 설치 DLL 반영 대기**다. 열린 사용자 에디터의 기존 모듈에는 이번 수정이 없다. 정상 반영은 에디터 종료 확인 후 최신 Source/공유 자원을 새로 예약하고 입력을 다시 고정해 정상 링크해야 한다. 다른 담당의 후속 변경이 들어오면 이번 분리 모듈의 성공과 구분한다.
-
-자기 Temp/TempBuild의 DLL/PDB·RuntimeProject/UserDir/캐시는 실패/성공 각 실행 종료 후 폐기했고 중복 콘솔 로그/이전 시험 초안도 정리했다. 누적 **678,809,795 bytes(647.3635MiB)** 폐기·임시 잔여/대형 예외 0이다. 정상 Binaries/Intermediate와 작은 결과·명령·입력/모듈 해시·최소 로그는 유지한다. 분리 DLL/실행 사본은 이미 폐기했으므로 위 해시는 당시 실행 증거이며 동일 사본의 재실행/고정 입력 재감사는 불가능하다. 본인 Source/공유 빌드·검증 입력 예약을 모두 해제했으며 소비/훈련 담당의 후속 작업은 최신 입력과 자원을 새로 예약해 순차 진행한다.
-
-이 시험은 NullRHI의 로컬 권한 PlayerController/PlayerState fixture다. **실제 BP_Player 원격 이동 RPC·Iris 발판 복제/보정·다인 지연/손실·회전/물리 발판·복잡한 충돌/발판 전환·GPU/실물 입력은 후속**이다. 다음 전투 검증은 실제 BP_Player 소유자/관찰자의 이동 발판 운반과 상대 이동 보안 연결이며, 35절의 이전 Guardian 네트워크 성공을 이번 분리 모듈의 네트워크 성공으로 계산하지 않는다.
-
-후속: 실제 BP_Player의 수평 발판 운반/피격 복귀는 38절에서 원격 경로의 추가 결함을 수정하고 분리 모듈로 확인했다. 37절의 로컬 fixture 결과만으로 원격 검증을 대신하지 않았으며 정상 설치 반영은 여전히 에디터 종료 대기다.
+분리 모듈에서 확인한 NullRHI 결과다. 플레이어와 원격 복제는 38절, 설치 모듈 확인은 41절을 따른다.
 
 ## 38. 원격 플레이어의 이동 갱신 사이 운반과 실제 발판 복귀 수정 — 2026-10-31
 
@@ -1504,8 +1430,6 @@ F1A202697D2FC64E36045B5B01C7B17FFC37D699A580CBB83A017242E1AC5654
 ### 41.3 정리·인계와 미검증 범위
 
 최종 `Saved/Tests/AirborneNormalInstall-20261031/Verification.proof.json`은 **passed=true·normalIntegrationComplete=true**다. 소스8의 이전 검증/현재/설치 입력 해시, 동일 F1의 native18/실제 세 역할 모듈과 결과, 앞선 012의 strict 실패/사전 차단, 종료 연결 오류를 구분해 남겼다. 본인 게임 Source/에셋/원본 빌드 출력 쓰기와 게임 빌드는 0이다.
-
-최초/최종 native와 네트워크의 자기 Temp DLL·RuntimeProject/UserDir·캐시/링크를 사용 해제 후 폐기했다. 누적 **327,488,576 bytes(312.3174MiB)** 정리·임시 잔여/대형 예외0이다. 40절의 작은 fixture까지 이번 재개의 자체 폐기 합계는 327,886,749 bytes(약312.7MiB)다. 정상 설치 DLL/PDB·Intermediate는 유지할 출력이며 삭제하지 않았다. 검증 사본은 폐기돼 동일 사본의 재실행/고정 입력 재감사는 불가능하다. 정상 파일도 후속 설치로 바뀔 수 있으므로 위 해시는 검증 시점의 설치 증거로 취급한다.
 
 본인 독립 검사/PS·Temp/UDP19108 예약을 해제한다. 훈련 담당의 Source/설치·사본/프로세스 예약은 변경하지 않았다. **37~39절의 정상 DLL 대기는 이번 F1 기준으로 해소**됐으며 앞 절의 대기 문구는 당시 상태다. 회전/물리 발판·발판 전환·악성 원격 이동/텔레포트, GPU/실물 입력·여러 PC/Steam/Shipping·전체 회귀는 별도다. 훈련 결과/복귀 UI나 다른 담당 기능의 전체 완료까지 이번 전투 결과로 보증하지 않는다.
 

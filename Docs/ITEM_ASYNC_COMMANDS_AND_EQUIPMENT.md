@@ -215,26 +215,7 @@ native 결과/필수 로그는 같은 디렉터리의 `Item.proof.json`/`automat
 후속 정상 DLL 포함 확인은 아래 기록을 따르며, DLL 변경만을 이유로 완료한 9개나
 이전 HTTP/PG·전체 아이템 suite를 반복하지 않는다.
 
-### 소비 종료 구현의 정상 DLL 포함 확인 (2026-10-30, 기존 빌드 근거 대조)
-
-다음 작업 재개 시 다른 담당의 정상 설치가 이미 끝난 것을 확인해 중복 빌드하지 않았다.
-현재 소비 컴포넌트 소스 `7D582A59…E405AB8`은 TrainingActivation의 성공한 102개 NoLink
-입력과 같고 해당 CPP의 실제 컴파일/성공 로그가 남아 있다. 그 객체
-`2B4E1D73…68B2829`가 Legacy의 설치 링크 입력과 현재 원본 객체에서도 동일하다.
-ActionProgressInstall의 정상 타깃 성공(재컴파일 0/링크 34개)·원본 DLL 로드/종료 0 기록과
-조회 시 설치 DLL `4BCAB2FB…7B764E7`도 일치한다. 따라서 이 소비 종료 구현의
-**원본 DLL 반영 대기는 해소됐다**. 실제 호출 경로/완료 캐시·복구 상태 연결도 변경되지 않았다.
-
-이는 다른 담당이 수행한 빌드의 소스→객체→설치 근거 대조이지 이번 새 빌드/게임 실행이 아니다.
-소비 테스트 객체는 기록 사이 달라졌으므로 기존 분리 DLL의 9/9를 설치 DLL의 9/9로
-표시하지 않는다. 같은 소비 소스의 기존 9개나 HTTP/PG·광역 검사는 반복하지 않았다.
-실제 사망 중 소비의 HTTP/Iris/BP 조작 연결과 다른 담당의 최신 소스 트리 전체 반영은 별도다.
-후속 에어본 담당이 원본 DLL/공유 빌드를 예약했으며 이 확인을 위해 되돌리거나 교체하지 않는다.
-
-근거: `Saved/BuildChecks/ConsumeInstalledHandoff-20261030/Provenance.proof.json`.
-문서/작은 근거 요약만 갱신했고 코드/에셋/설정·DLL·에디터/다른 담당은 수정/실행하지 않았다.
-임시 사본/캐시 생성·삭제 0, 정리 예외 없음이다. 설치 DLL 해시는 조회 당시 기준이며
-이후 다른 담당이 만든 모듈까지 같은 결과라고 확장하지 않는다.
+설치 모듈에 소비 종료 구현이 포함됐음을 빌드 입력으로 대조했다. 분리 모듈의 9/9 결과는 설치 모듈로 이전하지 않는다.
 
 ### 사망 소비 실연결용 원래 복구 응답 보류 (2026-10-31, 프록시 준비 완료)
 
@@ -267,7 +248,7 @@ UE·HTTP/PG 전체 검사를 반복하지 않았다. 임시 실행 사본/대형
 사망 피해/원래 Pawn·ASC·0회 효과 관측과 클라이언트의 복구 WBP/ViewModel 해소 판정을
 새 opt-in 경로에 연결하고 실제 backend/Iris 실행하는 작업은 아직 남아 있다.
 
-### 사망 소비 실연결의 실행·판정 스크립트 준비 (2026-10-31, UE 접합 대기)
+### 사망 소비 실연결의 실행·판정 스크립트 (2026-10-31)
 
 `Scripts/Network/Run-DungeonBossReturnE2ETest.ps1`에 명시적인
 `-InventoryRecovery -InventoryRecoveryOperation Consume -ClientCount 1 -InventoryRecoveryConsumeDeath`
@@ -312,10 +293,6 @@ UE 실행 전에 중단하고 해당 담당에게 우선권을 인계했으며 �
 이는 Scripts 통과나 이후 다른 담당의 빌드 성공을 사망 소비 E2E 성공으로 확장하는 근거가 아니다.
 본인 대형 산출물/추가 프로세스는 생성하지 않았다.
 
-다음은 platform 담당 종료/인계 확인 후 클라이언트의 원래 Pawn/ASC·사망 대기/완료
-판정을 접합하고, 정상 빌드와 이 새 시나리오만 실행하는 것이다. 공유 입력의 검증 중에는
-위 서버 소스도 다시 변경하지 않는다.
-
 2026-10-31 후속 재개에서도 같은 담당의 전체 Source/빌드 입력 예약이 유지돼 원본
 소스는 편집하지 않았다. 남은 클라이언트 접합은 별도
 `Saved/BuildChecks/ConsumeDeathIntegration-20261031/ClientPending/ClientDeathRecovery.apply_patch`
@@ -332,76 +309,14 @@ UE 실행 전에 중단하고 해당 담당에게 우선권을 인계했으며 �
 원본 해시/패치 문맥을 다시 대조하고 Source 두 파일·공유 빌드/실행을 재예약한 다음
 적용해야 한다. 기존 Scripts4그룹/서버 소스 기록을 실제 사망 소비 성공으로 확대하지 않는다.
 
-### 사망 소비 관측기와 클라이언트 후보의 독립 컴파일 (2026-10-31)
-
-선행 platform-player-security는 종료됐지만 후속 `airborne-platform-network-20261031`이
-전체 Source/공유 빌드·검증 입력을 사용 중이고 사용자 에디터2584도 유지 중이다.
-원본에 패치를 적용하거나 정상 DLL을 바꾸지 않고, 자기 Saved의 후보 h/cpp에만 패치를
-적용해 기존 MSVC 응답에서 PCH/출력/진단 경로를 분리했다. UBT/UHT·링크·UE/backend/
-DB와 다른 담당의 프로세스를 실행·수정하지 않았다. 헤더/응답을 읽을 뿐 다른 담당의
-수정을 막는 입력 예약을 요구하지 않으며 사용된 입력이 변경되면 성공으로 인정하지 않는다.
-
-최초 클라이언트 컴파일에서 `UE_LOG` 매크로와 중괄호 없는 if/else가 충돌하는 C2181을
-발견했다. 후보와 후속 적용용 패치의 양쪽 분기에 중괄호를 추가했고 제품 로직·원본 Source는
-수정하지 않았다. 초기 파일 읽기/PS5 진입기의 준비 문제도 컴파일 실패와 구분했다.
-최종 후보의 아래 **4개 CPP 개별 객체 컴파일은 모두 종료0/오류0/경고0**이다.
+### 사망 소비 관측기와 클라이언트 연결 (2026-10-31)
 
 - `RPGInventoryRecoveryE2E.cpp`: 사망 중 원래 Pawn/ASC·옛 projection/잠금과 회복 없는 완료 판정의 클라이언트 후보.
 - `RPGConsumeRecoveryE2E.cpp`: 이미 추가된 서버 승인 사망 피해·원래 요청/효과0 관측기의 현재 원본 소스.
 - `RPGInventoryStackSplitE2E.cpp`: 후보 헤더를 사용하는 클라이언트 probe의 직접 생성/호출부.
 - `RPGDungeonFlowE2EProbe.cpp`: 서버 probe의 직접 생성/호출부.
 
-준비한 입력/제어1,923개 중 실제 사용한 프로젝트 입력·제어 **192개**를 컴파일 전후와
-최종 감사에서 대조해 불변을 확인했다. 최종 후보와 보완된 패치의 9문맥 적용 결과도
-메모리에서 일치한다. 후보 CPP `DBFA82C9…FF53395`, 헤더 `7841561D…DB40C8`,
-패치 `0C0FA544…B96C2C`다. 이는 원본 클라이언트 패치 적용·전체 타깃 빌드/링크·native/
-실제 사망 소비 HTTP/PG/Iris/WBP 성공이 아니다. 기존 native9/프록시44/일반 소비 E2E도
-반복하지 않았다. 앞의 서버 소스 미검증 기록은 당시 상태이며 이번은 그 소스의 객체 컴파일만 해소한다.
-
-근거: `Saved/BuildChecks/ConsumeDeathIntegration-20261031/CompileSummary.proof.json`.
-초기 C2181은 `Compile/3cd15f022e0846faad4c91685ccc05f6/`, 최종 4개 성공은
-`Compile/6efcb3f4e872417ba1d30d4b8558871d/`에 작은 명령/입력·객체 해시/필수 로그를
-별도로 보존했다. 자기 compiler 종료·예약/절대 경계/reparse·파일 사용 해제를 확인한
-`finally`에서 두 시도 임시 객체/진단/의존성/rsp **209,712,647 bytes(199.9976MiB)**를
-자동 폐기했다. 잔여/예외0, 정상 출력과 사용자 에디터/에셋/backend/DB는 유지했다.
-폐기한 객체 해시는 당시 증거이며 같은 객체의 후속 링크/재실행을 약속하지 않는다.
-
-본인 독립 준비 예약은 해제한다. 다음은 airborne 담당 종료/인계 후 원본 두 파일의
-현재 해시/문맥을 다시 대조하고 원본 적용·공유 빌드/실행 자원을 순차 재예약하는 것이다.
-정상 DLL 교체는 사용자 에디터의 사용 상태도 확인해야 하며 임의로 종료하지 않는다.
-
-### 사망 소비 클라이언트의 원본 적용과 정상 NoLink (2026-10-31)
-
-airborne-platform-network의 종료/전체 예약 해제를 확인하고 원본 두 파일 및 공유
-UHT/UBT/Intermediate의 NoLink 범위를 순차 예약했다. 다른 담당의 로비/PIE 독립 실행과
-사용자 에디터는 유지했다. 기존 호출부와 적용 전 해시를 재확인한 뒤 준비한 보완 패치를
-`Private/Tests/RPGInventoryRecoveryE2E.{h,cpp}`에 적용했다. 두 원본은 앞서 확인한
-후보와 **바이트 단위로 일치**한다(헤더7841561D…DB40C8/CPP DBFA82C9…FF53395).
-같은 패치를 별도로 다시 적용하면 안 된다. 기존 서버 관측기/Scripts·다른 Source/에셋/
-권한·아이템 정책/backend 제품 코드는 이번에 편집하지 않았다.
-
-정상 `Project_RPGEditor Win64 Development -NoLink`가 **종료0/Succeeded**다.
-`RPGInventoryRecoveryE2E.cpp`와 직접 생성/호출부 `RPGInventoryStackSplitE2E.cpp`
-두 CPP 재컴파일, 링크0·컴파일 오류/경고0이다. 기존 StructUtils 플러그인의 사용 중단
-안내는 별도로 남아 있다. 입력1,798개와 보호 설치 바이너리83개는 빌드 전후/최종 감사에서
-불변이다. 현재 서버 관측기/두 호출부의 정상 객체 해시도 요약에 기록했지만, 이 객체를
-사용한 정상 DLL 링크나 실제 게임 실행의 성공으로 계산하지 않는다.
-
-근거: `Saved/BuildChecks/ConsumeDeathIntegration-20261031/Applied/Summary.proof.json`,
-실행별 `Applied/cb2a145870a245fab42ea1384cf53ddb/{Command,Inputs,ProtectedBinaries,Result}.json`
-및 작은 Console/Build 로그다. 정상 Intermediate는 유지할 빌드 출력이다. 별도 임시
-PCH/OBJ/DLL/UserDir 사본은 생성하지 않았으므로 이번 단계 임시 생성/삭제0 bytes·
-정리 예외 없음이며 정상 출력/사용자 작업은 삭제하지 않았다.
-
-설치 DLL은 여전히 `9968DDA8…EA32034`이고 새 클라이언트 `CONSUME_DEATH_PASS`를
-포함하지 않는다. 사용자 GUI2584가 원본 모듈을 로드한 것을 읽기 전용으로 확인했다.
-따라서 **원본 소스 적용과 정상 타깃 컴파일만 완료**, DLL 반영과 실제 사망 소비의
-HTTP/PG/Iris/WBP 검증은 미완료다. 기존 검사를 반복하거나 실행 중 에디터를 종료하지 않았다.
-
-본인 Source/공유 NoLink 예약을 해제하며 progression-equipment-transport 담당의
-원본 적용은 그 담당이 최신 경로/문맥을 다시 확인해 순차 예약할 수 있다. 다음 정상 DLL
-교체는 에디터의 모듈 사용 해제와 최신 공유 예약/입력을 확인한 뒤 별도로 진행한다.
-인계 후 다른 Source/정상 객체가 바뀌면 이번 해시와 NoLink 성공은 당시 증거로만 취급한다.
+네 파일의 독립 컴파일 후 클라이언트 코드를 원본에 적용하고 정상 `Project_RPGEditor Win64 Development -NoLink`를 통과했다. 실제 서버·클라이언트의 회복 없는 완료 판정은 11월 1일 통합 결과를 참조한다.
 
 ### 사망 복구 실행기의 backend 소스/출력 분리 (2026-11-01)
 
@@ -834,44 +749,7 @@ actor는 로드아웃에서 숨긴다.
 
 ## 검증 기록
 
-### 2026-10-06 PIE 입력 검증 시도 — Blueprint 오류 대화상자에서 대기
-
-- 재개 시 MCP의 `IsPIERunning`은 `false`였다. 열린 `testmap`에서 입력 검증용
-  `StartPIE`를 요청했지만 플레이 준비 중 다음 애니메이션 Blueprint의 컴파일 실패
-  경고가 발생했다: `ABP_Gladiator_AnimLayers_Base`, `ABP_Gladiator_AnimLayers_Bow`,
-  `ABP_Gladiator_AnimLayers_OneHandSword`.
-- 이후 시작 요청과 Slate 조회가 시간 초과됐고 로그는 플레이 준비 단계에서 멈췄다.
-  엔진 `PlayLevel.cpp`는 오류 Blueprint가 있으면 `ShowCompilationErrorsDialog`를
-  열어 사용자 선택을 기다린다. 대화상자 확인/취소가 필요한 상태로 판단하며,
-  Blueprint별 구체적인 컴파일 원인은 아직 확인하지 않았다.
-- 오류를 무시하도록 설정하거나 에디터를 강제 종료하지 않았다. 실제 I키 열기/닫기,
-  장비 탭 클릭 및 아이템 명령 검증은 실행하지 못했으므로 통과로 기록하지 않는다.
-- 시도 전후 인벤토리 UI·장비 UI·`IMC_Default` 3개 에셋의 SHA-256은 동일하다.
-  게임 코드·에셋·DB 변경, 임시 서버 실행, 아이템 지급 요청은 하지 않았다.
-
-근거: `Saved/Logs/Project_RPG.log`의 UTC `2026.10.05-16.43.24` 이후 플레이 시작 로그.
-
-### 2026-10-06 실행 중 에디터 MCP 읽기 전용 확인
-
-- 기본 플러그인 프로필의 GUI 에디터와 로컬 MCP(`/mcp`, 포트 8000)에 연결했다.
-  사용자가 실행한 `testmap` PIE를 유지했으며 에디터/플레이를 종료하거나 재시작하지 않았다.
-- 실제 `BP_PlayerController_C_0`의 `IA_ShowEquipmentWidget` 설정에 대해
-  `GetCurrentKeyForTag`가 `I`를 반환하는 것을 확인했다. 이는 현재 키 매핑 확인이며,
-  키 입력을 보내 창이 열리고 닫히는 것까지 검증했다는 뜻은 아니다.
-- 컨트롤러의 인벤토리/장비 클래스 참조는 각각 `WBP_InventoryProjection`과
-  `WBP_EquipmentProjection`이다. MCP로 두 UMG 트리를 읽어 인벤토리의 장비 영역이
-  `Collapsed`이고, 별도 장비 창에 좌우 장착 슬롯 영역이 있는 것을 확인했다.
-  두 창의 크기 설정은 각각 720×640, 560×620이다. 실행 중 렌더링 검증과는 구분한다.
-- owner Projection의 로딩 상태는 `Uninitialized`였다. 이를 빈 인벤토리 로딩 완료로
-  간주하거나, 테스트 Record를 주입하여 `Ready`로 바꾸지 않았다.
-- 같은 에디터에서 별도 MCP 클라이언트가 스킬 창을 조작 중이므로 입력 충돌을 피하기 위해
-  실제 `I`키 열기/닫기와 탭 클릭 검증은 작업 조율 후 진행한다. 스킬 창을 제거하거나
-  캐릭터 클래스를 임의로 선택하지 않았다.
-- 이번 확인에서 게임 코드·콘텐츠 에셋·DB는 변경하지 않았고, 아이템 명령·지급·획득·
-  장착/해제 요청도 보내지 않았다. 이 기록은 backend/멀티클라이언트 통합 검증이 아니다.
-
-근거: `Saved/Logs/Project_RPG.log`의 `[RPG_INVENTORY_UI]` 기록과 MCP의
-`ObjectTools.get_properties`, `UMGToolSet.GetWidgets` 조회 결과.
+초기 PIE는 Blueprint 오류로 중단됐다. 당시 MCP에서 확인한 owner Projection의 `Uninitialized`는 빈 가방의 로딩 완료로 해석하지 않는다. 인증 후 동작은 [인벤토리 투영](ITEM_INVENTORY_PROJECTION.md)을 참조한다.
 
 ### 2026-10-05 대검 월드 픽업 콘텐츠 연결
 
@@ -887,14 +765,6 @@ actor는 로드아웃에서 숨긴다.
   최종 검사 전후에는 새 픽업 포함 9개 에셋의 SHA-256이 동일하다.
 - 검사에만 `-DisablePlugins=RPGClientUI`를 적용했다. 기본 플러그인 프로필·실제 로그인 세션·
   backend·멀티클라이언트·UI 조작 검증을 대신하지 않는다. 픽업은 맵에 배치하지 않았다.
-
-검증 로그:
-
-- 빌드: `Saved/Logs/GreatSwordPickupBuildFixed-20261005.log`
-- 콘텐츠 저장: `Saved/Tests/GreatSwordPickup/Apply/apply.log`
-- 콘텐츠 재로드/데이터 검증: `Saved/Tests/GreatSwordPickup/ContentFinal/content.log`
-- 집중 테스트: `Saved/Tests/GreatSwordPickup/Focused/automation.log`
-- 전체 회귀: `Saved/Tests/GreatSwordPickup/AutomationFinal/automation.log`
 
 ### 2026-10-05 플레이어 무기 로드아웃 연결
 
@@ -912,15 +782,6 @@ actor는 로드아웃에서 숨긴다.
   이관 전과 비교해 기존 에셋은 의도한 두 Blueprint만 바뀌고 나머지 14개는 그대로다.
 - 실제 네트워크·물리 피해·UI 조작 검증을 대신하지 않는다. 검사 실행에만
   `-DisablePlugins=RPGClientUI`를 적용했고 플러그인 설정을 바꾸지 않았다.
-
-검증 로그:
-
-- 빌드: `Saved/Logs/WeaponLoadoutBuildFinal-20261005.log`
-- 집중 테스트: `Saved/Tests/WeaponLoadout/Focused/automation.log`
-- 콘텐츠 이관: `Saved/Tests/WeaponLoadout/ApplyFixed/apply.log`
-- 콘텐츠 재로드/데이터 검증: `Saved/Tests/WeaponLoadout/ContentFinal/content.log`
-- 전체 회귀: `Saved/Tests/WeaponLoadout/AutomationFinal/automation.log`
-- Blueprint: `Saved/Tests/WeaponLoadout/BlueprintsFinal/blueprints.log`
 
 ### 2026-10-05 장비 → 전투 조회·무기 판정 연결
 
@@ -947,15 +808,6 @@ actor는 로드아웃에서 숨긴다.
   실제 물리 overlap 피해·멀티클라이언트 복제·UI 장착/backend 성공이나 native
   무기 콘텐츠/입력/애니메이션 이관 완료를 대신하지 않는다.
 
-검증 로그:
-
-- 최신 전체 빌드: `Saved/Logs/TargetDataAdmissionBuild.log`
-- 자체 빌드 확인: `Saved/Logs/EquipmentCombatBuildFresh-20261005.log`
-- 최종 테스트: `Saved/Tests/EquipmentCombat/AutomationFinal/automation.log`
-- 최종 Blueprint: `Saved/Tests/EquipmentCombat/BlueprintsFinal/blueprints.log`
-- 콘텐츠 감사: `Saved/Tests/PlayerWeaponContent/AuditFinal/audit.log`
-- 앞선 확장 테스트 (보스 1개 실패 포함): `Saved/Tests/EquipmentCombat/Automation/automation.log`
-
 ### 2026-10-05 구형 장비 파사드 정리 — 최종 검증 완료
 
 - 에디터 종료 후 병행 `Project_RPGEditor Win64 Development` 빌드에서 최신
@@ -976,14 +828,6 @@ actor는 로드아웃에서 숨긴다.
   상태 알림 및 Blueprint 호환이다. 실제 UI 입력·장착/해제의 backend 성공·
   멀티클라이언트 복제·물리 타격 검증을 대신하지 않는다.
 
-검증 로그:
-
-- 빌드: `Saved/Logs/RewardInventoryFirstBuild-ClosedEditor-20261005.log`
-- 테스트: `Saved/Tests/LegacyEquipmentRetirement/AutomationIsolated/automation.log`
-- Blueprint: `Saved/Tests/LegacyEquipmentRetirement/BlueprintsIsolated/blueprints.log`
-- 최초 기본 설정 실행: `Saved/Tests/LegacyEquipmentRetirement/Automation/automation.log`,
-  `Saved/Tests/LegacyEquipmentRetirement/Blueprints/blueprints.log`
-
 자산을 저장하지 않는 재검증 스크립트: `Scripts/Editor/ValidateLegacyEquipmentCompatibility.py`.
 
 ### 2026-10-04 장비 조회 전환
@@ -998,12 +842,6 @@ actor는 로드아웃에서 숨긴다.
 - 단일 테스트 월드·GAS 및 복제 조건 설정을 확인한 결과다. 실제 멀티클라이언트
   복제, 타격 피해, UI 플레이 결과나 backend 통합 검증을 대신하지 않는다.
 
-검증 로그:
-
-- `Saved/Logs/EquipmentSnapshotBuildStateGuard-20261004.log`
-- `Saved/Tests/EquipmentSnapshot/RunStateGuard/automation.log`
-- `Saved/Tests/EquipmentSnapshot/Blueprints/blueprints.log`
-
 ### 최초 비동기 명령 연결
 
 - UnrealHeaderTool 성공
@@ -1012,8 +850,6 @@ actor는 로드아웃에서 숨긴다.
 - `ProjectRPG.Item` 자동화 테스트 17/17 성공
   - 비동기 Commit 후 Projection/최초 효과 순서 및 로컬 replay 검증
   - 요청과 불일치하는 backend receipt의 Projection/효과 차단 검증
-
-테스트 로그: `Saved/Logs/CodexItemAsyncCommandsAutomationFinalMemoryDDC.log`
 
 ### 2026-10-06 분리 인벤토리 창의 중앙 배치 수정
 
@@ -1061,7 +897,6 @@ actor는 로드아웃에서 숨긴다.
   출력된 것이므로 왕복 성공 근거로 사용하지 않는다. 최종 상태 확인은 UTC
   `2026.10.08-21.07.48`의 `VERIFIED KeyboardRoundTrip=1 WindowReuse=1
   ProjectionUnchanged=1 NoItemCommands=1` 기록을 기준으로 한다.
-- 사용자 확인을 위해 PIE와 인벤토리 창을 유지했다. 에디터/콘텐츠 저장은 요청하지 않았다.
 
 근거 및 캡처:
 
@@ -1166,8 +1001,6 @@ inv_ui.verify_inventory_window_drag_pie(after_release, False, (0, 0))
 - 변경된 C++ 두 파일의 `-SingleFile -NoLink` 빌드는 UBA 저장소 접근 거절로 컴파일 전에 중단했다.
   이 작업의 빌드 프로세스만 종료했고, 공유 에디터/DLL은 변경하지 않았다.
   로그: `Saved/Logs/InventoryWindowLeftDrag-NoLink-20261012.log`.
-- 다음은 정상 빌드 후 좌클릭 native 테스트 실행과 PIE 제목 바 이동·해제 확인이다.
-  이전 우클릭 테스트 통과 기록을 새 좌클릭 구현의 통과 근거로 사용하지 않는다.
 
 ### 2026-10-13 좌클릭 드래그 native 및 MCP PIE 검증
 

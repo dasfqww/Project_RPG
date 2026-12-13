@@ -250,60 +250,11 @@ Authorization: Bearer {session-scoped-game-server-token}
 
 ### 이번 단계의 검증 범위
 
-- 백엔드 Debug/Release 빌드 경고/오류 0개. 공유 Backend/bin 대신
-  `Saved/Build/DungeonMembershipBackend-20261010` 아래 독립 산출물을 사용했다.
-- 메모리/실제 loopback HTTP 신규 11개와 기존 포기 19개, 동시 포기/정산/티켓 60회 및
-  멤버십 조회 경합 20회를 통과했다. 이미 소비한 티켓 이후 포기, 전원 포기 후 조회,
-  자기 세션의 GET만 허용, 플레이어/관리자/다른 세션/다른 method·path 거절, 유예/토큰 만료,
-  자연 만료·새 lease 보존 및 정산/완료 이후 불변 기록을 검사한다. HTTP는 실제 인증 middleware와
-  endpoint를 사용하지만 Steam 교환/운영 전체 host/UE 접속은 포함하지 않는다.
-- 기존 토큰 6개·요청 제한 4개·인벤토리 우선 보상 25개·제한된 보상 조회 권한 2개도 통과했다.
-  총 **67개 고유 백엔드 검사**이며 Release 재실행을 별도 고유 검사로 중복 집계하지 않는다.
-  최종 로그: `Saved/Logs/DungeonMembershipBackend-Final-20261010.log`,
-  `DungeonMembership-{TokenTests,RateLimitTests,RewardDeliveryTests}-Final-20261010.log`.
-  `DungeonMembershipBackend-20261010.proof.json`은 산출물·소스·로그 해시와 실제 검증 범위를 기록한다.
-- UE 신규 Codec/Tests 두 파일은 독립 `Saved/Tests/DungeonMembershipCompile/20261010` 객체로
-  MSVC 컴파일 성공(각 종료 0). `Compile.proof.json`은 **파일 단위 컴파일** 증거다.
-  새 `ProjectRPG.Online.DungeonMembershipSnapshotCodec` 자동화와 runner의 필수 목록(현재 20개)을
-  추가했다. 초기 파일 단위 컴파일과 아래 최종 DLL/자동화 실행을 구분하며 기존 19개 통과 DLL의
-  증거를 이번 Codec의 런타임 결과로 대체하지 않는다.
-- Docker daemon이 현재 꺼져 있어 이번 신규 PostgreSQL 조회/Closed 자격/실제 행 잠금 검사는
-  미실행이다. 같은 11개 시나리오 및 실제 잠금 대기를 검증할 테스트를 추가해 두었으며,
-  이전 2026-10-09 DB 통과 결과를 새 구현의 증거로 집계하지 않는다. public DB/volume은 건드리지 않았다.
-- 초기 백엔드/파일 단위 컴파일 동안 열린 사용자 에디터와 다른 UBT 빌드는 종료하지 않았고,
-  이후 에디터/다른 UBT가 모두 끝난 것을 확인한 뒤 아래 전체 빌드를 진행했다. `.NET Release`는 UE Shipping이 아니다.
+메모리 저장소에서 티켓 소비 후 포기와 멤버십 조회 경합을 확인했다. 이때의 UE 근거는 개별 컴파일이다. 저장소별 경합 결과는 아래 백엔드 실행 항목을 참조한다.
 
 ### 후속 전체 Editor 빌드와 UE 실행 검증
 
-- `Saved/Logs/DungeonMembershipEditorBuild-20261010.log`: Win64 Development Editor 15개 작업
-  `Result: Succeeded`, 명령 종료 0. 신규 Codec/Tests의 컴파일과 새 게임 모듈 DLL 링크를 포함한다.
-  UBA가 메모리 부족으로 두 컴파일을 재시도했지만 최종 완료했다. 프로젝트 내부의 전용 UBA root를
-  사용했고 사용자 에디터/다른 빌드 종료나 전역 엔진 설정·범위 밖 스킬/UI 수정은 하지 않았다.
-  앞 절의 오래된 전체 빌드 실패를 이 성공과 혼동하지 않는다.
-- 던전 20개: `Saved/Tests/DungeonFlow/Automation-29e2dcbb10644f869bb2affb03217f77/automation.log`
-  및 `DungeonFlow.proof.json`, runner 종료 0. 새 멤버십 Codec의 정확한 scope/계정/영수증,
-  상태·시각·Boolean·중복·배열·크기 제한·실패 시 출력 초기화를 실제 실행했다.
-- 보안 38개: `Saved/Tests/Security/Automation-3337fcd8bb084f4494d0a577e8c22744/automation.log`
-  및 `Security.proof.json`, runner 종료 0.
-- 보상 스냅샷 3개 최종 재실행: `Saved/Tests/RewardSnapshot/Automation-68d21996be32430891e6612483413d97/automation.log`,
-  runner 종료 0. 초기 `Automation-1b1fba0e054848b9bc3191e205409ec0`도 통과했지만 이 runner는 원래
-  모듈 해시를 기록하지 않으므로 새 실행을 실행 전후 해시 검사로 감쌌다. 재실행을 고유 검사로
-  중복 계산하지 않는다. 합계 **61개 UE 네이티브 검사**이며 보스/실제 네트워크 검사를 새 실행한 것은 아니다.
-  `Saved/Logs/DungeonMembershipUE-20261010.proof.json`에 빌드/각 로그 해시, 정확한 테스트 목록과
-  **각 실행의 모듈**을 구분해 기록한다.
-- 던전 20개·보안 38개의 DLL SHA256:
-  `415768D1FD30EC8862FADA592843B58EEA83E9D05F1689D9DED1F352CA48F451`.
-  두 runner의 개별 실행 전후 해시 검사는 통과했다. 그 뒤 다른 공유 빌드가 DLL을 갱신하여
-  스냅샷 3개 재실행의 전후 SHA256은
-  `608D41FF5F9C34D8EE37717AA84A4DD572E80E8C57F896A37E15E4D2BD75791C`다.
-  **61개 모두를 하나의 동일 DLL로 검증했다고 주장하지 않는다.** 이 실행은 가짜 인증/HTTP 응답과
-  격리 native fixture이며 서버의 실제 membership HTTP 조회·캐릭터 퇴장/Steam/DB/Shipping E2E가 아니다.
-
-다음 연결은 이 조회 계약의 PostgreSQL 검증 후, 구성된 던전 서버에서 단일 in-flight
-요청과 세대/세션/서버/접속 신원 검사를 거쳐 명시적 포기자만 처리하는 것이다. 권한을 먼저
-무효화하고 진행 중 GAS/이동/아이템 요청 및 telemetry 큐를 정리한 뒤 정상 Logout 경로를 사용해야 한다.
-남은 파티/보스 Threat·전멸 판정은 기존 서버 경로를 유지한다. 서버 권한 및 이탈한 Pawn을
-공격 대상으로 남기지 않는 `raid-monster-ai` 지침을 적용하며, 클라이언트 수락 ACK를 서버 권한으로 쓰지 않는다.
+전체 Editor 빌드와 던전·보안·보상 스냅샷 회귀를 통과했다. 각 실행 모듈은 다르며 네이티브 fixture 범위다. 실제 서버 조회와 퇴장은 아래 단계에서 다룬다.
 
 ## 서버 주기 조회와 늦은 입장 차단 (2026-10-10)
 
@@ -336,44 +287,10 @@ PostgreSQL 조회 경계를 실제 실행했고 UE 서버의 요청/증거 캐�
 - DB worker의 `ClaimNext`는 schema 전체의 대기 작업을 선택한다. 이전 정산 테스트의 Pending
   작업을 membership 테스트가 소비하지 않도록 **테스트 suite별 생성 schema를 분리**하고
   claimed session 일치도 명시적으로 검사했다. 운영 worker 선택 정책은 바꾸지 않았다.
-- `Saved/Logs/DungeonMembershipServer-BackendBuild-Final-20261010.log`,
-  `Saved/Logs/DungeonMembershipServer-Postgres-Final-20261010.log`,
-  `Saved/Logs/DungeonMembershipServer-Backend-20261010.proof.json`에 64개 이름·60개 소스/DDL 해시·
-  빌드/실행 종료 코드·schema 생성/정리 기록을 남겼다. 검증 중 소스 해시는 같았다.
-  최종 검증에서 생성한 `rpg_abandon_test_*` schema 2개만 소유권 검사 후 정리했으며 public 데이터/volume은 보존했다.
-  로컬 Docker/PostgreSQL은 실행 상태로 남겼다. 실제 Steam/전체 운영 backend host/UE HTTP E2E가 아니다.
 
 ### UE 검증 결과
 
-- 요청 콜백·read serial/단일 in-flight·scope 교체·오류와 누락의 비포기 처리·증거의 단조 유지·
-  production admission scope guard·EndPlay 정리의 네이티브 fixture 2개를 추가했다.
-  fixture는 HTTP 응답을 주입하며 실제 HTTP 송신/PreLogin handshake/캐릭터 퇴장을 수행하지 않는다.
-- 초기 분리 컴파일은 오래된 공유 UHT 헤더 때문에 실패했다. 검증 전용 manifest의 모든 출력
-  경로를 `Saved/Tests/DungeonMembershipServerCompile/20261010` 내부로 옮기고 RPG 모듈만 재생성했다.
-  UHT 직접 호출의 중복 Log writer 및 임시 manifest 경로 정규화 문제를 수정한 뒤 private UHT와
-  Codec/MonitorTests/HttpWebManager/GameMode 4개 파일 컴파일은 모두 종료 0이었다.
-  기존 공유 생성 헤더·DLL을 이 분리 검증으로 수정하지 않았다. 컴파일 단독 성공은 DLL/런타임 성공이 아니다.
-- 에디터와 다른 빌드 종료를 확인한 뒤 전체 `Project_RPGEditor Win64 Development`를 빌드했다.
-  `Saved/Logs/DungeonMembershipServer-EditorBuild-20261010.log`: 58개 작업, `Result: Succeeded`, 종료 0.
-  private compile 이후의 최종 요청/테스트 보강도 이 빌드에 포함한다. 전역 설정이나 다른 작업의
-  프로세스를 종료하지 않았다. 기존 StructUtils deprecation 경고는 별도 사항이다.
-- 동일 DLL에서 **던전 22개·보안 38개·기존 보스 15개·보상 스냅샷 3개 = 78개** 성공/runner 종료 0.
-  신규 Monitor/Transport fixture 2개와 기존 Codec·로비/포기/인증/보상·전투 수명주기 회귀를 포함한다.
-  검증용 에디터의 초기 로드가 약 100초 걸렸지만 assertion/성공 조건을 완화하지 않았다.
-- 실행 로그:
-  - 던전: `Saved/Tests/DungeonFlow/Automation-1bcd86b1431f4684a8d753bc5373c999/automation.log`
-  - 보안: `Saved/Tests/Security/Automation-162499de1a504770a5dc7783d8b0b329/automation.log`
-  - 보스: `Saved/Tests/BossState/Automation-6666cae8612f4ddf8d88997bf5a78a4d/automation.log`
-  - 스냅샷: `Saved/Tests/RewardSnapshot/Automation-5be8a91e5df746c6a2e6fc7147e8f910/automation.log`
-- 최종 DLL SHA256은 모든 실행 전후에
-  `70C8D237C95A844DF00112312DDB0701566A01E633DEDB9902A01B415B0FE8DF`로 동일했다.
-  `Saved/Logs/DungeonMembershipServer-UE-20261010.proof.json`에 78개 정확한 이름, 각 실행/빌드 로그
-  및 runner proof 해시와 빌드~검증 사이 동일한 소스 8개 해시를 남겼다.
-  실제 서버의 주기 조회 HTTP·입장 handshake·접속자 퇴장·Iris 네트워크/Steam/Shipping 검증은 아니다.
-
-다음은 접속 중인 포기자의 신원/아이템·저장 요청/감사 큐 권한을 먼저 회수하고, GAS·이동·Pawn 및
-정상 Logout 경로를 정리하는 작업이다. 남은 파티·Threat/전멸 판정을 보존하고 2~4인 실제
-backend/UE/DB E2E를 통과한 뒤 게임 중 UI를 공개한다. 클라이언트 ACK는 서버 퇴장 권한으로 쓰지 않는다.
+단일 in-flight, 조회 순서·scope 교체, 오류·누락의 비포기 처리와 증거의 단조성을 검사했다. 동일 DLL의 던전 22건·보안 38건·보스 15건·보상 스냅샷 3건이 통과했다.
 
 ## 접속자 권한 회수 기반 (2026-10-11, 퇴장 연결 전)
 
@@ -432,31 +349,11 @@ GAS/이동/Pawn/정상 Logout 정리까지 구현·검증하기 전에는 조회
 
 ### 최종 검증 결과
 
-- 전체 `Project_RPGEditor Win64 Development`의 최초 42개 작업과 마지막 수정 전 7개 작업은
-  각각 성공했다. 회귀 수정 후 DLL 잠금 실패(5개 작업, 종료 6)를 재시도했고,
-  `Saved/Logs/DungeonAuthorityRevocation-EditorBuild-20261011-04.log`의 11개 작업은
-  `Result: Succeeded`, 종료 0이었다. 공유 작업의 변경 파일도 포함하는 증분 타깃 빌드이며
-  클린/무경고/Shipping 빌드로 계산하지 않는다. 기존 StructUtils 및 AssetRegistry 경고는 별도다.
-- 이 자체 빌드의 DLL SHA256은
-  `65A4CCF2D019C31E38B3C5C1B9DE0905D48AAD19766AB9D416365BD59AB34F6D`였다.
-  검증 전에 별도 공유 모듈 빌드가 DLL을 갱신했다. 종료를 기다린 후 테스트용 DLL을 다시 고정했고,
-  아래 **최종 137개 실행은 모두 같은 DLL**
-  `0226EBF0817FD189EDC761007F76C33D3C8FD0870F703C3D8F8B334E937DDA65`에서 실행했다.
-  자체 빌드 출력과 테스트 DLL을 같은 것으로 표시하지 않는다.
 - **던전 26개·아이템/우편 52개·보안 41개·기존 보스 15개·보상 스냅샷 3개 = 137개** 성공,
   각 runner 종료 0. 보안 41개에는 공유 작업에서 추가된 3개가 포함되며 이번 기능의 신규 검사는
   앞서 설명한 신원/아이템/지갑/감사 4개와 픽업 1개다. 최초 던전 성공 26개는 중복 합산하지 않았다.
-- 실행 로그:
-  - 던전: `Saved/Tests/DungeonFlow/Automation-7d900a33450c4a578fadbc5323abddfb/automation.log`
-  - 아이템: `Saved/Tests/Item/Automation-a0b89fea79fd40b7aaa41d67849161c2/automation.log`
-  - 보안: `Saved/Tests/Security/Automation-e78d32545cc54538b6e9ee557c21c699/automation.log`
-  - 보스: `Saved/Tests/BossState/Automation-49279eaeef9b4483a82b5fe4f547194a/automation.log`
-  - 스냅샷: `Saved/Tests/RewardSnapshot/Automation-ac791c7354a346e3af01f534e142e199/automation.log`
-- 네 runner는 자체 DLL 해시를 실행 전후 확인하며 스냅샷 runner는 별도 바깥 검증으로 감쌌다.
-  `Saved/Logs/DungeonAuthorityRevocation-UE-20261011.proof.json`에 137개 정확한 이름,
-  각 로그/runner proof와 빌드 로그 해시, 회귀 수정 후 빌드~검증 동안 같았던 소스/runner 15개
-  해시 및 이전 실패를 남겼다. **최종 스냅샷 실행 뒤 다시 공유 빌드가 DLL을 갱신했다.**
-  proof의 검증 DLL과 생성 시점 DLL을 구분하며 더 새 바이너리가 이 137개를 통과했다고 주장하지 않는다.
+- `Saved/Logs/DungeonAuthorityRevocation-UE-20261011.proof.json`은 당시 검사 모듈의 기록이다. 빌드 출력 및 후속 공유 DLL과 구분한다.
+
 - 서버 자동 회수·GAS/이동/Pawn 정리·Logout/실제 퇴장·실제 HTTP/DB·감사 파일 보존 성공·
   감사 회수 캐시의 재시작 복원·Iris 네트워크/Steam/Shipping 검증은 이번 실행 범위가 아니다.
 
@@ -505,23 +402,8 @@ Pawn 내부의 되돌릴 수 없는 장벽은 PlayerState가 분리돼도 남는
 
 ### 이번 단계의 최종 검증
 
-- `Saved/Logs/DungeonGameplayRevocation-Compile-20261011.log`: Editor 타깃 `-NoLink`의
-  영향받는 59개 컴파일 작업 Succeeded/종료 0. 링크/런타임 성공과 구분한다.
-- 작업 중 선행 공유 빌드 `NPCDeathNetwork-EditorModule-20261011-Final.log`는 새 RPC override
-  선언과 이전 오브젝트가 섞인 `LNK2001`/`LNK1120`로 실패했다. 로그/오브젝트/다른 작업의
-  프로세스를 삭제하거나 되돌리지 않았다. 위 최신 컴파일 뒤 공유
-  `NPCDeathNetwork-EditorModule-20261011-Final-Retry.log`의 lib/DLL 링크 2개는 Succeeded였다.
-- 이어 실행한 전체 `Project_RPGEditor Win64 Development` 명령은
-  `Saved/Logs/DungeonGameplayRevocation-Link-20261011.log`에서 Succeeded/종료 0.
-  해당 명령의 실제 작업은 metadata 1개이며 이미 완료된 공유 링크를 재사용했다.
-  자체 명령에서 DLL을 다시 링크하거나 전체 59개를 재컴파일했다고 표시하지 않는다.
-- `Saved/Tests/DungeonFlow/Automation-bd2ee9a2822b4b21a7767189e1e133aa/automation.log`:
-  새 3종과 직접 영향 회귀 8종, **11종 모두 Success/runner 종료 0**.
-  `DungeonFlow.proof.json`에 정확한 테스트 이름, 소스/runner 63개 해시, 실행 전후 같은 DLL과
-  로그 해시·검증 범위를 저장했다. 검증 DLL SHA256:
-  `742F8D677F4E12A649D5ECA88B67A5A3C3BF255BB717B433FFEC75569664514C`.
-  로그 SHA256: `451A72D4799839C94A57475C0ECC44ABFD172EA017D0B0C4760F029BD25BC3F7`.
-- 이전 137개 전체/아이템·우편·지갑·감사 회수/실제 네트워크 검사를 다시 실행하지 않았다.
+- `Run-DungeonClientFlowAutomationTest.ps1 -GameplayRevocationOnly` 관련 신규 3종과 직접 영향 회귀 8종을 통과했다.
+
   이번 성공은 네이티브 전투·이동 격리와 선택한 회귀의 성공이다. 실제 Iris queued RPC drain,
   정상 Logout/연결 종료, 서버 영수증 조회의 자동 회수, backend/DB/Steam/Shipping 완료가 아니다.
 
@@ -555,15 +437,6 @@ Pawn 내부의 되돌릴 수 없는 장벽은 PlayerState가 분리돼도 남는
 - `Saved/Logs/TelemetryRecovery-ModuleLink-20261011.log`: Development 게임 모듈 컴파일과
   lib/DLL 링크 8개 작업 Succeeded. 전체 Editor 타깃 성공과 구분한다. 선행
   `TelemetryRecovery-Compile-20261011.log`는 실제 작업 0개여서 컴파일 증거로 쓰지 않는다.
-- `Saved/Tests/TelemetryRecovery/Automation-8a46c2abe5cc4ecf85569b8328d67a60/automation.log`와
-  같은 디렉터리의 `TelemetryRecovery.proof.json`에 정확한 검사 목록, 검증 DLL/로그/빌드 로그
-  해시 및 인계 시점 소스 6개 해시를 기록했다. 실행 전후 DLL/관련 소스 불변을 확인했고,
-  인계 시점에도 검증 DLL과 이번 변경 소스 3개의 기록된 해시가 일치한다.
-  검증 DLL SHA256: `61F9B63C7A867F88055EC59C5A7C5E22DDE34BEF4F4FF1DB21A2A68133266914`.
-- `Saved/Logs/TelemetryRecovery-ShippingCompile-20261011.log`는 단일 파일 NoLink 작업 예약 뒤
-  종료 결과가 없고 이전 실행 ID도 조회할 수 없다. **Incomplete**로 보존하며 컴파일 성공,
-  Shipping 링크/패키징으로 계산하지 않는다. 이번 인계에서 기존 전체 회귀를 반복하지 않았다.
-
 회수 파일이 없는 기존 spool은 호환성을 위해 그대로 읽는다. 최초 기록 쓰기가 디스크에
 도달하기 전에 실패/종료되면 메모리의 회수 의도가 복원된다고 보장하지 않는다. 따라서 초기
 권위 있는 멤버십 조회와 감사 전송 장벽, 실제 서버 재시작/HTTP 연동 검증은 후속 범위다.
@@ -683,19 +556,7 @@ Condition failed Error 15줄과 검사 시작 이후/종료 Error 0을 구분한
   신원·계정·scope·연결 topology 거절 및 동기 알림의 연결 교체도 포함한다. 실제 socket,
   HTTP 영수증, Iris replication은 구성하지 않았다. 비회수 raw 이동 RPC가 정상 decode에
   도달하는 것을 보이는 PackageMap 부재 진단 1회만 fixture에서 예상한다.
-- 최초 직접 override 컴파일 오류 이후 **소유한** 실패 빌드만 중단했다. 수정 후 Development
-  게임 모듈 링크 39개 작업과 최종 경계 보강 4개 작업은 성공했다. 첫 네이티브 실행은
-  fixture의 snapshot state/GUID 및 연결 초기화 누락으로 실패/종료 777003이었다.
-  해당 로그와 `DungeonEjection.Failed.proof.json`을 보존한다.
-- fixture 초기화 보완에서 설치 엔진의 non-exported `InitChannelData` 호출은 링크 실패했다.
-  필요한 빈 control-slot bookkeeping과 driver-owned connection handle만 준비하는
-  fixture로 수정했고 `DungeonEjection-ModuleLink-20261011-FixtureFix-Retry.log`의
-  **3개 작업(compile/lib/DLL) Succeeded/종료 0**을 확인했다. 운영 가드를 완화하지 않았다.
-- `Saved/Tests/DungeonFlow/Automation-be761d0fff3840f88edb9e3d25c30799/automation.log`:
-  **선택 5종 모두 Success/runner 종료 0**. 같은 디렉터리 `DungeonFlow.proof.json`에
-  정확한 검사 목록, 실행 전후 같은 DLL/소스·runner 66개, 로그/빌드 로그 해시와 실패 이력을
-  기록했다. 검증 DLL SHA256:
-  `2BB3C23E65B09C820B44BAFCB728A5F5B6344EEDFC6B6C04C06E4EECE2C66558`.
+- fixture 보완 후 선택한 5건 모두 통과했다. 최초 실패는 제외했다.
 
 네이티브 fixture는 다음 driver tick의 정리 경계 대신 `CleanUp`을 직접 호출한다.
 실제 2~4인 Iris 이동/RPC의 지연·패킷 손실·응답 유실, 클라이언트 접속 종료/로비 복귀,
@@ -1252,28 +1113,7 @@ PID 24556이 게임 DLL을 로드하고 있어 링크가 `LNK1104`로 실패했�
 선택 입력 10개 불일치 0이며 `Verification.proof.json`에 기록했다. 이 시점에는 최신 타깃 링크와
 새 native 실행이 미완료였고 서버 종료/작업 조정이 필요했다.
 
-### 후속: 빌드 차단 해소와 집중 native 완료
-
-재개 중 기존 서버/클라이언트가 종료돼 다른 프로세스를 직접 중단하지 않았다. 첫 타깃의
-게임/옵션 UI DLL 잠금 실패 후 재링크 3개 작업은 성공했다. 최초 native 14개 중 새 결과 확인
-fixture 1개에서 `LocalPlayer`의 Outer가 잘못돼 Ensure가 발생했고, `NewObject<ULocalPlayer>(GEngine)`로
-바로잡았다. 검사/Ensure를 무시하도록 바꾸지 않았다. 이후 별도 작업의 공용 HTTP 헤더와
-단절 테스트 파일 갱신은 보존했다. 해당 테스트의 파일 API 오류는 소유 작업에서 수정됐다.
-
-- 최종 Editor 타깃 증분 확인 종료 0 (`Build-final.log`, up-to-date). 최신 공유 DLL에서 검증했다.
-  자체 컴파일/링크 시도와 공유 갱신은 구분하며 클린/Shipping 빌드 성공을 뜻하지 않는다.
-- 최종 native는 포기 7개(새 결과 확인/큐 2개 포함), 결과 화면 4개, 복귀/복구 2개로
-  **13개 성공**, 러너 종료 0이다. 테스트 구간 Error/Fatal/Assert/Ensure 0건이다.
-  기존 기동 Error 15줄은 남아 있으므로 엄격 오류 0 감사 성공은 아니다.
-- 최초 실행의 추가 단절 재시작 검사는 통과했지만 해당 소스가 별도 수정 중이어서 최종
-  범위에서 제외했다. 최초 Ensure 실패와 최종 13개 성공을 섞어 14개 최신 통과로 표시하지 않는다.
-- 선택 입력 13개 및 DLL의 실행 전후 해시가 일치했다. 증거:
-  `Saved/Tests/ResultAbandonmentVerify-a45a54fb/Verification.proof.json`.
-  실패 빌드와 `Native-first-summary.json`도 보존했다. 결과 BP는 변경하지 않았다.
-
-이 단계의 개발 연결/fixture 검증은 완료다. 실제 2인 패배 확인→연결 종료/로비 POST·HTTP/DB
-응답 유실/재로그인·남은 파티 재도전/정산 통합은 아직 실행하지 않았다. 기본/Shipping 차단과
-기존 로비 전용 HTTP 가드를 유지하며 이 통합이 다음 작업이다.
+패배 경로 보완 후 포기 7건·결과 4건·복귀/복구 2건의 집중 native 검사를 통과했다. 실제 HTTP/DB 실행은 아래에 구분한다.
 
 ### 실제 패배 경로의 2인 통합 러너 연결 (2026-10-20, 실행 대기)
 
@@ -1423,8 +1263,8 @@ DLL·선택 입력 21개·닫힌 로그 해시가 일치했다. 자체 Editor 55
 변경하지 않았다. 광역 회귀·자연 10분은 반복하지 않았다. `project-rpg-online`의 명시적 동의/
 로비 전용 POST·불변 영수증·남은 파티 보존 경계를 유지했다.
 
-다음은 이 **새 전투 중 메뉴 진입 경로**의 실제 2인 확인/취소→연결 종료/로비 POST→포기자 제외·
-남은 파티 완료/보상 연동이다. 앞선 패배 화면 E2E를 새 메뉴 경로의 성공으로 대신하지 않는다.
+패배 화면과 전투 중 메뉴 진입의 검증 범위를 구분한다.
+
 응답 유실/재시작·입장/정산 경합·queued 이동 drain과 Steam/Shipping 운영 노출 조건은 별도다.
 
 ## 전투 중 확인창의 실제 2인 연동 (2026-10-22)
@@ -1586,8 +1426,7 @@ replay와 같은 남은 멤버 레코드/InProgress를 확인했다. 지연 응�
 
 이 결과는 실제 HTTP/Memory 순서의 근거다. 이전 native 5개 성공과 합쳐 UE/Iris/PostgreSQL의
 단일 전체 경합 PASS로 표시하지 않는다. `nativePendingConnectionIntegration=false`이며,
-다음은 이 게이트를 실제 UE의 미인증 대기 연결/영수증 캐시/Close 관측에 연결하는 것이다.
-정상 공유 DLL 반영·주기 조회 사이의 전체 권한 격리/남은 파티 자연 전투는 별도다.
+실제 UE의 입장 대기 연결과 지연 응답 관측은 다음 항목을 참조한다. 주기 조회 사이의 전체 권한 격리와 남은 파티의 자연 전투는 별도다.
 
 ### 실제 UE/Iris 첫 입장 대기 연결과 늦은 원래 200 접합 완료 (2026-10-29)
 
@@ -1730,19 +1569,3 @@ Fatal/Assert/Ensure/흐름 실패 0이다. 각 클라이언트는 계획된 복�
 프록시만 종료했고 격리 schema·증거와 기존 DB 서비스/다른 작업은 유지했다.
 `project-rpg-online`에 따라 실제 로비 POST·자기 신원 고정·불확실성 보존·남은 파티 권위를
 분리했다. 다음은 실제 메뉴 입력 진입이며 Slate/물리 입력·4인·재시작/경합은 별도다.
-
-## 종료 검증의 임시 사본 폐기 (2026-10-30)
-
-새 공통 지침에 따라 본인 `Saved/BuildChecks/` 아래 `AdmissionAbandonmentHttp`,
-`PendingAdmissionNative`, `PendingAdmissionIris`, `TelemetryMembershipBarrier`,
-`TelemetryDeadLetterPreservation`의 `-20261029` 검증 입력/객체·분리 DLL/PDB·임시
-실행 프로젝트/UserDir/캐시·backend-build를 폐기했다. 소스·유지할 검증 스크립트·작은
-결과/해시·필수 로그는 보존했다. 위 기록의 모듈/입력 해시는 당시 실행의 역사적 증거이며,
-삭제된 동일 바이너리 재실행/고정 입력 재감사를 여전히 할 수 있는 것으로 취급하지 않는다.
-다음 실행에 필요한 입력은 새로 생성해야 한다. 이전의 별도 담당 PCH/OBJ 정리와도 구분한다.
-
-로비/결과 검증까지 본인 10개 디렉터리 합계 27,233,618,745 bytes(25.363 GiB), 일반
-파일 3,258개 삭제·링크 34개 대상 미추적 해제, 보존 파일 233개/원본 보호 파일 7개
-SHA256 동일·보존 예외 없음이다. 원본 Source/Content/Config/Plugins/Binaries/Intermediate·
-공유 DDC·타 담당 예약 입력/프로세스는 정리하지 않았다. 게임/백엔드 검사도 반복하지 않았다.
-정리 계획/결과: `Saved/Maintenance/DungeonPartyTempCleanup-20261030/{Plan,Result}.json`.

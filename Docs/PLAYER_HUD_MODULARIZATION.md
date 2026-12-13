@@ -445,14 +445,6 @@ PlayerGameplayAbility/BP의 옛 표시 함수·`WBP_PlayerHUD` 그래프는 아�
 - 적용 소스/관련 입력 7개·보호 3개·링크 입력 462개 해시 확인. 검증한 Staging 3개가 적용된
   실제 소스와 같은 바이트인지 확인한 뒤 사본을 폐기했다. 사용 당시 입력 10개의 해시는
   `VerificationInputHashes.json`, 현재 실제 파일 7개는 `SourceHashes.json`이다.
-- 네 실행의 Temp와 작성 사본 합계 **953,234,919 bytes(약 0.89GiB)** 폐기, 잔여/정리 예외 없음.
-  작은 결과/명령/해시·실패/최종 로그와 실행 스크립트만 `Saved/BuildChecks/ActionProgressProducer-20261030/`에 남겼다.
-  폐기한 바이너리/입력은 당시 증거이며 같은 DLL 재실행에는 재빌드가 필요하다.
-
-**다음 빌드 인계:** 이번에 바뀐 Policy 헤더는 자체 UHT 출력으로 검사했으며 공유 생성 파일을 갱신하지 않았다.
-새 헤더의 `GENERATED_BODY` 위치/클래스 크기가 달라졌으므로 다음 정상 UBT/UHT 또는 별도 검증의
-자체 UHT 생성이 필요하다. 이전 공유 generated 헤더/Policy OBJ와 새 헤더를 섞어 컴파일하지 않는다.
-원본 DLL/사용자 GUI는 유지했고 이번 변경을 정상 모듈에 반영하지 않았다. 본인 소스 예약은 해제했다.
 
 ## 2026-10-30 — 레거시 차지와 부모 HUD 정리
 
@@ -502,33 +494,12 @@ PlayerGameplayAbility/BP의 옛 표시 함수·`WBP_PlayerHUD` 그래프는 아�
 `Result.json`의 최종 native 13개 결과, `ReloadRun.json`/`HUDReload.json`의 재로드 성공,
 `HUDBefore.json`/`HUDApplied.json`/`HUDPlan.json`/`HUDRepeat.json` 및 해시·필수 실패/성공 로그.
 
-### 원본 DLL 반영 상태
-
-앞선 검증 완료 시점에는 사용자 에디터 PID 27576이 이전 DLL을 사용 중이어서 원본 반영을 기다렸다.
-사용자의 에디터 종료 통보 후 실제 종료를 확인하고 아래 후속 절의 정상 빌드/원본 재로드까지 완료했다.
-검증 DLL을 다음 작업까지 보관하거나 사용자 프로세스를 임의 종료하지 않았다.
-
 ## 2026-10-30 — 정상 Editor DLL 반영 완료
 
-사용자가 에디터를 닫았다고 알려 준 뒤 GUI/Cmd/빌드 프로세스가 없고 최신 예약이 겹치지 않는지 확인했다.
-관련 소스 12개·HUD/기존 DLL과 이전 링크 입력 465개 모두 변경이 없었다. 정상
-`Project_RPGEditor Win64 Development` 빌드가 종료 0으로 성공했고, 재컴파일 0·종속 모듈 포함
-링크 34개·target 메타데이터 갱신으로 원본 Binaries와 정상 종속 모듈을 반영했다.
+`Project_RPGEditor Win64 Development` 정상 빌드에 성공했다. 새 Cmd 프로세스에서 설치된 원본 DLL을 로드했다.
 
-- 실제 설치된 `Binaries/Win64/UnrealEditor-Project_RPG.dll`의 SHA256은
-  `4BCAB2FBBBCD73B2DB606B7920DCB24E76A59A559C1AD311ED2BB35CD7B764E7`이다.
-- 원본 프로젝트의 새 Cmd 프로세스가 **그 원본 DLL 경로**를 로드했고 프로세스 종료 0,
-  전후 DLL/관련 소스·HUD 해시 동일을 확인했다. 별도 RuntimeProject/검증 DLL을 로드한 결과가 아니다.
 - 저장된 HUD의 위젯 14개 속성/배치와 노드 목록이 일치하고 기존 진행 바/밝기 함수가 없으며,
   컴파일 성공·dirty=false·추가 저장 0이다. 기존 native 13개는 동일 입력에서 통과했으므로 반복하지 않았다.
-- 이번 자체 Temp UserDir/캐시 132,813 bytes를 `finally`에서 폐기했다. 원본 DLL/PDB·정상 빌드 출력은
-  최종 결과물로 유지한다. 앞선 백업 삭제 거절 예외는 이번 단계에서 다시 시도하지 않았다.
-- 기록: `Saved/BuildChecks/ActionProgressInstall-20261030/{BuildSummary.json,Result.json,
-  InstalledHUDReload.json,Build.log,Reload.log}`. 설치/검사 완료 후 공유 빌드/입력 예약을 해제했다.
-
-다음 GUI 실행부터 새 코드와 정리된 HUD를 사용한다. GUI 재시작·GPU 화면/실제 전투 입력·네트워크 검사는
-이번 원본 반영 단계에서 실행하지 않았다. 훈련 E2E 담당은 이전 activation 사본 대신 현재 정상
-DLL/생성 코드/객체와 HUD를 새 기준으로 확인하고 입력을 고정할 수 있다.
 
 ## 2026-10-30 — 스킬 고유 이름과 진행 위젯 설정
 
@@ -573,26 +544,14 @@ Slate 위젯을 구성하고 소유자/월드/종료 상태를 다시 확인한�
 - 두 링크 입력은 각 466개이며 변경은 `RPGHUD.cpp.obj` 한 개뿐이다. 최종 선택 소스 12개와
   원본 DLL/HUD 보호 파일 2개 불변을 확인했다. 별도 새 Cmd에서 같은 최종 분리 DLL로
   저장된 WBP의 위젯 14개/속성·슬롯/노드 목록 보존, 컴파일 성공·dirty=false·저장 0도 확인했다.
-- 성공/실패 실행의 자체 DLL/PDB·RuntimeProject/UserDir/캐시 합계 **704,553,401 bytes
-  (671.91MiB)**를 `finally`에서 자동 폐기했다. 이번 Temp 잔여/대형 보존 예외는 없다.
-  앞선 작업의 삭제 거절 예외는 다시 시도하지 않았다. 작은 결과/명령/해시·필수 로그만
-  `Saved/BuildChecks/ActionProgressPresentation-20261030/`에 남기며 폐기 DLL 해시는 당시 증거다.
-- 당시 사용자 GUI29992는 이전 정상 DLL `4BCAB2FB…7B764E7`을 사용 중이었다. 당시 이름/설정 필드는
-  **정상 DLL 반영 전**이었다. 이후 정상 모듈 포함 여부는 아래 2026-10-31 검증에서 확인했다.
+- 당시 분리 DLL로 검증했다. 설치 모듈의 결과는 10월 31일 항목을 참조한다.
+
   실행 중 GUI에 새 reflected 필드를 Live Coding으로 적용하지 않는다. 실제 전투 입력·GPU·
   네트워크 및 작성 외형의 화면 검사는 이번 범위에 포함하지 않았다.
 
 ## 2026-10-31 — 설치된 정상 모듈의 진행 표시 통합 확인
 
-재개 시 공용 소스·정상 빌드/입력은 `platform-player-security-20261031` 담당이 예약 중이었다.
-이전 DLL을 다시 설치하지 않고 현재 설치 DLL과 이전 구현 소스 12개의 해시를 읽었다.
-소스 12개는 이전 구현과 동일했으며 DLL은 다른 담당의 후속 정상 빌드로 갱신된 상태였다.
-
-현재 설치 DLL **`9968DDA8ACD89AA21B8EB76D2099E7EDB5EE27D8B09F92F7A8A946532EA32034`**와
-프로젝트/플러그인 DLL·manifest·descriptor/Config를 독립 RuntimeProject로 복사했다.
-113개 파일의 복사 전후/전체 사본 생성 후 원본 해시를 대조해 혼합 사본을 거절하며,
-실행 중 고정한 입력은 이 사본이다. 원본 DLL·Source/Intermediate를 고정하거나 변경하지 않는다.
-Content/플러그인 콘텐츠·Resources는 읽기 링크이며 원본 에셋을 저장하지 않는다.
+설치된 모듈과 프로젝트·플러그인 입력 113개를 사본으로 고정했다.
 
 - 같은 사본 DLL의 집중 native **15개 모두 Success**, UE 종료 0이다. 지난 앵커 수정 후
   나누어 검사했던 15개를 이번에는 단일 설치 DLL 사본에서 함께 통과했다.
@@ -603,19 +562,11 @@ Content/플러그인 콘텐츠·Resources는 읽기 링크이며 원본 에셋�
   HUD 위젯 클래스·크기·앵커·정렬·위치·Z순서의 기본값을 확인했다. 저장된 PlayerHUD의 위젯 14개·
   스킬바 모듈/옛 바·밝기 함수 제거 상태, 컴파일 성공·dirty=false·저장 0을 확인했다.
   10-30 당시의 모든 속성/노드 보존 대조를 이번에 다시 수행한 것은 아니다.
-- 113개 사본 입력과 원본 HUD/스킬바 해시는 실행 전후 동일했다. 실제 로드 경로는 자기
-  RuntimeProject의 DLL이며 원본 DLL 직접 실행으로 표현하지 않는다. 이번에는 새 빌드·
-  원본 DLL 교체·에디터 종료 없이 **이름/설정 기능의 정상 모듈 포함 대기를 해소**했다.
 - [집중 실행 스크립트](../Scripts/Tests/Run-ActionProgressTests.ps1)와
   [리플렉션·재로드 검사](../Scripts/Tests/Verify-ActionProgressPresentation.py)를 유지한다.
   전자는 필요한 15개 이름/JSON 결과·완료 로그·종료 코드·실제 DLL 로드 경로/해시를 확인하며,
   실패/제한시간 종료에도 자기 프로세스의 사용 해제 후 `finally`에서 자기 Temp를 정리한다.
   경계 밖 삭제 거절·사용 중 파일의 삭제 전 거절·Junction 대상 보존도 작은 fixture로 확인했다.
-- 실행 Temp/DLL·RuntimeProject/UserDir/리포트/캐시 **566,040,559 bytes(약 539.82MiB)**와
-  정리 fixture 13 bytes를 자동 폐기했다. Temp 잔여/대형 예외 0, 링크 11개 해제이며
-  작은 결과·실행 명령·해시·필수 로그만 남겼다. 폐기 사본 해시는 당시 증거다.
-  정상 원본 DLL/Intermediate·사용자 GUI2584와 다른 담당의 예약/입력은 유지했다.
-
 ```powershell
 & .\Scripts\Tests\Run-ActionProgressTests.ps1 -EngineRoot 'D:/UE_5.8'
 ```
@@ -830,16 +781,6 @@ Blueprint 프리셋은 생성 도구가 지원하지 않아, 같은 네이티브
 이름/클래스 노출/비공개 WidgetTree 접근 실패와 최종 성공을 구분해 작은 오류 로그로 남겼다.
 최종 읽기는 공개 위젯 목록과 UObject 소유 관계를 사용하며 에셋을 다시 수정하지 않았다.
 
-knockback 담당의 Source/공용 빌드/정상 Binaries 예약을 보존하고, 단기 공유 읽기/변경 감지로
-얻은 DLL·설정/플러그인 사본만 실행했다. 원본 DLL 매핑/쓰기·C++/공유 빌드·다른 프로세스 종료0이다.
-자기 작성 에디터 두 개는 저장 완료/미저장 폐기 후 자기 PID만 종료했고,
-실행 사본/UserDir/캐시·백업과 중복 재로드 로그 **339,075,458 bytes(323.368MiB)**를 폐기했다.
-자기 Temp/프로세스·최종 정리 예외0, 사본 해시는 당시 증거다. 본인 에셋/도구/읽기/8022 예약을 해제했다.
-
-결과/시도·정리: `Saved/BuildChecks/HudVitalsModule-20261101/ImplementationResult.json`.
-비교 근거: 같은 폴더의 `VitalsBefore.json`/`VitalsPlan.json`/`VitalsApplied.json`/`VitalsRepeat.json`,
-최종 재로드: `Reload.json`/`ReloadExit.json`/`Reload.proof.log`.
-
 ## 2026-11-01 — Vitals 하단 배치·소유 화면 정리와 PIE 관찰
 
 `WBP_PlayerVitals`의 두 resource SizeBox를 하단 중앙 기준으로 배치했다.
@@ -921,13 +862,6 @@ GAS와 같았고, native Slate의 두 바 배치(보고 크기390×30)와 문구
 PIE 시작/종료·서버/클라이언트 종료 **0/0**, probe 시작 이후 예상 밖 오류 **0/0**이다.
 이는 초기 표시 검증이다. 실제 피해/마나 소비에 따른 변화·물리 입력·다인 복제·훈련 네 동작/보상
 완료는 이번 성공에 포함하지 않는다. 해당 미검증 항목의 보고 문구만 실행 후 정정했으며 결과 재실행은 없다.
-
-현재 정상 `552DB6D7…0C421F19`의 사본을 사용했고 게임 C++/공유 빌드·원본 DLL 쓰기는 없다.
-이번 후속의 사본4회/훈련 실행3회에서 임시 DLL/백업/캐시/UserDir·중복 캡처
-**556,617,809 bytes(530.832MiB)**를 폐기했다. 앞 회차 합계는 **2,992,510,675 bytes**이며,
-자기 UE/Temp/TP 잔여·정리 예외0이다. 최종 전달용 PNG 하나(786,245 bytes)와 작은 결과/해시/필요 로그만
-남겼고, 이전 중간 PNG는 해시/문구 근거만 남겨 폐기했다. 사본 해시는 당시 실행 증거다.
-본인 에셋/스크립트/문서·읽기/포트/실행 예약을 해제했다.
 
 최종 결과/정리: `Saved/BuildChecks/PlayerVitalsPIE-20261101/CompletionResult.json`.
 실제 PIE: `Saved/Tests/TrainingPlaytest/0378b226d6794080801edebe99365921/Verification.proof.json`.

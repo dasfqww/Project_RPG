@@ -274,12 +274,6 @@ Error 0). 같은 설치 모듈 `94A66943…524B9742`의 사본에서 실제 Slat
 
 ## 정상 DLL 반영과 로비 집중 실행 (2026-10-26)
 
-누적한 로그인/캐릭터 화면을 정상 `Project_RPGEditor Win64 Development` 빌드의
-266개 작업·게임/관련 Editor DLL 링크·타깃 메타데이터 기록까지 반영했다. 종료 0이며 로그는
-`Saved/BuildChecks/LobbyFrontendVerification-20261026/Editor-Build.log`, 모듈 기록은
-`NormalBuild.json`이다. 아래 소스 구현 항목의 첫 DLL/native 실행 대기는 이 결과로 해소됐다.
-뒤에서 발견한 로그아웃 수정의 추가 반영 상태와 구분한다.
-
 - `Scripts/Tests/Run-LobbyFrontendAutomationTest.ps1`의 집중 native 7개가 모두 Success,
   실행/러너 종료 0이었다. 실제 설정의 직업 이름 Import, 위젯 전환·선택 보존·생성 목록 및
   성장 요약 해석/잠금·안내를 검사했다. 첫 검사 전 기존 기동 Error 15줄, 검사 이후 Error 0줄로
@@ -296,12 +290,6 @@ Error 0). 같은 설치 모듈 `94A66943…524B9742`의 사본에서 실제 Slat
   확인했다. coordinator가 접수한 뒤 실제 HTTP pending 여부로 UI를 잠그도록 고쳤다. 기존의
   확인된 토큰 폐기·동일 컨텍스트·중복 입력·다른 계정 전환 제한은 그대로 적용한다.
   실패 로그: `Saved/Tests/LobbyLogout/ca4c97e0460e418fbd412cf7d66b84d2/client.log`.
-
-로그아웃 수정의 첫 CPP 컴파일은 성공했으나 다시 열린 에디터의 모듈 잠금으로 추가 링크가
-`LNK1104`였다(`Editor-LogoutFix.log`). 이후 에디터 종료를 확인하고 정상 Editor 타깃의
-263개 작업·게임/관련 Editor DLL 링크·메타데이터 기록을 종료 0으로 완료했다.
-근거는 같은 빌드 폴더의 `Editor-LogoutFix-Retry.log`와 `LogoutFixBuild.json`이며,
-게임 DLL SHA-256은 `6428E480…E41BE1F6`이다. 실행 중 에디터를 강제 종료하지 않았다.
 
 수정 DLL에서 `Run-LobbyLogoutE2ETest.ps1 -BackendPort 3049`도 UE/러너 종료 0으로
 통과했다. 실제 로비 버튼으로 로그인/소유 캐릭터 선택 → 로그아웃의 중복/동시 로그인 잠금 →
@@ -1892,35 +1880,12 @@ Handled를 반환하면 그대로 존중한다. 플랫폼 Back 매핑은 기존 
 proof: `Saved/BuildChecks/LobbyPreparationBack-20261029/Verification.proof.json`,
 최종 실행: `BaselineRegistrationFix/Native-fda39259889a41799221b2870e6fe8ec/Native.proof.json`.
 원본 DLL/Intermediate·열린 GUI/MCP·HUD/훈련·에셋/Config/backend/DB와 타 담당을 유지했다.
-다음은 조율된 정상 모듈 반영과 실제 키보드·패드에서 편집기/열린 콤보의 취소 우선 및
-잠금 사유 안내를 포함한 사용성 확인이다.
-
-## 검증 임시 사본 폐기 (2026-10-30)
-
-새 공통 정리 지침에 따라 본인 `LobbyInputNavigation`/`LobbyStaleFocus`/
-`LobbyFocusHandoff`/`LobbyPreparationBack`의 `-20261029` 검증 디렉터리 안에 남았던
-입력·객체/PCH 사본과 분리 DLL/PDB·RuntimeProject/UserDir·캐시를 폐기했다.
-소스·유지할 검증 스크립트·작은 proof/해시·필수 로그는 보존했다. 위의 소스/모듈 해시와
-성공/실패 기록은 **당시 실행의 역사적 증거**이며 삭제된 바이너리 재실행이나 고정 입력의
-재감사가 현재도 가능하다는 뜻이 아니다. 향후 실행에는 새 빌드/입력 준비가 필요하다.
-원본 게임 모듈/Intermediate·에셋·다른 담당의 입력은 정리 대상에서 제외했다.
-
-다른 본인 검증을 포함한 10개 디렉터리의 합계 27,233,618,745 bytes(25.363 GiB),
-일반 파일 3,258개를 삭제하고 링크 34개는 대상 미추적으로 해제했다. 작은 보존 파일
-233개와 원본 보호 파일 7개의 SHA256은 동일하며 잔여 후보/실패·보존 예외는 없다.
-결과: `Saved/Maintenance/DungeonPartyTempCleanup-20261030/Result.json`.
-게임 빌드/실행은 추가하지 않았다. 정상 통합 빌드는 현재 공유 UBT/Intermediate 담당의
-예약 종료·인계 확인 뒤 진행한다.
+실물 키보드·패드에서 편집기와 열린 콤보의 취소 우선순위, 잠금 사유 안내는 별도 확인 대상이다.
 
 ## 정상 Editor 모듈의 로비·결과 입력 연결 (2026-10-30)
 
-정상 빌드 예약이 에어본 담당과 겹친 것을 착수 전 재조회에서 확인해 본인 공유 예약을
-해제하고 순차 인계했다. 해당 담당의 정상 타깃 성공(CPP 0/링크 6/경고 0)·native/네트워크
-검사 종료와 전체 예약 해제를 확인한 뒤 **빌드를 반복하지 않고** 정상 DLL을 사용했다.
+- 설치된 정상 Editor 모듈을 사용했다.
 
-- 실제 설치 경로 `Binaries/Win64/UnrealEditor-Project_RPG.dll`의 SHA256은
-  `C428B66FA0BC1A164ACDCD86F6D590278D2BBC80F8F2BDC4BF408AA8981070ED`다.
-  자체 Cmd에서 이 원본 경로를 실제 로드했고 native 프로세스는 종료 0이다.
 - `DungeonLobbyBackInput.Preparation`과 `DungeonResultNavigation.NativeControls` 두 사례가
   같은 실행의 JSON/완료 로그에서 모두 Success/사례 Error 0이다. UI 관련 기존 전체 suite나
   완료된 전투/보상/600초 검사를 반복하지 않았다.
@@ -1929,15 +1894,7 @@ proof: `Saved/BuildChecks/LobbyPreparationBack-20261029/Verification.proof.json`
   LogEnhancedInput 1/LoadErrors 31). 누락 리소스·데모 BP의 입력/컴파일·외부 클래스 로드
   경고 등을 보존했으며 이를 해소하거나 경고 없는 화면 성공으로 표시하지 않는다.
   기동 Error 15개/시험 발견 이후 Error 0, assertion/ensure/fatal 없음이다.
-- 최초 실행기는 경고 성공을 실패로 분류했고 콘솔 리디렉션 핸들 때문에 정리도 중단됐다.
-  최초 `Result.json`을 유지하고 경고 성공/실패를 구분하도록 실행기를 보완했다.
-  이미 종료한 프로세스의 관측/JSON/로그와 같은 소스·모듈을 **읽기 전용 재감사**했으며
-  게임 코드 수정/두 사례 재실행은 없다. 재감사 첫 정리의 동적 함수 경로 문제도 별도
-  `InitialAudit.proof.json`에 남겼고 경계를 명시해 최종 정리를 마쳤다.
-- 선택 입력 1,317개 및 정상 모듈 해시는 실행 뒤/재감사 시 같았다. 자기 Temp의 UserDir/
-  에셋 레지스트리 캐시·보고서/중복 콘솔 로그 **140,018,147 bytes(133.53MiB)**를 폐기해
-  잔여/예외 0이다. 작은 JSON 보고서·원본 로그·해시/명령·실패/최종 감사만 보존했다.
-  원본 정상 DLL/Intermediate·Source/Config/Content/Plugins는 유지했다.
+- 최초 실행기 판정과 정리 실패는 별도 보존하고, 원본 결과로 다시 감사했다.
 
 근거: `Saved/BuildChecks/OnlineEditorIntegration-20261030/1a15b6d60a16410e87c53b45d868a8a0/`
 의 `Result.json`(최초 실행기 실패), `NativeReport.json`, `Native.log`, `Inputs.json`,
@@ -2031,9 +1988,7 @@ backend는 위 `DungeonContent:DevelopmentProfile=Training` 프로필을 별도�
 의 `Result.json`, `Build.log`, `Native.log`, `NativeReport.json`, `Inputs.json`이다.
 
 이 결과는 실제 HTTP 입장·훈련 입력·정산·결과/복귀를 이 옵션으로 끝까지 실행했다는 증거가 아니다.
-다음은 이 목록과 backend 프로필을 사용한 로비→티켓 입장→목표/XP→결과/복귀 연결이다.
-실물 키/패드·GPU·Shipping 패키지·Steam/PG·운영 공개는 별도다. 본인 소스/공유 빌드·입력 예약은
-해제했으며 소비 담당은 이후 최신 해시를 새로 확인해 공유 빌드를 인계받을 수 있다.
+훈련 입장·목표·결과·복귀는 후속 통합 항목을 따른다. 물리 입력·GPU·Shipping·Steam·운영 공개는 별도다.
 
 ## 훈련 완료 결과·복귀 UI의 누락과 독립 패치 (2026-10-31, 미적용)
 

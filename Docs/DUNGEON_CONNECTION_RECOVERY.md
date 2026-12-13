@@ -121,37 +121,8 @@
 
 ## 검증 기록 (2026-10-09)
 
-검증한 Development Editor DLL SHA-256:
+개발 Editor에서 던전·보안·보상 스냅샷 회귀를 확인했다. `Skipped`를 포함한 비성공 결과는 거부한다. 실제 전용 서버 종료 후 원격 클라이언트 둘 다 로비를 로드했다.
 
-```text
-276D16CB0B5FD6D1353DFF257331B4C303CA4162851E833F27F86D74E7F44846
-```
-
-- 최초 `Saved/Logs/DungeonRecoveryBuild-20261009.log`는 작업 재개 전에 중단돼 최종
-  성공 기록이 없다. 이 로그만으로 전체 빌드 성공으로 처리하지 않았다. 공유 작업공간의
-  후속 `Saved/Logs/RaidWeaponSweepFinalBuild-20261009.log`에서 DLL 링크와 빌드 성공,
-  `Saved/Logs/SkillTargetDataAbuseBuild-20261009-Resume.log`에서 최신 타깃 확인 성공을
-  확인한 뒤 위 해시의 바이너리로 검증했다. 다른 작업의 변경은 보존했다.
-  기존 코드/플러그인 경고는 남으며 클린 빌드·Shipping·경고 0건을 뜻하지 않는다.
-- 던전/복구/결과/로비/인증/보상 정의 14개 모두 성공:
-  `Saved/Tests/DungeonFlow/Automation-ceeed25a12b74f2da75a6ecc7f791f2d/automation.log`,
-  같은 경로의 `DungeonFlow.proof.json`. 필수 14개와 발견된 모든 던전 결과를 검사하고
-  `Fail`뿐 아니라 `Skipped` 등 모든 비성공 결과를 거절한다. 실행 전후 해시도 일치한다.
-- 같은 해시의 기존 보스 회귀 13개 모두 성공한 공유 결과를 확인했다:
-  `Saved/Tests/BossState/Automation-d7f344268c8e484ca407135c1485b8e5/automation.log`,
-  같은 경로의 `Boss.proof.json`. 이 단계에서 보스 기능을 새로 구현한 것으로 계산하지 않는다.
-- 보안 38개 모두 성공:
-  `Saved/Tests/Security/Automation-1df77617ddd248ca904527e36e5047b0/automation.log`,
-  같은 경로의 `Security.proof.json`. 보상 스냅샷 3개도 모두 성공:
-  `Saved/Tests/RewardSnapshot/Automation-ed06c94627bb4b69ad679d0d40c1fc9f/automation.log`.
-  두 실행을 감싼 배치의 전후 DLL 해시가 동일하다. 14+13+38+3 총 68개 결과, 각 로그의
-  비성공/Fatal/Assertion/Ensure 0건과 proof 해시를 별도로 확인한 통합 기록:
-  `Saved/Tests/DungeonRecovery/5ce9589589a0476f91569560066d45cd/RecoveryRegression.proof.json`.
-- 실제 전용 서버 종료 → 원격 두 클라이언트의 실제 로비 로드 성공:
-  `Saved/Tests/DungeonRecovery/5ce9589589a0476f91569560066d45cd/result.json`.
-  세 프로세스의 Iris, 각 클라이언트의 접속/로비 완료, 세션·멤버십·캐릭터·활성 상태,
-  이전 서버 주소/Join Ticket 제거와 입력 가드 해제를 확인했다. 완료 후 2초 추가 검사와
-  동일 DLL 해시 검사를 통과했고 테스트 소유 프로세스와 18841/UDP 리스너는 종료됐다.
 - 위 통합 실행에는 의도적인 서버 종료 때문에 클라이언트당 `ConnectionTimeout`
   네트워크 Error가 정확히 1회씩 있다. 서버 종료 이후, 해당 실행의 클라이언트 로그,
   정확한 원격 포트·GameNetDriver·클라이언트 역할의 UE timeout 진단만 허용한다.
@@ -1663,7 +1634,6 @@ backend 자체 빌드 경고/오류 0이었다.
 
 ### 실제 2인 자연 만료·정산 관측과 러너 보완
 
-재실행 폴더: `Saved/Tests/DungeonMembershipBackend/56a675777f144825b870d1ab087ae5e1/`.
 실제 관측 UTC `16:21:15.603` → 만료 `16:31:15.603`으로 정확히 10분이며 운영 폴러의
 처리 시각은 `16:31:17.922253`이었다. 단절자의 멤버/티켓만 제거되고 명시적 포기 기록은
 0이었다. 서버의 불변 만료 캐시→남은 동일 인스턴스의 GAS 처치/승리→정산 `Completed`

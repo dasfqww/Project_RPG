@@ -275,13 +275,6 @@ Editor 타깃을 먼저 빌드한 뒤 Automation에서 ProjectRPG.Boss 테스트
 
 `TestExit=Automation Test Queue Empty`는 테스트 실패 시에도 종료 코드 0을 반환할 수 있다. 자동테스트 스크립트는 종료 코드뿐 아니라 Definition/Lifecycle/NPCStartup/Threat/Ability/Damage 각각의 성공 결과와 실패·assert 로그를 검사한다. 네트워크 스크립트는 서버와 두 클라이언트의 Iris ReplicationSystem 생성, 각 상태의 검증 마커 및 치명적 오류·Iris/Net 오류를 검사한다. 프로젝트 전체의 모든 로그 오류가 없음을 보장하는 검사는 아니다.
 
-### 다음 구현
-
-- 서버 어그로/타겟 계층 구현·검증은 13절 참조
-- 보스 전투 상태를 확인하는 Ability 실행 Task와 완료·실패·취소 수명주기 구현·검증은 14절 참조
-- 첫 실제 보스 BP/BT/Ability의 공격 및 초기화 흐름 연결
-- 전멸 감지, 장판·소환물 정리, 이탈·지연·패킷 손실 시나리오
-
 ## 11. 검증 결과 (2026-09-12)
 
 환경: UE 5.8.1, Win64 Development Editor, 프로젝트 기본 Iris 복제, localhost. 실제 콘텐츠 에셋을 수정하지 않고 네이티브 테스트 Pawn/GameMode로 상태 계층을 검증했다.
@@ -304,8 +297,6 @@ Editor 타깃을 먼저 빌드한 뒤 Automation에서 ProjectRPG.Boss 테스트
 - 자동테스트 종료 코드만으로 성공을 판단하지 않도록 실행 스크립트를 추가했다.
 
 환경/기존 프로젝트의 별도 경고도 남아 있다. UBT는 컴파일·링크 성공 뒤 사용자 폴더 `Trace.uba` 기록 권한 오류를 출력했다. 빌드 캐시는 프로젝트 내부에서 재생성했고 기존 Editor `Makefile.bin`은 `.boss-validation-20260912-backup`, `.boss-cleanup-20260912-backup`으로 보관했다. 네트워크 실행의 CommonUI Viewport 설정 오류와 기존 `BT_Guardian.uasset` 로드 경고 등은 이번 보스 상태 작업에서 수정하지 않았다. 따라서 위 성공은 해당 검사 범위의 통과이며 프로젝트 전체 무오류 판정이 아니다.
-
-아직 미검증/미구현: 기존 NPC 비동기 초기화와 실제 보스 BP 연결, BT 서비스의 실행 중 갱신, 공격 Ability/피해 Effect/GameplayCue, 어그로와 플레이어 이탈, 전투장 정리, 패킷 손실·지연, 패키징된 전용 서버. 네트워크 검증 이후 변경은 자동테스트 월드의 종료 정리뿐이며 보스 런타임 및 네트워크 시나리오 코드는 동일하다.
 
 ## 12. NPC 초기화와 보스 연결 (2026-09-12)
 
@@ -331,10 +322,7 @@ Editor 타깃을 먼저 빌드한 뒤 Automation에서 ProjectRPG.Boss 테스트
 
 ### 초기화 연결 검증 기록
 
-- 빌드: `Saved/Logs/BossStartupBuild-20260912.log` — UHT, C++ 컴파일·링크 성공(종료 코드 0). 기존 사용자 폴더 Trace.uba 기록 권한 오류는 별도로 남았다.
-- 자동테스트: `Saved/Tests/BossState/Automation-111064b7483948b094a51896d5b258d4/automation.log` — Definition, Lifecycle, NPCStartup 3개 성공, 테스트 이벤트 오류/경고 없음.
-- 전용 서버: `Saved/Tests/BossState/b8d469d95a88422f8ea4d6465bdc71a2/` — 저장 로그를 2026-09-13에 재검사해 서버 완료 및 두 클라이언트의 모든 검사 마커와 치명적 오류 부재 확인.
-- 리슨 서버: `Saved/Tests/BossState/f3456eeb4e2945a897fa3501b59f0fd0/` — 2026-09-13 재실행 성공(종료 코드 0). 호스트와 원격 클라이언트 2개 구성에서 NPC 초기화/ASC/보스 상태 복제 및 기존 리셋·재전투·사망 시나리오 통과. 앞선 `4975727799304479954f5e4e2db52746` 실행은 리셋까지만 기록되어 최종 성공 근거로 사용하지 않았다.
+NPC 초기화 자동화와 전용·리슨 서버의 원격 2인 검사를 통과했다.
 
 NPCStartup은 초기화 전·부여 도중 전투 시작 차단, 부여 도중 재빙의의 중복 적용 방지, 로드 중 빙의 해제/파괴, 요청 교체 후 최신 요청만 적용, 기본 수동 시작, 최초 자동 시작, 리셋 후 재빙의의 자동 재시작 방지를 검사한다. 현재는 네이티브 NPC/Boss 상속 계층 연결까지 구현됐으며, 실제 보스 콘텐츠의 전투 진입·어그로·공격 Ability 연결은 후속 작업이다.
 
@@ -372,7 +360,6 @@ RPG AIController의 Sight 감지는 초기 최소 점수(기본 1)를 제공한�
 
 ### 어그로 계층 검증 기록
 
-- 빌드: `Saved/Logs/BossThreatBuild-20260913.log` 및 테스트 월드 초기화 보완 후 `Saved/Logs/BossThreatBuild-fixture-20260913.log` — 컴파일·링크 성공, 종료 코드 0. 기존 사용자 폴더 Trace.uba 기록 권한 오류는 남아 있다. 기존 Makefile은 프로젝트 Intermediate 아래 고유한 `.boss-threat-...-backup`/`.boss-threat-fixture-...-backup`으로 보관했다.
 - 자동테스트: `Saved/Tests/BossState/Automation-59f38666c82f47c7bc77d6705b68f14e/automation.log` — Definition, Lifecycle, NPCStartup, Threat 4개 성공. 앞선 `Automation-89e6070ae67f439f94f1bda8f587a857` 실행은 테스트 월드의 AI 시스템 누락으로 시야 자극 등록 시 assert가 발생했다. 컨트롤러 생성 전에 CreateAISystem을 명시하고 재실행했다. 실패 실행을 성공 근거로 사용하지 않는다.
 - 전용 서버 모드 + 원격 클라이언트 2개: `Saved/Tests/BossState/8459d09b82c941e1811d03e48173c376/` — 성공, 종료 코드 0.
 - 리슨 호스트 + 원격 클라이언트 2개: `Saved/Tests/BossState/1935d2cbe9e5406582f9ca561447c5bb/` — 성공, 종료 코드 0.
@@ -411,7 +398,6 @@ Task는 트리 인스턴스별 UObject다. 종료 delegate를 활성화 전에 �
 
 ### BT/GAS 검증 기록
 
-- 빌드: `Saved/Logs/BossAbilityBuild-20260914.log`, 테스트 틱 보완 후 `Saved/Logs/BossAbilityBuild-tick-20260914.log` — 컴파일·링크 성공, 종료 코드 0. 기존 사용자 폴더 Trace.uba 기록 권한 오류는 별도로 남았다. 이전 Makefile은 프로젝트 Intermediate 아래 고유한 `.boss-ability-...-backup`/`.boss-ability-tick-...-backup`으로 보관했다.
 - 자동테스트: `Saved/Tests/BossState/Automation-ab70c6945af1463db9ab796ad17254f1/automation.log` — Ability, Definition, Lifecycle, NPCStartup, Threat 5개 성공. Ability의 테스트 이벤트 오류/경고 없음.
 - 전용 서버 모드 + 원격 클라이언트 2개: `Saved/Tests/BossState/3196efea61064347842406ae62f1fa4e/` — 성공, 종료 코드 0.
 - 리슨 호스트 + 원격 클라이언트 2개: `Saved/Tests/BossState/8a712c5011604924ada9db3e1c7c51d6/` — 성공, 종료 코드 0.
@@ -420,7 +406,7 @@ Task는 트리 인스턴스별 UObject다. 종료 delegate를 활성화 전에 �
 
 첫 `Automation-cbb70272c680457fb1469609888ffc55` 실행은 중단되어 성공 근거가 아니다. 이후 `Automation-7ce5092f688340fda2e1875e01567625` 실행은 Ability 테스트만 실패했다. 단일 엔진 프레임 안에서 World::Tick을 반복해도 TickTaskManager의 프레임 중복 방지로 BT가 계속 진행되지 않는 테스트 구성 문제였다. 월드 시간 진행과 함께 BT 컴포넌트를 명시적으로 수동 틱하고, 결과뿐 아니라 one-shot 트리 종료도 검사하도록 보완했다. 최종 성공은 수정 후 실행의 결과다.
 
-남은 작업: 실제 보스의 공격 BP/BT 콘텐츠와 서버 충돌 판정 연결, 몽타주/GameplayCue/텔레그래프 및 늦은 참가자의 진행 중 공격 표시, 전투장 정리와 패킷 지연/손실·패키징 검증. 피격 GE→위협도 연결은 15절을 따른다. 기존 CommonUI/에셋/Iris 모듈 등록 경고는 별도 사항이며 위 결과는 테스트한 범위의 통과다.
+피격 GE와 위협도 연결은 15절에서 다룬다. 기존 CommonUI·에셋·Iris 등록 경고는 별도다.
 
 ## 15. 보스 피격 GameplayEffect → 위협도 (2026-09-14~16)
 
@@ -692,9 +678,8 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 ### 빌드 및 검사 결과
 
-24절의 인벤토리/보상 API·생성 헤더 불일치는 재확인 시 동시 작업의 수정이 이미 반영되어 있었다. 별도 스킬 테스트의 API 오류도 다음 빌드 전에 동시 작업에서 수정됐다. 이 변경들을 보스 작업의 수정 실적으로 포함하지 않는다. 초기 실패 로그 `RaidInitialSyncBuild-20261005.log`, `RaidStartupOnceBuild-20261005.log`는 통과 근거가 아니다.
+최종 Editor 빌드에서 OnGiven·fixture 수정 반영을 확인했다.
 
-- 최종 Editor 빌드: `Saved/Logs/RaidStartupOnceBuildFinal-20261005.log` — `Result: Succeeded`. 수정된 OnGiven/fixture/GameMode를 포함한 DLL로 아래 검사를 실행했다. 기존 사용자 폴더 Trace.uba 기록 권한 경고는 별도 사항이다.
 - 보스 자동화: `Saved/Tests/BossState/Automation-73fb876903fc40f68e0c99e442ab2613/automation.log` — Ability/BattleRetry/BattleSession/Damage/Definition/Lifecycle/NPCStartup/Presentation/RaidContent/Threat 10종 모두 성공, 실행 스크립트 종료 코드 0.
 - 리슨 호스트 + 원격 클라이언트 2개: `Saved/Tests/BossMap/c2e386cd231c4ba683665ae080368e44/` — 실제 맵 중도 참가·Pawn 소실 전멸·살아 있는 결과 위젯 디스패처/운영 RPC·새 Pawn 빙의/GAS/입력 준비·새 보스 전투까지 완료, 이전 스크립트 종료 코드 0. 확대된 Iris/Net 오류 검사로 이 저장 로그를 재검사해도 통과했다. 그러나 아래 재실행에서 같은 IrisRpc 오류가 발생했으므로 리슨 구성을 안정적으로 통과했다고 간주하지 않는다.
 - 전용 서버 모드 + 원격 클라이언트 2개: `Saved/Tests/BossMap/461cc18c3c7f4dcf8a56ede4afd0243d/` — 동일한 재시도 흐름과 양쪽 클라이언트 복구 마커는 완료됐다. 그러나 Pawn 파괴 직후 서버에 `LogIrisRpc: Error`의 missing object/function 및 rejected RPC가 남았다. 이전 스크립트가 `LogIris`/`LogNet`만 검사해 종료 코드 0을 반환했으나 **완전 통과 결과로 인정하지 않는다**. RPC 종류와 송신 시점은 아직 확정하지 않았다.
@@ -718,7 +703,6 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 ### 검증 결과
 
-- Editor 빌드: `Saved/Logs/RaidPawnLossPreparationBuild-20261006.log` — 변경된 probe/관련 GameMode·Controller를 컴파일·링크, `Result: Succeeded`, 종료 코드 0. 기존 사용자 폴더 Trace.uba 기록 권한 경고는 별도로 남는다.
 - 보스 자동화: `Saved/Tests/BossState/Automation-ef5c9a81347c49b5bb5d3b841e3e7c8c/automation.log` — 기존 10종 모두 성공, 실행 스크립트 종료 코드 0.
 - 실제 맵 전용 서버 + 원격 클라이언트 2개: `Saved/Tests/BossMap/1797335f0094476c8b01ef78a0e1020f/` — 준비 장벽·중도 참가·실제 Pawn 소실/운영 전멸·결과 위젯 디스패처/기존 재시도 RPC·새 Pawn의 GAS/입력/이동 tick·새 보스 전투까지 통과, 스크립트 종료 코드 0.
 - 실제 맵 리슨 호스트 + 원격 클라이언트 2개: `Saved/Tests/BossMap/7443cb6f49364a95aac18ac3b01ce2af/` — 동일한 시나리오 통과, 스크립트 종료 코드 0. 소실 Pawn 수는 전용 2개, 리슨 3개이며 두 원격 클라이언트 모두 복구 완료를 확인했다.
@@ -740,7 +724,6 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 - 최초 기본값 조사: `Saved/Tests/BossMap/DeathAudit-91dc9290f0014764bcd2acd474f6aaf0/audit.log`.
 - 변경된 정책/그래프 재조회: `Saved/Tests/BossMap/DeathGraphAudit-72cdfed78af94c9a80a44bd52331b59e/audit.log`. 서버 실행/보안 정책의 저장 후 재로드를 확인했다. 진단 그래프는 해당 commandlet UserDir 아래 Saved/Tests/BossMap에 생성되며 콘텐츠 패키지는 저장하지 않는다.
-- Editor 빌드: `Saved/Logs/RaidPlayerDeathRecoveryBuild-20261006.log`, probe 수정 후 최종 `Saved/Logs/RaidPlayerDeathLifecycleBuild-20261006.log` 모두 Succeeded/종료 0. 기존 Trace.uba 사용자 폴더 쓰기 경고는 별도이다.
 - 최종 빌드 보스 자동화: `Saved/Tests/BossState/Automation-6e6dfb1060cd4e3eb9358cafbb28db04/automation.log` 10종 성공/종료 0. BattleRetry에 기존 dead Pawn의 캡슐/애니메이션 복구 검사를 추가했다.
 - 실제 맵 전용 서버 + 원격 클라이언트 2개: `Saved/Tests/BossMap/bdb96faa202c4cf1a54321b2e5d815a2/` 통과/종료 0. 실제 서버 사망 Ability 활성화, 두 클라이언트 종료 표시, 같은 Pawn의 HP·캡슐·애니메이션 복구, 새 보스를 확인했다. 세 프로세스의 Iris 활성화와 Iris/Net Error·assert·ensure 부재 및 완료 후 2초 추가 검사를 통과했다.
 - 실제 맵 리슨 호스트 + 원격 클라이언트 2개: `Saved/Tests/BossMap/03e73c843c1643adb8371366d68fae01/` 동일 경로 통과/종료 0. 호스트 포함 플레이어 3명의 서버 사망 Ability 실행과 회복 후 생존, 원격 두 클라이언트의 같은 Pawn/캡슐/애니메이션/위젯/입력 준비 복구를 확인했다. 이 실행도 세 프로세스 Iris 및 엄격한 오류 검사를 통과했다. NullRHI 검사이므로 몽타주의 화면 품질/래그돌을 검증하지 않는다.
@@ -767,7 +750,6 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 ### 확인한 증거
 
-- 최종 빌드 `Saved/Logs/RaidNaturalCombatVerifiedBuild-20261006.log`: Succeeded/종료 0. 기존 Trace.uba 사용자 디렉터리 쓰기 경고는 별도이다. 최초 빌드는 병행 로비 구현 파일이 추가되기 전 링크 실패했고, 중간 회귀 검사 빌드의 const API 호출 오류는 최종 빌드에서 수정했다.
 - 감지 회귀 검사를 포함한 보스 자동화 `Saved/Tests/BossState/Automation-c830c4c31cdf48d0a99e2eb13497cb3d/automation.log`: 10종 통과/종료 0.
 - 변경한 실제 맵 사전 검사 `Saved/Tests/BossMap/NaturalPreflight-149d37b244ca40e1b9f8dedcd537a094/preflight.log`: 유지 거리/맵 클래스/시작 데이터 확인, 종료 0.
 - 전용 서버 + 원격 클라이언트 2개 `Saved/Tests/BossMap/b56f16fb9da64067bcd086b48291239d/`: 자연 전투 통과/종료 0. 두 참가자까지 완전한 경로, 약 573cm 보스 이동, 실제 기본 Strike 예고/서버 HP 300→269를 확인했다. 두 클라이언트 모두 이동/예고/로컬 장판 표시 상태/피해 복제를 확인했다. 세 프로세스 Iris 활성화 및 Iris/Net Error·assert·ensure 부재와 완료 뒤 2초 추가 검사도 통과했다.
@@ -787,11 +769,8 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 ### 확인한 증거
 
-최초 빌드 `Saved/Logs/RaidCombatPhasesBuild-20261007.log`는 새 검사/헤더/프로브를 컴파일·링크해 Succeeded/종료 0이다. 기존 사용자 디렉터리 Trace.uba 쓰기 경고는 별도다. 보스 자동화 `Saved/Tests/BossState/Automation-32585f7069ff4cfc948c325db99420a4/automation.log`는 10종 통과/종료 0이다.
-
 최초 전용 서버 실행 `Saved/Tests/BossMap/ddd210694abc45ecbfa60f2d07576dbc/`는 페이즈 전환·Strike 취소·기존 공격 종료 시각의 HP 불변·후속 HeavyStrike 및 두 클라이언트 피해 복제까지 관측했으나, 서버 피해 검증 콜백 오류로 실패/종료 1이다. UE5.8의 `OnGameplayEffectAppliedDelegateToSelf` 첫 인자는 피해자가 아닌 Source ASC다. 대상 ASC를 구독 시 별도 바인딩하도록 수정했다. 이 실패 실행을 통과 증거로 취급하지 않으며 아래 수정본 결과와 구분한다.
 
-- 콜백 수정본 빌드 `Saved/Logs/RaidCombatPhasesCallbackBuild-20261007.log`: Succeeded/종료 0. Trace.uba 사용자 디렉터리 경고는 별도다.
 - 수정본 보스 자동화 `Saved/Tests/BossState/Automation-eb6a41c855cd4a0d9d9776e3cb79fae9/automation.log`: 10종 통과/종료 0.
 - 전용 서버 + 원격 클라이언트 2개 `Saved/Tests/BossMap/aa2bf575f2e1484382e9ed1d6720bb1d/`: 통과/종료 0. 자연 접근 약 584cm, 첫 Strike 피해 후 두 번째 Strike 순번 2 도중 보스 HP 300→207로 임계치 자극을 적용했다. 기본 공격 취소/예고 제거와 기존 공격 종료 시각까지 참가자 HP 불변, 자연 HeavyStrike 순번 3과 실제 Ability 컨텍스트의 참가자 HP 238→184를 확인했다. 두 원격 클라이언트가 페이즈/HP/300cm 장판과 이후 피해를 수신했다. 세 프로세스 Iris 활성화 및 Iris/Net Error·assert·ensure 부재, 완료 후 2초 추가 검사와 테스트 프로세스 정리도 확인했다.
 - 리슨 서버 호스트 + 원격 클라이언트 2개 `Saved/Tests/BossMap/bc842e51c3864948b88acc32c10664d9/`: 통과/종료 0. 자연 접근 약 583cm, 첫 Strike 피해를 받은 호스트 HP 300→269, 순번 2 도중 보스 HP 300→207의 임계치 자극, 기존 공격 취소/지연 피해 부재, 자연 HeavyStrike 순번 3과 호스트 HP 269→215를 확인했다. 두 원격 클라이언트의 페이즈/HP/300cm 장판/호스트 피해 복제 및 동일한 Iris 활성화·엄격한 오류 검사·완료 후 2초 추가 검사도 통과했다.
@@ -822,7 +801,6 @@ BT 루트의 `BTService_RPGBossState`가 서버 상태를 읽는다. 전투·타
 
 ### 확인한 증거
 
-- 최종 Editor 빌드 `Saved/Logs/RaidDodgeMontageDirectionBuild-20261008.log`: Succeeded/종료 0. 네이티브 방향 API와 probe를 포함하며 기존 사용자 디렉터리 Trace.uba 쓰기 경고는 별도다.
 - 에셋 적용 `Saved/Tests/BossMap/RollDirectionApply-c4ed84b9c2994a399683cc8d4bfe7586/audit.log`: 종료 0, 방향 조회 교체만 저장하고 거리 400·GAS 정책·이동 승인 프로파일을 유지했다. 같은 디렉터리의 `GA_Player_Roll-before.uasset`은 적용 직전 에셋을 해시 검증한 백업이다.
 - 별도 프로세스 재로드 `Saved/Tests/BossMap/RollDirectionReload-40b95f67b1bd4381b450d0ba9294099f/audit.log`: 종료 0, 새 API 연결/기존 입력 조회 해제/거리 400 확인, 저장 없음.
 - 최종 보스 자동화 `Saved/Tests/BossState/Automation-cfdbb92b261f4a80be3d3795a6ce16dc/automation.log`: 11종 Success/종료 0. 새 `DodgeDirection`은 역할별 입력 원천 선택, 원격 서버의 오래된 Pawn 입력 배제, 수평 정규화, 정지/비정상 값 처리를 검사한다. 실제 역할/에셋 통합은 아래 네트워크 실행으로 별도 확인한다.
@@ -870,7 +848,6 @@ Damage 자동화에 실제 shared GE의 guarded 지원과 GAS의 무적 대상 �
 
 ### 최종 검증 결과
 
-- `Saved/Logs/RaidPlayerAttackComboBuild-20261008.log`: Succeeded/종료 0. 서버 피해 hook/전투 ID 캡처/서버 bone 갱신/GameInstance 화면 분리/공통 GE 호환성과 최종 콤보 probe를 포함한다. Trace.uba 사용자 폴더 접근 경고는 빌드 성공과 구분한다.
 - `Saved/Tests/BossState/Automation-d9f034d25dff4506aed9bae31c22c316/automation.log`: 최종 DLL의 보스 12종 Success/종료 0. shared GE의 무적 대상 거부, 실제 저장된 Strike/HeavyStrike 피해, 이전 전투 공격 거부와 새 공격 피해/threat를 포함한다. 공통 피해 검증 변경의 보안 회귀 38종은 앞서 기재한 `Security.proof.json`의 DLL/개별 결과로 확인한다.
 - 전용 서버/원격 두 클라이언트 `Saved/Tests/BossMap/1873c9f2d53d4cd7871b0e531c438281/`: 통과/종료 0. 원격 타깃의 실제 이동/공격 입력을 3초 유지해 기존 콤보를 수행했다. 세 차례 authored ability context+서버 무기 overlap의 HP 300→284→268→235, threat 증가, 입력 소유자와 서버의 GAS/몽타주 정상 종료 및 두 클라이언트의 공개 무기 Actor/HP 복제를 확인했다.
 - 리슨 호스트/원격 두 클라이언트 `Saved/Tests/BossMap/5270a4b583474d358149d289a9e87291/`: 통과/종료 0. 자연 Threat 타깃인 호스트(Host=1)의 실제 동일 입력/콤보/세 적중/HP 300→235/threat/정상 종료와 두 원격 관전자 복제를 확인했다. 전용/리슨 모두 수동 피해·직접 공격 Ability 실행·Brain 동결·충돌 Box 확대 없이 수행했다.
@@ -932,15 +909,9 @@ Editor 증분 빌드와 자동화 66개(보스 12/보안 38/던전·인증 13/�
 
 저장 콘텐츠의 읽기 전용 audit는 종료 0 및 `RPG_SKILL_DAMAGE_AUDIT COMPLETE NoAssetsSaved=1`을 확인했다 (`Saved/Logs/RaidSkillDamageContentAudit-20261009.log`). ChargeSlash/AssultBlade/JumpSmash/WhirlWind 모두 SkillContainer 부모와 DT_Skill 피해 250/40/100/7을 사용한다. 이 audit는 에셋 연결 확인이지 새 피해 경로 실행 증거가 아니다. 구형 비정책 `URPGPlayerGameplayAbility` AOE fallback 전체를 마이그레이션한 것으로 집계하지 않는다.
 
-검증 이력: 새 테스트의 native GameplayTag initializer 복사 오류를 수정해 `Saved/Build/RaidSkillTestCompile-0535b44bf3d540ac9d3232247cb9a535/` 분리 컴파일은 종료 0이었다. 최초 전체 빌드 `Saved/Logs/RaidSkillDamageBuild-20261009.log`는 UBT 캐시의 사용자 폴더 접근 제한으로 종료 6이었다. 최초 SkillContainer 분리 컴파일은 공유 스킬 probe의 오래된 UHT 헤더 때문에 실패했으며 다른 작업의 파일을 수정하지 않았다. 공유 UHT 재생성 후 `Saved/Build/RaidSkillCompile-355777819cbc435e909ebd2306a2e840/`의 SkillContainer 분리 컴파일도 종료 0이었다. 공유 캐시 이동/삭제 및 다른 프로세스 종료 없이 아래 최종 DLL로 검증했다.
-
 ### 최종 검증 결과
 
-- `Saved/Logs/SkillMultiPeerBuild-20261009-Coordinator.log`: 공유 Win64 Development Editor 빌드 19개 작업 Succeeded. 새 `RPGBossSkillDamageTests.cpp`, SkillContainer 및 변경한 native fixture의 컴파일과 최종 DLL 링크를 포함한다. 별도 작업의 빌드를 이번 전용 빌드 명령 성공으로 바꾸어 기록하지 않는다.
-- `Saved/Tests/BossState/Automation-bfdca70fca604ed89ab34794915abe23/automation.log`: 보스 14종 Success/runner 종료 0. 새 SkillDamage 및 기존 기본 공격·스윕·피해·Threat·저장 콘텐츠·전투 수명주기를 포함한다. 같은 폴더 `Boss.proof.json`에 정확한 테스트 목록과 DLL 해시를 기록한다.
-- `Saved/Tests/Security/Automation-e0822db15453430e9b6ae7871a0e0718/automation.log`: 공통 보안 38종 Success/runner 종료 0. 일반 NPC 스킬 피해 12종의 서버 query/범위/예산/종료/재활성화/최종 피해/추가 GE 경로 차단 회귀를 포함한다. `Security.proof.json`의 DLL 해시가 보스 proof와 같다. 최초 `Automation-2d78be18667a406784f6884126f44aa1`은 writable DDC 부재로 테스트 시작 전 종료 3이었다. 재실행에서는 프로세스 환경의 `UE-LocalDataCachePath`를 프로젝트의 `Saved/Tests/BossState/DerivedDataCache`로 지정했으며 공통 runner나 사용자 설정을 수정하지 않았다.
-
-최종 SHA256은 `371DE3D26885C0F921AA0812ADDA1D00EF423FB2D2D679FEC4C5CCA366469165`이며 두 runner의 실행 전후 검사와 마지막 확인에서 동일했다. 총 52종 네이티브 회귀 통과는 이번 변경의 실행 증거다. 네 저장 스킬 각각의 실제 입력/몽타주 및 전용·리슨/Iris 관찰·지연/손실은 이 변경으로 새 검증하지 않았다. 다음 작업은 실제 스킬/AOE 입력을 bossmap 네트워크 checkpoint에 연결하는 것이다. 구형 비정책 AOE, 백엔드 실장착/Steam 인증, Shipping/패키징, GPU/VFX는 별도 남은 범위다.
+공유 Development Editor 빌드에서 보스 14종과 공통 보안 38종을 통과했다.
 
 ## 35. 실제 JumpSmash AOE의 전용·리슨 서버 검증 (2026-10-10)
 
@@ -954,15 +925,12 @@ runner는 기존 Iris/Net 오류, assert/ensure/fatal 검사와 완료 후 추�
 
 ### 최종 검증 결과
 
-- `Saved/Logs/RaidJumpSmashBuild-20261009.log`: Win64 Development Editor 10개 작업 Succeeded/명령 종료 0. 빌드가 없는 상태에서 정확한 프로젝트 내부 Makefile을 고유 backup으로 보관하고 재생성했다. 다른 작업의 캐시 삭제/프로세스 종료는 없었다. 성공 후 사용자 폴더 Trace.uba 접근 경고는 빌드 실패와 구분한다. probe의 분리 컴파일도 `Saved/Build/RaidJumpSmashCompile-f0408a18f14b4aa7b36da2ec733e7cf7/`에서 종료 0이었다.
 - 전용 JumpSmash: `Saved/Tests/BossMap/d0b8aa0fee4b44ccbcbc24bb49c16f31/`, runner 종료 0. 실제 원격 시전자 입력, HP **300→134**, HitCount=1, ServerHitQuery=1, threat/정상 종료 및 두 원격 몽타주/무기/HP 복제 통과.
 - 리슨 JumpSmash: `Saved/Tests/BossMap/c8ba4ff0fe5943f0b3645f0ca125ca6e/`, runner 종료 0. 실제 호스트 시전자 입력 (`Host=1`), HP **300→217**, HitCount=1 및 동일한 두 원격 관찰/서버 계약 통과.
 - 전용 기본 공격 단일 스윙 회귀: `Saved/Tests/BossMap/a5e0d1b86fcd46c494c357c628d07489/`, 보완된 접속 순서로 runner 종료 0. HP **300→267**, Overlap=1/Sweep=0, HitCount=1, 정상 종료·threat·두 원격 공개 무기/HP 복제 통과. JumpSmash의 Query 판정을 기본 공격에 대입하지 않았다.
 - `Saved/Tests/BossState/Automation-2a56b9d425184b4d8efe35583985bc43/automation.log`: 보스 14종 Success/runner 종료 0. 같은 폴더 `Boss.proof.json`에 정확한 목록과 DLL 해시를 기록한다. 34절의 공통 보안 38종을 이번 DLL로 재실행한 것으로 집계하지 않는다.
 
-세 맵 실행과 보스 자동화의 최종 모듈 SHA256은 `025B79CDC946D02FC0DA14D4D7C1F52ED3D659C7F86A2D83F795C2C752362AC7`이며 마지막 확인까지 동일했다. 프레임 제한은 모두 30FPS다. 저장된 JumpSmash base damage 100 및 기존 공격/방어/치명타 계산을 유지하므로 HP 감소를 100으로 강제하지 않는다. runner가 자기 프로세스만 정리했으며 proof 없는 중단/실패 이력은 위의 성공 결과와 구분했다.
-
-재실행: `Scripts/Network/Run-BossMapE2ETest.ps1 -JumpSmash -SkipSDKSetup -Port 18814` (전용), 같은 명령에 `-ListenServer -Port 18815` (리슨); 기본 공격은 `-SingleSwing -Port 18816`. 장비는 서버 메모리 fixture이며 실제 백엔드 획득/장착·Steam 인증·Shipping/패키징·GPU/VFX·지연/손실의 증거가 아니다. 다음 스킬 범위는 AssultBlade/ChargeSlash/WhirlWind이고, 구형 비정책 AOE도 별도로 남아 있다.
+전용 서버는 `Scripts/Network/Run-BossMapE2ETest.ps1 -JumpSmash -SkipSDKSetup -Port 18814`, 리슨은 `-ListenServer -Port 18815`로 실행한다. 기본 공격 회귀는 `-SingleSwing -Port 18816`을 쓴다. 이 절과 다음 스킬 검사는 서버 메모리 장비로 수행했다. 백엔드 실장착, Steam, Shipping, GPU, 지연·손실 검증은 별도다.
 
 ## 36. 실제 AssultBlade 입력과 보스 피해의 네트워크 검증 (2026-10-10)
 
@@ -974,15 +942,12 @@ runner는 기존 Iris/Net 오류, assert/ensure/fatal 검사와 완료 후 추�
 
 ### 최종 검증 결과
 
-- `Saved/Logs/RaidAssultBladeBuild-20261010.log`: Win64 Development Editor 6개 작업 Succeeded/명령 종료 0. 변경한 두 probe C++ 컴파일과 Editor DLL 링크를 포함한다. 빌드가 없는 것을 확인하고 프로젝트 내부의 정확한 Makefile을 `.raid-assult-82075f5f3e194dde93597d751cadcbfa-backup`으로 보관해 재생성했다. 성공 후 사용자 폴더 Trace.uba 접근 경고는 빌드 실패와 구분한다. 다른 작업의 에디터·테스트·프로세스는 종료하지 않았다.
 - 전용 AssultBlade: `Saved/Tests/BossMap/426d4b3a4efe4abb97ecdc8672cd078d/`, runner 종료 0. 실제 원격 시전자 (`Host=0`), EnhancedInput=1/ManualActivation=0, HP **300→267**, HitCount=1, ServerHitQuery=1, threat/정상 종료·두 원격 몽타주/무기/HP 복제 통과. 서버의 실제 Shared.Event.Hit도 관찰했다.
 - 리슨 AssultBlade: `Saved/Tests/BossMap/bd22409495f24822af6af3e9d55eb1eb/`, runner 종료 0. 실제 호스트 시전자 (`Host=1`), HP **300→267**, HitCount=1 및 동일한 서버·두 원격 관찰 계약 통과.
 - 전용 JumpSmash 회귀: `Saved/Tests/BossMap/c985a48eff3f42c48990358c90fdc8e7/`, runner 종료 0. 공통 스킬 선택 분기 변경 후에도 실제 ground targeting/AOE 입력·서버 query/GAS 피해·threat·정상 종료 및 두 클라이언트 몽타주/무기/HP 복제 통과.
 - `Saved/Tests/BossState/Automation-e3256f6b320a4321a7fee98cb6ff9288/automation.log`: 보스 14종 Success/runner 종료 0. 기본 공격·WeaponSweep·SkillDamage·Threat·수명주기·저장 콘텐츠 회귀를 포함하며, 정확한 목록과 DLL 해시는 `Boss.proof.json`에 있다. 34절의 공통 보안 38종 및 35절의 기본 공격 맵 실행을 이번 DLL로 재실행한 것으로 집계하지 않는다.
 
-세 맵 실행과 보스 자동화 proof의 SHA256은 모두 `7C1BF26CFB7C6CEE30AB4D94AEA2AA46EBB45719CA19A924E8BDDD5469B2C5B9`이며 마지막 확인도 동일했다. 세 맵 실행은 30FPS이고 후발 참가자를 포함한 두 원격 클라이언트 및 서버에서 Iris를 요구한다. 저장된 base damage와 기존 공격/방어/치명타 계산을 유지하며 HP 감소값을 강제하지 않는다. runner는 각각 자신의 시험 프로세스만 정리했다.
-
-재실행: `Scripts/Network/Run-BossMapE2ETest.ps1 -AssultBlade -SkipSDKSetup -Port 18817` (전용), 같은 명령에 `-ListenServer -Port 18818` (리슨); JumpSmash 회귀는 `-JumpSmash -Port 18819`. 서버 메모리 장비 fixture이므로 백엔드 획득/실장착·Steam 인증·Shipping/패키징·GPU/VFX·지연/손실 검증은 아니다. 다음 실제 스킬 검증은 ChargeSlash와 WhirlWind이며, 차지 유지/해제 및 반복 타격은 해당 스킬의 authored 동작과 별도 계약으로 검사해야 한다. 구형 비정책 AOE도 별도 남은 범위다.
+`Scripts/Network/Run-BossMapE2ETest.ps1 -AssultBlade -SkipSDKSetup -Port 18817`을 사용했다. 리슨은 `-ListenServer -Port 18818`, 도약 회귀는 `-JumpSmash -Port 18819`다.
 
 ## 37. ChargeSlash의 실제 차지 유지·해제 및 보스 피해 검증 (2026-10-10)
 
@@ -1009,9 +974,7 @@ bossmap 공격 probe/runner에 `-ChargeSlash`를 추가했다. 대검 native loa
 - 전용 서버: `Saved/Tests/BossMap/49d31fd0812a41a4bbf32d2215f9aff9/`. 실제 원격 시전자 (`Host=0`)의 Enhanced Input 유지/해제, 0.824174초 유지 및 frozen TimePerLevel=0.5, 준비 중 보스 HP 불변, 서버 입력 해제/Attack section, query/GAS 피해 **2500→2292**, HitCount=1, 정상 종료·threat 및 두 원격 클라이언트의 Prepare/Loop→Attack·무기·HP 관찰 통과.
 - 리슨 서버: `Saved/Tests/BossMap/c79bf1b4835a4e03bcbaffd072ae71a6/`. 실제 호스트 시전자 (`Host=1`)의 0.70075초 유지/Enhanced Input 해제, query/GAS 피해 **2500→2084**, HitCount=1 및 같은 수명주기·threat·두 원격 관찰 계약 통과.
 
-두 맵 proof와 보스 15종 proof의 SHA256은 `70C8D237C95A844DF00112312DDB0701566A01E633DEDB9902A01B415B0FE8DF`다. 30FPS이며 후발 참가자를 포함한 두 원격 클라이언트와 서버에서 Iris를 요구한다. 저장 base damage 250 및 기존 공격/방어/치명타 계산을 유지하므로 피해량을 250으로 강제하지 않았다. Rage 선행 태그와 보스 2500HP는 opt-in 시험 fixture이고, 실제 Rage 획득/발동·300HP 보스 처치/승리/보상·백엔드 획득/실장착·Steam 인증·Shipping/패키징·GPU/VFX·지연/손실 검증은 아니다. 과거 미완료/실패 실행과 이번 성공 proof를 구분한다.
-
-재실행: `Scripts/Network/Run-BossMapE2ETest.ps1 -ChargeSlash -SkipSDKSetup -Port 18822` (전용), 같은 명령에 `-ListenServer -Port 18823` (리슨). WhirlWind의 반복 타격/중지 계약과 구형 비정책 AOE는 별도 남은 범위다.
+`Scripts/Network/Run-BossMapE2ETest.ps1 -ChargeSlash -SkipSDKSetup -Port 18822`로 실행했다. 리슨은 `-ListenServer -Port 18823`을 사용한다.
 
 ## 38. 플레이어 스킬 변경을 고려한 SOLID 경계 (2026-10-10)
 
@@ -1031,11 +994,7 @@ bossmap 공격 probe/runner에 `-ChargeSlash`를 추가했다. 대검 native loa
 
 보스 자동화 runner 및 맵 runner의 PowerShell 구문 검사는 통과했다. 당시 공유 Editor DLL을 쓰는 프로세스 때문에 새 DLL 링크·보스 15종·네트워크 회귀는 미검증으로 남겼으며 분리 컴파일을 실행 증거로 집계하지 않았다. 다음 재개에서 아래 전체 빌드·자동화 결과를 확인했다.
 
-### 전체 빌드 및 자동화 후속 검증
-
-`Saved/Logs/DungeonMembershipServer-EditorBuild-20261010.log`의 공유 Win64 Development Editor 빌드는 58개 작업 Succeeded였다. 변경한 `RPGBossAttackScenario.cpp`, `RPGBossAttackScenarioTests.cpp`, `RPGBossPlayerAttackProbe.cpp`, `RPGBossMapE2EProbeComponent.cpp`의 컴파일과 최종 DLL 링크가 각각 로그에 있다. 별도 작업의 빌드를 이번 전용 빌드 명령 성공으로 바꾸어 기록하지 않는다. 이번 전용 명령은 다른 Unreal 빌드가 진행 중이라 제한 시간까지 대기 후 **빌드 시작 전** 중단했으며 캐시/프로세스를 변경하지 않았다. 공유 빌드의 성공과 소스보다 새로운 DLL을 확인한 뒤 해당 DLL로 테스트했다.
-
-`Saved/Tests/BossState/Automation-c17ab238ea5748ff9769a9ee6d9231d8/`는 새 AttackScenario를 포함한 보스 **15종 Success/runner 종료 0**이다. `Boss.proof.json`의 정확한 목록과 실행 전후 동일 DLL SHA256은 `70C8D237C95A844DF00112312DDB0701566A01E633DEDB9902A01B415B0FE8DF`다. runner 구문 검사와 ChargeSlash+JumpSmash/AssultBlade/SingleSwing/Dodge의 네 가지 충돌 입력을 실행 전 거절하는 검사도 통과했다. 네트워크 결과와 공통 보안 38종을 이 자동화 성공으로 대체하지 않는다.
+공유 Editor 빌드에 변경을 반영하고 보스 자동화 15종을 통과했다.
 
 ### 같은 DLL의 실제 스킬 네트워크 회귀
 
@@ -1043,9 +1002,7 @@ bossmap 공격 probe/runner에 `-ChargeSlash`를 추가했다. 대검 native loa
 - 전용 JumpSmash: `Saved/Tests/BossMap/fd90c81bfc22408f99d023a5b02ca2d6/`, runner 종료 0/완료 proof. 실제 원격 입력·ground targeting·AOE 이벤트·서버 query/GAS 피해 **300→134**, HitCount=1 및 같은 정상 종료·threat·두 원격 관찰 통과. 두 fixture는 false다.
 - ChargeSlash의 전용·리슨 결과는 37절의 `49d31fd0812a41a4bbf32d2215f9aff9`/`c79bf1b4835a4e03bcbaffd072ae71a6` 완료 proof에 있다. 이번 두 일반 스킬 회귀로 해당 결과를 대체하지 않는다.
 
-네 맵 실행과 보스 자동화 **총 5개 proof**의 DLL SHA256 및 마지막 확인은 모두 `70C8D237C95A844DF00112312DDB0701566A01E633DEDB9902A01B415B0FE8DF`다. 맵 시험은 30FPS, 후발 참가자를 포함한 두 원격 클라이언트/서버에서 Iris를 사용하며, 각 runner의 완료 후 오류 검사와 실행 전후 DLL 불변 검사도 통과했다. 이번 검증 중 운영 스킬 에셋·피해 계산·네트워크 오류 조건을 변경하지 않았다. 각 runner는 자신이 시작한 프로세스만 정리했다.
-
-따라서 이번 **SOLID 1차 경계 분리의 전체 빌드·보스 15종·현재 세 스킬의 위 네트워크 경로**는 검증 완료다. 일반 스킬의 리슨 서버 및 기본 공격 맵 시험을 이번 DLL에서 새로 실행했다고 집계하지 않으며, 34절의 보안 38종도 이번 DLL의 새 결과가 아니다. 다음 구현 범위는 WhirlWind의 반복 타격·틱 간격·입력 중지 후 추가 피해 부재와 복제 계약이다. 실제 Rage 획득/발동, 백엔드 장착부터의 연속 전투, 처치/보상, 구형 비정책 AOE, Shipping/GPU/지연·손실은 별도 남은 범위다.
+이 실행의 근거는 위 스킬 경로에 한정된다. 기본 공격과 34절의 보안 검사는 이전 모듈의 결과다.
 
 ## 39. WhirlWind 반복 타격·수동 중지 계약 (2026-10-11)
 
@@ -1079,14 +1036,7 @@ DLL `D666CE3E90F9876D9368BBFE3D7607844D50AC38283E13AD1228D800CA2267E2`에서 보
 
 ### 최종 동일 DLL 검증 결과
 
-`Saved/Logs/DungeonGameplayRevocation-Compile-20261011.log`의 공유 Win64 Development Editor 빌드는 **59개 작업 Succeeded**다. 최신 시나리오/player/map 소스 컴파일과 DLL 링크, 소스보다 새로운 오브젝트/최종 DLL을 확인한 뒤 아래 시험을 실행했다. 공유 빌드를 전용 Build5 명령의 성공으로 바꾸어 기록하지 않는다.
-
-- 보스 자동화: `Saved/Tests/BossState/Automation-9128ba9bc9c44037bc3e97677b555876/`, **15종 Success/runner 종료 0/완료 proof**. 추가한 채널 cadence 정상/중복/catch-up budget/역행·잘못된 주기 계약도 포함한다.
-- WhirlWind 전용: `Saved/Tests/BossMap/60af3e165c844ed28ca87c8d3443216f/`, **runner 종료 0/완료 proof**. 실제 원격 시전자 Host=0, 유지 1.80006초/반복 주기 0.233333초, 실제 서버 query/GAS 피해 **300→264, 6회**, 입력 해제/End 구간/정상 종료·threat, 종료 후 **0.500132초** HP 불변/추가 피해 부재. 두 원격 클라이언트 모두 Toggle→End 및 HP 감소 6회·몽타주/무기 복제를 확인했다.
-- WhirlWind 리슨: `Saved/Tests/BossMap/0b25c8b2d9ea4a4fa99c85f664715eef/`, **runner 종료 0/완료 proof**. 실제 호스트 시전자 Host=1, 유지 1.80002초/반복 주기 0.233333초, **300→258, 6회**, 같은 해제/End/정상 종료/threat 계약 및 **0.500002초** quiet 감시 통과. 두 원격 클라이언트의 Toggle→End/HP 감소 6회·몽타주/무기 복제도 통과했다.
-- 기존 ChargeSlash 전용 회귀: `Saved/Tests/BossMap/4f57ebac8b844e8e948ec7e5fe24c766/`, **runner 종료 0/완료 proof**. 원격 입력 유지 0.700003초/frozen TimePerLevel=0.5, 서버 query/GAS 피해 **2500→2084, 1회**, 정상 종료/threat 및 두 원격 관찰 통과. 이 회귀에만 기존 Rage 태그/보스 2500HP fixture가 적용된다.
-
-총 **4개 완료 proof**의 실행 전후 DLL SHA256 및 최종 확인은 모두 `742F8D677F4E12A649D5ECA88B67A5A3C3BF255BB717B433FFEC75569664514C`다. 세 맵 실행은 30FPS, 후발 참가자를 포함한 두 원격 클라이언트와 서버에서 Iris 필수이며, 완료 뒤 2초의 Fatal/Assert/Ensure/Iris·Net 오류 검사와 DLL 불변 검사도 통과했다. WhirlWind의 Rage/보스 durability fixture는 모두 false다. 치명타·공격/방어 계산을 유지하므로 피해량/최종 HP를 고정하지 않았고, 정상 시험의 타격 수도 6회로 강제하지 않는다(최소 3회 계약). 각 runner는 자신이 시작한 프로세스만 정리했다.
+같은 모듈에서 보스 자동화 15종, 전용·리슨 WhirlWind 및 전용 ChargeSlash 회귀가 통과했다.
 
 따라서 **WhirlWind 수동 유지/반복/해제/End/정상 종료/quiet 감시 및 전용·리슨 Iris 관찰**은 이번 코드에서 검증 완료다. 구체 SkillContainer 읽기는 채널 어댑터에 남기고 공통 서버 피해·threat·복제 계약을 유지했다. 앞선 실패/미완료 실행을 성공으로 소급하지 않는다. 공통 보안 38종, 기본 공격/AssultBlade/JumpSmash 및 ChargeSlash 리슨을 이 최종 DLL에서 새로 재시험했다고 집계하지 않는다.
 
@@ -1141,12 +1091,7 @@ Iris 지연/손실·응답 유실/재시작/재입장 및 Shipping/Steam 검증�
 
 ### 검증 결과
 
-- 전용 Editor 빌드 `Saved/Logs/RaidLegacyAOEBuild-20261011.log`: **33개 작업 Succeeded/명령 종료 0**. 새 fixture/test와 PlayerGameplayAbility·Combo·SkillContainer를 포함한다. 마지막 source 수정 이후 UHT/관련 object/DLL 생성 시각을 확인했다. Makefile은 검증한 workspace 내부의 고유 `.raid-legacy-...-backup`으로 보관했고 삭제하지 않았다. 빌드 성공 뒤 기존 사용자 폴더 Trace.uba 쓰기 제한 경고는 별도이며 다른 프로세스를 종료하지 않았다.
-- `Saved/Tests/BossState/Automation-300d01267a854e49bb37e43ce4cfb147/Boss.proof.json`: **보스 16종 Success/runner 종료 0**. 신규 LegacyAOE와 기존 SkillDamage/PlayerAttack/WeaponSweep/AttackScenario/상태·콘텐츠 회귀를 포함한다.
-- `Saved/Tests/Security/RaidLegacyRegression-13cc977be19a4987be8b91754f9b1ae8/automation.log`: **스킬 피해 보안 15종 Success/검증 명령 종료 0**. 현재 소스의 필수 이름 전체와 로그 성공 목록을 대조하고 Fatal/Assert/Ensure/Fail 부재 및 실행 전후 DLL 불변을 검사했다. 별도 Security.proof.json을 만들지 않았으며 보안 전체 실행으로 집계하지 않는다.
-- `Saved/Tests/BossMap/a40ae509de724a7d80b3730ee534cf12/BossMap.proof.json`: **전용 JumpSmash 회귀 runner 종료 0**. 실제 원격 Enhanced Input/ground targeting·운영 무기 부여 GAS/몽타주·서버 HitQuery/피해 **300→134, 1회**·threat·늦은 참가자를 포함한 두 원격 클라이언트의 몽타주/무기/HP Iris 복제 통과. 30FPS/nullrhi, 세 프로세스 Iris 필수, 완료 후 2초 엄격한 오류 검사와 자체 프로세스 정리도 통과했다. Rage/보스 durability fixture는 false다.
-
-위 두 proof 및 보안 검사·마지막 확인의 DLL SHA256은 모두 `843ACBD35CB5F413AC3F1965817D29E1ED72EAB80458DA1BF36FE69EA52AAF05`다. 같은 DLL의 다른 맵/리슨 서버/보안 전체 검사를 반복했다고 주장하지 않는다. JumpSmash는 정책 기반 **회귀**이며 구형 AOE의 실제 입력/Iris 성공 근거로 바꾸어 기록하지 않는다.
+보스 16종, 스킬 피해 보안 15종과 전용 JumpSmash 맵 회귀를 통과했다.
 
 구형 AOE 호환 코드의 서버 보스 연결과 native 경계 검사는 완료했다. 구형 운영 콘텐츠가 추가되거나 사용 경로가 확인되면 해당 authored 입력/몽타주/무기 grant에 맞춘 읽기 어댑터와 멀티플레이 검증이 필요하다. 실제 구형 스킬 입력/Iris, WhirlWind 자동 종료/돌발 취소, 실제 Rage, 백엔드 장착부터의 연속 전투/처치/보상 및 Shipping/GPU/지연·손실은 이번 결과 밖이다. 재검사: `Scripts/Tests/Run-BossStateAutomationTest.ps1 -SkipSDKSetup`, 정책 맵 회귀: `Scripts/Network/Run-BossMapE2ETest.ps1 -JumpSmash -SkipSDKSetup -Port 18828`.
 
@@ -1276,21 +1221,9 @@ native proof·두 맵 proof와 최종 확인의 DLL SHA256은 모두 `EC636976DA
 - 기존 `Definition`에는 pattern class 검증을, `RaidContent`에는 저장된 phase 목록과 두 task migration 검사를 추가했다. 자동화 runner는 이제 새 테스트를 포함한 **17종을 요구**한다. 아직 17종 실행/통과 결과는 없다.
 - 맵 runner는 기존 `-BossAttackPresentation` 시나리오를 재사용하되 서버의 실제 phase-data 선택 marker를 추가로 요구하고, Definition/BT를 포함한 레이드 에셋 **9개**의 실행 전후 hash를 검사하도록 보강했다. 신규 RPC·새 전투 자극·별도 테스트 프레임워크는 없다. 두 Python/두 PowerShell 스크립트의 구문 검사는 통과했다.
 
-### 빌드 결과와 차단 요인
+### 빌드와 에셋 적용
 
-`Saved/Logs/RaidPhasePatternsBuild-20261011.log`: UHT 처리 후 전체 Editor 빌드는 **Failed (OtherCompilationError)/종료 6**, 새 DLL 링크와 에셋 적용/자동화/네트워크 실행은 미완료다. `BTTask_RPGBossAbility`, `RPGBossAIComponent`, `RPGBossDefinition`, 신규 `RPGBossPhasePatternTests`, 확장 `RPGBossRaidContentTests`·`RPGBossStateTests`의 분리 컴파일은 확인했지만 전체 빌드나 테스트 성공으로 집계하지 않는다.
-
-새 테스트 fixture의 local `Boss`가 부모 Ability의 private member 이름을 가린다는 C4458 오류는 `EncounterState`로 이름을 바꿔 수정했다. **수정한 fixture의 재컴파일은 대기 중**이다. 동시에 작업 범위 밖 `Source/Project_RPG/Public/Character/RPGPlayer.h`의 `ARPGPlayer::ServerMovePacked_Implementation(... ) override`에서 C3668이 발생해 해당 헤더를 포함하는 맵/다른 모듈 소스가 실패했다. 로컬 UE5.8 `Engine/Classes/GameFramework/Character.h`의 대응 `_Implementation` 선언은 virtual이 아니다. 그 플레이어 선언을 임의로 삭제/수정하거나 의도한 이동 보안 경로를 우회하지 않았다.
-
-전체 빌드를 반복하거나 기존 DLL에서 새 테스트를 실행하지 않았다. Makefile은 workspace 내부 `.raid-phase-pattern-b509e47944f841408aa471c05fa49d4b-backup`으로 보존했다. 별도 AppData Trace.uba 쓰기 제한 경고는 이번 C++ 실패 원인과 구분한다. 앞서 공유 DLL을 쓰던 다른 실행이 종료되기를 기다렸고 외부 프로세스를 종료하지 않았다.
-
-다음 순서: 범위 밖 플레이어 컴파일 오류 해결 → 수정된 fixture 포함 Editor 빌드 → 위 opt-in 스크립트로 Definition/BT 두 에셋만 적용 → 보스 자동화 17종 → 기존 공격 연출 시나리오의 전용/리슨 Iris 검증. 현재는 **NPC 구현 소스 작성 완료, 적용·실행 검증 대기**이며 44절의 이전 16종/두 맵 통과를 새 구현의 검증 근거로 바꾸지 않는다.
-
-### 재개 후 빌드·적용·자동화 결과
-
-사용자가 필요한 수정까지 허용한 뒤 현재 소스를 확인했을 때, 병행 작업에서 플레이어의 비가상 `ServerMovePacked_Implementation` override를 이미 제거하고 `ProcessEvent`의 실제 서버 RPC dispatch 차단으로 바꾼 상태였다. 함수 이름과 `FUNC_Net | FUNC_NetServer`, 서버 권한 및 던전 권한 회수 조건을 검사하며 정상 호출은 부모 구현으로 전달한다. 이 변경을 덮어쓰거나 플레이어 보안 의도를 우회하지 않았다. 플레이어/백엔드 전체 검증 완료를 의미하지 않는다.
-
-`Saved/Logs/DungeonEjection-ModuleLink-20261011.log`에서 수정된 `RPGBossAbilityTestFixture.cpp` 재컴파일을 확인했고, 후속 `DungeonEjection-ModuleLink-20261011-Retry.log`와 최종 `DungeonEjection-ModuleLink-20261011-Final.log`의 Editor 모듈 링크는 **Succeeded**다. 완료된 공유 빌드를 재사용했으며 별도 반복 빌드나 외부 프로세스 종료는 하지 않았다. 45절 위쪽의 실패/미적용 기록은 당시 상태를 보존한 것이며 아래 결과가 최신 상태다.
+첫 빌드의 차단 원인을 해소하고 변경된 `RPGBossAbilityTestFixture.cpp`를 다시 컴파일했다.
 
 `Saved/Logs/RaidPhasePatternsConfig-20261011.log`: opt-in 적용 **종료 0**, `RAID_PHASE_PATTERNS_CONFIG COMPLETE FrozenPhaseSelection=1 GASPriority=1 OnlyRaidDefinitionAndBTSaved=1 Applied=1`. 적용 직전 Definition/BT 두 파일이 기존 백업과 각각 같은 SHA256인 것을 확인했다. 두 에셋만 저장했으며 공격 BP·startup grant·일반 NPC·플레이어 에셋은 이 스크립트로 저장하지 않았다.
 

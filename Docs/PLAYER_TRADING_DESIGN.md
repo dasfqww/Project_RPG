@@ -143,8 +143,8 @@ Memory 테스트를 PG 동시성 증거로, 도메인 테스트를 실제 HTTP/U
   도메인 6그룹/105 assertion 통과. 첫 실행의 잘못된 귀속 enum 기대 오류 코드를 기존
   ItemRecordRules의 invalid_trade_item으로 보정했으며 제품 검증을 완화하지 않았다.
   러너의 Windows PowerShell stderr 처리는 종료 코드/전체 실패 로그를 보존하도록 수정했다.
-- 자기 임시 2회 합계 32,373,680 bytes 폐기, 잔여 Temp/예외0. 도메인 검증만 수행했으며
-  실제 PostgreSQL·HTTP·UE·운영 배포 성공을 의미하지 않는다. 폐기 모듈 해시는 당시 증거다.
+- 이 단계에서는 도메인만 검증했다.
+
   로컬 근거: Saved/BuildChecks/TradingFoundation-20261106/e45fa8a8542f412aae4635bd6ad50d59/Result.json.
 - T1 경로: Backend/ProjectRpg.Backend/Domain/Trading, Backend/ProjectRpg.Backend.TradingTests.
 - 검증: `powershell -NoProfile -File Scripts/Tests/Run-TradingTests.ps1`.
@@ -198,7 +198,8 @@ v1~v7 SQL은 수정하지 않고 `0008_trade_reservations.sql`을 카탈로그�
   이후 변경은 Memory 외부 소유 아이템의 오류를 PG와 같은 NotFound로 통일한 부분과 신규 검사뿐이며,
   이 변경과 포화 경계는 최종 예약 집중 검사에서 재검증했다. 기존 공통 저장소/계획/스키마 SHA는 동일하다.
 - 첫 확대 실행은 Docker 초기화용 임시 소켓 서버의 기동 완료 오인으로 중단됐다.
-  러너를 TCP 기동 확인으로 수정해 성공했고 실패분을 포함한 자기 임시4회 합계66,941,577 bytes/전용 PG를 폐기했다.
+  TCP 기동 확인으로 러너를 수정한 뒤 통과했다.
+
   잔여 Temp·자기 DB·정리 예외0. 작은 명령/해시/로그만 유지하며 폐기 사본의 재실행 가능성을 주장하지 않는다.
 - 최종 proof: Saved/BuildChecks/TradeReservations-20261106/4ccd0490566f49cbbe2fe12e7e53495d/Result.json.
   기존 기능 회귀 proof: 같은 루트/571cad88886a42809c992c2d2cb3c171/Result.json.
@@ -244,8 +245,8 @@ T2b에서는 단독 ReserveAsync를 두 번 호출해 원자 교환으로 간주
   T1 105·기존 Memory 예약69 통과. 고정 난수 80회 양측 최대8개 제안의 수량/CAS/슬롯 유일성/입력 순서 독립성을 포함한다.
   실제 Memory 예약 저장소가 만든 예약 지문·소유자 호환과 계산 시 잔액/예약 불변도 확인했다.
 - 첫 실행은 검사 fixture의 캐릭터 이름 중복으로 마지막 Memory 연동 그룹에서 실패해 이름을 구분했다.
-  마지막 한 칸의 다중 도착 스택 병합 경계도 보완하여 재검증했다. 실패 포함 자기 임시 2회 33,699,386 bytes 폐기,
-  Temp/정리 예외0. 작은 로그/해시만 보존한다.
+  마지막 한 칸의 다중 도착 스택 병합 경계도 보완하여 재검증했다.
+
 - 실행: `powershell -NoProfile -File Scripts/Tests/Run-TradeExchangePlanTests.ps1`.
   근거: Saved/BuildChecks/TradeExchangePlan-20261106/3c1b802fcf9b45eb90170735fbe2a4cd/Result.json.
 - 계획은 자산 이전/인증 성공/완료 영수증이 아니다. 이 단계에 DB migration, 저장소 write 연결, HTTP/UE 노출은 없다.
@@ -300,7 +301,6 @@ Actor는 이후 application이 인증 결과에서 만들어야 하며, Expire�
   첫 맞교환 fixture는 호환 스택 병합으로 ID가 소멸했으므로 양측 seed를 구분해 슬롯 교환 자체를 검증했다.
   검사를 약화하지 않고 병합은 별도 실제 DB 사례로 유지했다.
 - 마이그레이션 패키지의 v9 고정 기대를 v10으로 갱신하고 마이그레이션 순수/실제 배포 명령 검사7개를 별도 실행했다.
-  이 후속에는 제품 소스 변경이 없다. 검증 SQL·DB와 실패 포함 자기 임시4회 79,267,119 bytes를 폐기했고 잔여/예외0이다.
 - 실행: `powershell -NoProfile -File Scripts/Tests/Run-TradeSessionTests.ps1`.
   `-MigrationOnly`는 패키지/배포 명령 검사만 실행한다. 전체 근거는 Saved/BuildChecks/TradeSession-20261106/2cb5fefd78544f8b8ffc4f252f5b1195/Result.json,
   마이그레이션 후속은 같은 루트/ca99daba959341e6afa18126feb6c378/Result.json. 작은 로그/해시만 보존한다.
@@ -338,7 +338,6 @@ Actor는 이후 application이 인증 결과에서 만들어야 하며, Expire�
 - 실행: `powershell -NoProfile -File Scripts/Tests/Run-TradeMemorySessionTests.ps1` (dotnet·Docker·Node 필요).
   근거는 Saved/BuildChecks/TradeMemorySession-20261106/4ac60af9cfbd4654a789b7b0745aad00/의 Result.json·CleanupRecovery.json·CompletionAudit.json이다.
   최초 러너 결과는 모든 동작 검사를 통과한 뒤 Windows 긴 경로 정리에서 실패했다. 전용 정리 함수를 보완해 남은 실제 경로를 삭제했고,
-  초기 실패 기록은 보존했다. 복구에서 확인한 삭제량은 7,067,029 bytes이며 그 전 부분 삭제량은 미집계다.
   자기 DB/프로세스/Temp 잔여와 정리 예외는0, 작은 로그/해시만 남긴다. 폐기한 바이너리는 재실행 가능한 증거로 취급하지 않는다.
 - 당시 후속이던 인증 application/API·초대 제한·서버 만료 작업은 14절에서 구현했다.
   운영 거래 허용 목록은 계속 비어 있으며 실제 콘텐츠 허용·UE 화면·다중 PC 거래 검증은 후속이다.
@@ -408,7 +407,6 @@ items는 최대 8개이며 quantity는 양의 JSON 정수다. 서버 전용 Expi
   최종 PG/Program 근거는 Saved/BuildChecks/TradeApi-20261106/36c58f2d6f814351b90ff9b959868347/Result.json,
   Memory API는 17d3999f67b447298fe379f57fa26e36, 기존 저장소 회귀는 0200fb5c288e47fa99ce3d9368a00e8c의 해당 PASS 로그다.
   앞선 두 전체 결과는 마지막 자식 프로세스 검사 실패를 포함하므로 전체 PASS로 표시하지 않는다.
-- 실패 포함 자기 임시4회 77,426,695 bytes와 전용 DB/프로세스를 정리했다. 잔여/정리 예외0, 작은 로그/해시만 로컬에 보존한다.
   종합 근거는 같은 루트의 CompletionAudit.json이며 폐기한 바이너리 해시는 당시 증거다.
 - 상세 제안 물품 조회는 15절에서 구현했다. 다음은 실제 거래 허용 정책과 UE 거래 화면/재접속·불확정 요청 복구다.
   경매장/파티 전리품 교환은 각각 T5/T6로 남아 있다.
@@ -456,7 +454,6 @@ items는 최대 8개이며 quantity는 양의 JSON 정수다. 서버 전용 Expi
   대기하던 조회는 이전의 일관된 상세를 반환했고 다음 조회는 새 세션 버전과 상세 없음으로 변경을 관측했다.
   테스트용 허용 목록/속성 fixture이며 실제 콘텐츠 거래 허용·UE 화면/Steam/다중 PC 검증은 아니다.
 - 처음에는 Docker 미기동으로 DB 준비가 실패해 사본을 정리했다. 로컬 Docker를 시작한 뒤 위 검사를 통과했다.
-  실패 포함 자기 임시2회 27,028,993 bytes·전용 DB/자식 프로세스는 정리했고 잔여/정리 예외0이다. 공유 Docker 엔진은 유지한다.
 - 실행: `powershell -NoProfile -File Scripts/Tests/Run-TradePreviewTests.ps1`.
   근거 Saved/BuildChecks/TradePreview-20261108/fb3624102b0b40a7a27b801511cb9752/Result.json 및 같은 루트 CompletionAudit.json.
   작은 로그/해시만 보존하며 폐기한 바이너리는 재실행 가능한 증거로 취급하지 않는다.
@@ -511,8 +508,8 @@ items는 최대 8개이며 quantity는 양의 JSON 정수다. 서버 전용 Expi
 - 최종 독립 UE5.8 NoPCH 빌드/링크 8단계·UE 종료0, 위 native6개 전부 Success/검사 오류0·경고0,
   제품2소스·검사·러너 SHA 불변을 확인했다. 기동 중 기존 환경 Error15는 검사 시작 이후 오류0과 구분한다.
   최초 검사 플래그 타입/명시 JSON 헤더 누락 및 중복 물품 fixture의 TArray 자기 참조 실패를 보완한 뒤 통과했다.
-- 자기 임시4회 2,721,761,704 bytes를 폐기했고 자기 프로세스/Temp 잔여0이다. 추가 중복 로그 삭제는 자동 승인 검토가
-  `blocked by policy`로 거절하여 로그 8,008,182 bytes를 로컬 예외로 보존한다. 공유 UBT 진단 Trace.uba는 건드리지 않았다.
+- 자동 승인 검토가 중복 로그 삭제를 거절해 8,008,182 bytes는 로컬에 남겼다.
+
   근거: Saved/BuildChecks/TradeClient-20261108/CompletionAudit.json 및 e0e8891a21a34e228f198117ada1f0fd/Result.json.
   DLL 해시는 당시 실행 증거이며 폐기한 바이너리 재실행을 보장하지 않는다.
 
@@ -569,7 +566,6 @@ UI는 SelectCharacter/Refresh/Invite/Submit/Retry와 OnChanged를 통해 사용�
   게시 cff62eb6 사본의 전체 UHT와 실제 인증 factory CPP 컴파일도 성공했고 두 검사의 제품 입력 SHA 불변을 확인했다.
   기동 중 기존 환경 Error15는 검사 시작 이후 Error 심각도0과 구분한다.
 - 초기 검사 공유 포인터 변환/시스템 Python 별칭/의도한 단절 경고의 strict gate 실패는 최종 성공과 구분해 남겼다.
-  자기6회(통합 컴파일 포함) 임시196,068,977 bytes를 폐기했으며 자기 프로세스/Temp/이번 정리 예외0이다.
   기존 보존 예외 로그·공유 UBT Trace.uba는 변경하지 않았다. 실행 근거는 Saved/BuildChecks/TradeHttp-20261108/CompletionAudit.json,
   최종 native 696740c070724bd388550410f9f7b59d/Result.json과 Integration-93e6bb67fe5c4b0aa8f8f1f04abb89ef/Result.json이다.
   폐기한 모듈의 SHA는 당시 실행 증거이며 이후 같은 바이너리 재실행을 보장하지 않는다.
@@ -620,7 +616,6 @@ bTradingUIEnabled=true
   native 실행은 fa700fe8 기반이며 그 사이 변경은 별도 Backend 운영 진단 경로임을 대조했다. 다른 담당의 진행 중 UE 변경은 포함하지 않았다.
 - 초기 UI 지역 변수 shadow/기존 메뉴의 GameInstance 명시 include 누락, HTTP fixture 준비10초 제한/포트 파일 빈 내용 읽기 경쟁 실패를 보존했다.
   유효한 포트1~65535와 준비 완료를 기다리도록 고친 뒤 위 검사를 통과했다.
-  자기7회 임시598,008,847 bytes 폐기·자기 프로세스/Temp/이번 정리 예외0이며 기존 보존 로그·공유 UBT trace는 건드리지 않았다.
   근거 Saved/BuildChecks/TradeLobby-20261108/CompletionAudit.json, native ff73e954e7104b648857101bff93cf32/Result.json,
   Integration-ff3a1f7bc51b4260bffa9e3f2148eeb2/Result.json. 폐기한 DLL의 SHA는 당시 실행 근거로만 유지한다.
 
@@ -678,7 +673,6 @@ native 정의 resolver/loopback wire fixture는 실제 에셋 로드·backend/PG
   기동 중 기존 Engine Error15와 검사 시작 이후 Error 심각도0은 구분한다. 실제 콘텐츠 정의/표시 매핑을 로드한 게임 viewport·backend 정산 검증은 아니다.
 - 최초 UI 검사는 Slate 소유 참조를 즉시 버려 NativeDestruct가 확인 표시를 지우는 수명 때문에 실패했다.
   실제 viewport처럼 Slate 참조를 유지하도록 고치고, 동의 전 유효 토큰 경계와 같은 세션의 상세/로컬 표시 변경 검사도 보강한 뒤 통과했다.
-  자기4회 임시322,360,422 bytes 폐기·프로세스/Temp/이번 정리 예외0이며 기존 보존 로그·공유 UBT trace는 건드리지 않았다.
   근거 Saved/BuildChecks/TradePreviewUi-20261108/CompletionAudit.json, native 07c1471cba8f4105ace8d82e89a5fd4e/Result.json,
   Integration-7cd211538c1f41fa8631bf12d3465c45/Result.json. 폐기한 DLL SHA는 당시 실행 근거로만 유지한다.
 
@@ -727,7 +721,6 @@ native 가방 provider/loopback fixture는 실제 게임에서 owner items API�
 - aafa1533 게시 사본+명시 overlay 전체 UHT/실제 가방 bridge CPP 컴파일도 통과했다. 장비 복구 상태 진입과 탭 내부 칸 표시는 최종 컴파일에 반영됐다.
   기존 Engine 기동 Error15는 검사 시작 이후 Error 심각도0과 구분한다. 최초 UI 검사는 프로그램상 SetText와 사용자 입력 delegate의 차이로 실패했고,
   실제 입력 delegate를 호출하도록 보강한 뒤 통과했다. 실제 게임 items API·카탈로그·두 플레이어 거래 E2E 성공을 의미하지는 않는다.
-- 자기4회 임시377,878,217 bytes 폐기·자기 프로세스/Temp/이번 정리 예외0이다. 기존 보존 로그와 공유 UBT trace는 건드리지 않았다.
   근거 Saved/BuildChecks/TradeOfferUi-20261108/CompletionAudit.json, native 636b1cee038945efae7504ffa0bcbe83/Result.json,
   Integration-dc7c1a840aca40958fc195b026be4ad9/Result.json. DLL SHA는 폐기 전 당시 실행 근거로만 유지한다.
 - 2026-11-09 재개 때 제품 입력·러너 SHA가 위 검증과 일치하고 자기 임시/프로세스0임을 재확인했다.
@@ -763,8 +756,7 @@ UUID 입력 화면이나 다른 계정의 캐릭터 전체 목록·인벤토리�
 첫 검사는 같은 계정의 추가 캐릭터 fixture가 공유 지갑도 충전함을 잔액 기대에 반영하지 못해 실패했고,
 검색 전후 실제 잔액을 비교하도록 보강한 최종본이 통과했다. UE 검색/선택·초대 버튼은 §22에서 연결했으며 정산 후 인벤토리 갱신과 실제 게임 두 플레이어 E2E는 후속이다.
 
-검증 기준 게시본 bae1ddaf, 최종 실행 ceedc7d99f884e22961408749b76134e. 자기 두 회 임시44,491,626 bytes와 PG 컨테이너를 폐기했고
-Temp/자기 프로세스/컨테이너/정리 예외0이다. 근거 Saved/BuildChecks/TradeTargets-20261109/Completion.json.
+근거는 `Saved/BuildChecks/TradeTargets-20261109/Completion.json`이다.
 
 ## 22. UE 상대 검색/선택과 초대 화면 — 2026-11-09
 
@@ -800,7 +792,6 @@ loopback 전송 fixture와 사설 native UMG는 실제 ASP.NET/PG·두 게임 �
   신규5개는 이름/공개 응답·경계/기한·문맥·대기·명시적 선택/창 재생성·실제 검색 URL과 유실 초대 재전송을 확인했다.
   fixture 합계 target GET1/일반 GET3/초대 POST4·저장2·재생2, 기존 preview1/offer POST2·저장1·재생1/401거절1/오류0이다.
   실제 프로젝트 전체 UHT/CPP4 집중 컴파일도 통과했으며 양쪽 입력/러너를 대조했다. Engine 기동 Error15와 검사 시작 이후 Error0은 별도로 기록한다.
-- 자기2회 임시208,547,636 bytes를 폐기했고 프로세스/Temp/이번 정리 예외0이다. 기존 보존 로그·공유 출력은 건드리지 않았다.
   근거 Saved/BuildChecks/TradeTargetUi-20261109/CompletionAudit.json, native ebe16e2d91f04e6a9bfd530a7b537ec2/Result.json,
   Integration-e409b4e58e0e462ca3fc3105568a025c/Result.json. 폐기한 DLL SHA는 당시 실행 근거로만 유지한다.
 
@@ -843,8 +834,7 @@ PG는 아이템 SELECT를 잠근 상태에서 아이템/지갑을 한 번에 변
 기존 검색/미리보기/양측 동의·정산·재생·만료/제한도 같은 실행에서 통과했다. 최초 Docker 미기동은 시작 후 복구했고,
 첫 대량 mail fixture의16개 변이 한도 누락은 허용 크기의 batch로 보완한 최종본과 구분한다.
 
-최종 실행 3ac4d387581843ab9774575bc4378365, 자기3회 임시52,046,217 bytes와 PG 컨테이너를 폐기했다.
-Temp/자기 프로세스/컨테이너/정리 예외0이며 근거는 Saved/BuildChecks/TradeAssets-20261109/Completion.json이다.
+근거는 `Saved/BuildChecks/TradeAssets-20261109/Completion.json`이다.
 
 ## 24. UE 완료 자산의 조회/로비 캐시 반영과 표시 — 2026-11-09
 
@@ -885,7 +875,6 @@ Temp/자기 프로세스/컨테이너/정리 예외0이며 근거는 Saved/Build
 - 최초 검사는 소수 리비전의 기존 codec 정수 변환 허용과 fixture 전용 경로 처리 순서로 실패했다. 자산 입구에서 정수 필드의 원문 정규형·범위를 검사해
   소수/지수/잘못된 타입의 손실 변환을 막고, fixture를 수정했다. 후속 UE5.8 공유 JSON key의 명시 변환 컴파일 실패는 변환 보완 후 최종 성공과 구분한다.
   기존 제안 수량의 미초기화 경고도 초기값을 명시해 없앴다. 플러그인 원본 codec/소스는 수정하지 않았다.
-- 자기6회 임시9,064,865,462 bytes(8.442GiB)를 폐기했고 프로세스/Temp/이번 정리 예외0이다.
   근거 Saved/BuildChecks/TradeAssetsUi-20261109/CompletionAudit.json, native ee8b7097b2c74ef9b84ce185b4ddd177/Result.json,
   Integration-e1b747c947934607b73ec12a036fdd4f/Result.json. 폐기한 모듈 SHA는 당시 실행 근거로만 유지한다.
 
@@ -926,7 +915,8 @@ UE writer가 종료된 뒤 별도 UE reader에서 저장한 요청 ID·경로·�
 
 최종 독립 UE 모듈 빌드·링크와 writer 11개/별도 reader 1개가 Success·오류/경고0·두 UE 종료0으로 통과했다.
 정수 JSON 원문 처리와 초대 fixture 형식의 초기 실패를 보완했으며, 손상 보존·scope 격리·배타 잠금/junction 거절과
-원래 명령의 Unknown 복원·일치 영수증 확인을 포함한다. 자기 세 사본/fixture 76,553,396 bytes를 폐기하고 작은 근거만 유지했다.
+원래 명령의 Unknown 복원과 일치 영수증 확인을 포함한다.
+
 근거: `Saved/BuildChecks/TradeIntentJournal-20261110/Completion.json`. 폐기한 모듈 해시는 당시 실행 증거다.
 
 ## 27. 거래 명령 전송 전 저장과 로비 재시작 복구 (2026-11-10)
@@ -964,8 +954,8 @@ UE writer가 종료된 뒤 별도 UE reader에서 저장한 요청 ID·경로·�
 재시작 HTTP fixture는 POST2/처리1/원래 명령 replay1·오류0이며 기존 HTTP 회귀 횟수도 유지했다.
 전체 프로젝트 UHT/관련 실제 CPP7 컴파일 종료0과 최종 제품 입력 SHA 일치를 확인했다.
 첫 검사 코드의 TSharedRef 해제 컴파일 실패는 TSharedPtr로 수정한 뒤 전체 재검사한 최종 결과와 구분한다.
-각 UE 기동 진단 Error15는 첫 검사 이후 오류0과 구분한다. 자기 세 사본 5,952,709,370 bytes(약5.54GiB)를 폐기했으며
-소유 프로세스/Temp/정리 예외0이다. 작은 근거는 `Saved/BuildChecks/TradePersistence-20261110/Completion.json`에 남겼다.
+기동 진단과 검사 오류는 구분한다. `Saved/BuildChecks/TradePersistence-20261110/Completion.json` 참조.
+
 폐기한 모듈 해시는 당시 실행 근거다.
 
 ## 28. T5a 정가 경매장 상태와 정산 계산 (2026-11-10)
@@ -997,7 +987,6 @@ UE writer가 종료된 뒤 별도 UE reader에서 저장한 요청 ID·경로·�
 유지 러너 `Scripts/Tests/Run-AuctionDomainTests.ps1`은 게시 Backend 사본에 본인 입력만 덧씌워 실제 Release 빌드와
 경매장 6그룹/1,134 assertion·기존 직거래 6그룹/105 assertion을 검사했다. 임의 정밀도 정수를 독립 기준으로 사용해
 int64 한도/수수료 내림·수령 보존을 확인하고, 소유·채널·귀속·기간·동일 계정·오래된 Revision·가격 바꿔치기·종료 전이를 검사한다.
-최종 빌드 경고0/오류0·입력/러너 SHA 일치이며 자기 임시 23,267,470 bytes를 폐기했다. Temp/소유 프로세스/정리 예외0이다.
 도메인 검사이며 실제 DB 동시성·원자 정산·API/UE 검증과 구분한다. 작은 근거는 `Saved/BuildChecks/AuctionDomain-20261110/Completion.json`이다.
 다음 구현은 기존 예약/아이템 쓰기 경계와 결합한 등록 보관·취소/만료 반환의 원자 저장이다.
 
@@ -1033,7 +1022,6 @@ int64 한도/수수료 내림·수령 보존을 확인하고, 소유·채널·�
 PG에서는 일반 변경/동일 source 두 등록·취소/만료 경합, 같은 ID 중복 명령·다른 내용 충돌, 영수증 trigger 실패의 전체 롤백,
 전체/부분 보관과 출처·가방/합치기/우편·수령 상한·자연 만료·Drain/제재·기존 v11 아이템 보존과 별도 프로세스의 원래 영수증 복원을 확인했다.
 초기 검사 생성자 누락·SQL/JSON 시각 정밀도·운영 fixture 사유 길이 실패를 보완한 최종 결과와 구분한다.
-자기 다섯 사본 123,076,738 bytes(약117.4MiB)/사설 DB를 폐기했고 Temp/소유 프로세스/컨테이너/정리 예외0이다.
 작은 근거는 `Saved/BuildChecks/AuctionEscrow-20261110/Completion.json`이며 폐기한 모듈 해시는 당시 실행 근거다.
 다음은 이 보관 상태와 구매자 결제·배달·판매 대기금·수수료·판매 영수증을 묶는 원자 구매 저장이다.
 
@@ -1077,7 +1065,6 @@ PG에서는 일반 변경/동일 source 두 등록·취소/만료 경합, 같은
 최종 수치·명령·입력/모듈 해시·정리 근거는 `Saved/BuildChecks/AuctionPurchase-20261110/Completion.json`에 로컬 보관한다.
 최종 실제 구매 PG218/별도 프로세스2·등록/반환 PG131/재개2·경매 도메인1134·직거래105·기존 HTTP Memory541/PG553,
 migration 순수/실제 명령7을 통과했다. 두 Release 빌드는 경고0/오류0이며 고정 입력/러너 SHA가 일치한다.
-자기 두 사본 59,815,594 bytes(약57.0MiB)와 사설 PG를 정리했고 Temp/소유 프로세스/컨테이너0이다.
 Git 분리 스테이징의 중복 문서 `Saved/BuildChecks/AuctionPurchase-20261110/Roadmap.staged.md` 991,130 bytes는
 자동 승인 검토가 명시적 삭제를 `blocked by policy`로 거절하여 로컬 정리 예외1로 보존한다. 게시 대상에는 포함하지 않는다.
 원본 개발 DB migration과 UE/Steam 실행 검증은 수행하지 않는다. 다음 구현은 판매 대기금 차감·지갑 입금·수령 영수증의 원자 저장이다.
@@ -1114,10 +1101,7 @@ Git 분리 스테이징의 중복 문서 `Saved/BuildChecks/AuctionPurchase-2026
 지갑 세 범위/최대 int64·제재/Drain/lease·별도 프로세스 영수증 복원을 검사한다.
 실제 PG 수령111/별도 재개2·구매219/재개2·등록/반환131/재개2·경매 도메인1134·직거래105,
 기존 HTTP Memory541/PG553·migration 순수/명령7이 통과했다. Release 두 빌드 경고0/오류0이며 입력/러너 SHA가 일치한다.
-초기 Docker 미기동 시도는 검증 전 실패로 구분하고 임시 사본을 정리한 뒤 사용자 설치 Docker를 기동해 최종 실행했다.
 작은 명령/입력·모듈 해시/최종 정리 근거는 `Saved/BuildChecks/AuctionClaim-20261112/Completion.json`에 로컬 보관한다.
-자기 두 시도의 임시 사본 37,377,612 bytes(약35.6MiB)와 사설 PG를 정리했고 Temp/소유 프로세스/컨테이너/새 정리 예외0이다.
-이전에 삭제 정책 거절로 보존한 다른 작업의 파일은 이번 정리 범위에서 제외했다. 폐기한 모듈 해시는 당시 실행 근거로만 남긴다.
 원본 개발 DB migration·UE/Steam 실행 검증은 수행하지 않는다. 다음은 Memory 경매 저장소의 동일 계약과 경매 조회/인증 API 연결이다.
 
 ## 32. T5c Memory 경매 원자 저장 (2026-11-12)
@@ -1144,7 +1128,6 @@ Git 분리 스테이징의 중복 문서 `Saved/BuildChecks/AuctionPurchase-2026
 반환 JSON 격리/같은 gate 재개방·구매/취소/두 구매자/수령 경합과 구매/수령의 늦은 취소 전체 복원을 확인했다.
 기존 `MemorySessionCases`의 재료 슬롯/교환 위치 fixture 두 곳만 현재 재료 탭160~239 기준으로 갱신해 실제 직거래 회귀를 유지한다.
 초기 결과 컬렉션 형식 가정 실패와 기존 탭 이전 fixture 실패는 최종 성공과 구분한다. 최종 Release 경고0/오류0·입력/러너 SHA 동일이다.
-자기3사본74,408,676 bytes(약71.0MiB)를 폐기했고 Temp/소유 프로세스/새 정리 예외0이다. 원본 UE/DB/공유 빌드/타 담당 변경은 보존했다.
 작은 명령/소스·모듈 해시/정리 근거는 `Saved/BuildChecks/AuctionMemory-20261112/Completion.json`에 로컬 보관한다.
 이번 결과는 Memory 내부 원자 처리/기존 직거래 HTTP 검사이며 PostgreSQL 재검증·경매 API/UE/Steam 검증과 구분한다.
 다음은 두 저장소에 대한 경매 조회·검색 및 인증 API 연결이다.
@@ -1196,8 +1179,8 @@ Git 분리 스테이징의 중복 문서 `Saved/BuildChecks/AuctionPurchase-2026
 역할/소유·제재 세션 회수·Drain/입장·본문/쿼리 한도와 계정 예산, 두 만료 worker/막힌50개 뒤 반환을 검사한다.
 기존 Memory경매186/경매 도메인1134/직거래105·기존 직거래 HTTP Memory541/PG553·migration 순수/명령7도 통과했다.
 최종 명령·소스/러너·모듈 해시와 정리 근거는 `Saved/BuildChecks/AuctionApi-20261112/Completion.json`에 로컬 보관한다.
-최종 Release 두 빌드 경고0/오류0·입력/러너 SHA 동일이며 자기4사본96,153,846 bytes(약91.7MiB)/사설 PG를 정리했다.
-Temp/소유 프로세스/컨테이너/새 정리 예외0이다. 초기 namespace/제재 세션 회수 기대값 보완과 동적 포트 고정을 최종 실행과 구분한다.
+최종 Release 빌드 두 건에 오류·경고가 없었다.
+
 원본 개발 DB migration·경매 UE/Steam/다중 PC 검증은 수행하지 않는다. 다음은 UE 경매 화면·전송/복구·최신 자산 갱신 연결이다.
 
 ## 34. T5e1 UE 경매 계약·명령·불확정 요청 모델 (2026-11-12)
@@ -1232,7 +1215,6 @@ Temp/소유 프로세스/컨테이너/새 정리 예외0이다. 초기 namespace
 선택한 UE 소스와 기존 거래 읽기 의존성만 최소 모듈로 컴파일/링크하고, 동일한 private DLL을 실제 UE5.8 Cmd/NullRHI에서 로드했다.
 최종 경매6+기존 거래6 native Success·검사 오류/경고0·UE 종료0, Backend Release 및 native 빌드0·컴파일 경고/오류0·11입력/러너 SHA 동일이다.
 초기 proof 디렉터리/UE5.8 JSON 키 저장 타입/최소 모듈 링크 의존성과 수량 토큰·검사 배열 자기 참조 실패는 최종 성공과 구분한다.
-자기6시도289,085,113 bytes(약275.7MiB)의 사본/OBJ·DLL/PDB/캐시를 정리했고 Temp/소유 프로세스/새 정리 예외0이다.
 작은 명령·fixture/소스/모듈 해시와 결과는 `Saved/BuildChecks/AuctionClient-20261112/Completion.json`에 로컬 보관한다.
 폐기한 DLL 해시는 당시 근거이며 원본 게임 DLL 설치/전체 게임 링크·경매 HTTP·저널 파일·실제 UI/Steam 검증과 구분한다.
 다음은 Player 인증 HTTP 어댑터·전송 전 저널 저장/복구·로비 수명 연결 후 경매 위젯/최신 자산 갱신이다.
@@ -1248,8 +1230,6 @@ Temp/소유 프로세스/컨테이너/새 정리 예외0이다. 초기 namespace
 유지 검사 `Run-AuctionTransportTests.ps1`은 사설 소스 사본의 최소 UE5.8 HTTP 모듈과 실제 ASP.NET Memory bearer 경매 API를 실행한다. 테스트 전용 저장소 decorator만 첫 구매의 **커밋 후 503**을 주입한다. 실제 원래 요청 영수증 복구와 동일 UUID/본문 재전송의 성공을 함께 확인하며 POST2회의 SHA가 같고 구매자 잔액301/수량4로 결제·배달이 한 번이다. 공개/내 판매 이력·대기금·인코딩된 한글/구분자 필터, 잘못된 토큰401·관리자/외부 캐릭터403, 토큰/계정/주소 변경 응답 차단·인증 부재/변조 의도/검색 입력 거절·단일 요청·콜백 재진입·취소/폐기를 검사한다. 실제 배포 factory 실행이나 Steam 증명은 아니다.
 
 최종 native `ProjectRPG.Auction.Transport.MemoryHttp` Success/검사 오류·경고0/UE 종료0, 최소 모듈12단계 컴파일/링크0·Backend Release 경고0/오류0이다. native 시작 전 기존 자동화 조건 Error15·ACL 에셋 경고4는 검사 결과와 구분한다. `Run-AuctionIntegrationCompile.ps1`은 게시 프로젝트/플러그인 전체 UHT와 실제 Manager factory·어댑터 CPP2를 분리 NoPCH로 컴파일해 종료0을 확인했다. 전체 게임 모듈 링크·설치 DLL 반영·PG/Steam/화면/저널 파일 검증은 포함하지 않는다. 14개 native/Backend 입력 및 통합4입력·실행기 SHA가 유지됐다. 초기 테스트 서버 필드/latent 캡처 컴파일 실패와 최종 성공을 구분한다.
-
-자기5시도의 임시 사본/인증 fixture/프로세스/OBJ/DLL/cache **248,394,618 bytes**를 finally 폐기했고 `Saved/AH` 잔여/새 예외0이다. 원본 게임 DLL·공유 빌드·DB·다른 담당 변경은 보존했다. 작은 로컬 근거 `Saved/BuildChecks/AuctionHttp-20261112/Completion.json`과 각 실행의 최소 로그/해시만 유지하며 폐기한 바이너리 해시는 당시 증거다. 다음 범위는 미확정 의도의 디스크 저널과 로비 소유 조율자 연결이다.
 
 ## 36. T5e3 경매 영속 의도·로비 소유 조율자 (2026-11-13)
 
@@ -1303,8 +1283,6 @@ UE의 `SendAssets`는 기존 비공개 Player HTTP 문맥/단일 요청/4MiB 한
 
 `Scripts/Tests/Run-AuctionScreenIntegrationCompile.ps1`은 같은 게시 HEAD와 명시15입력으로 전체 UHT와 조율자/전송/서브시스템·경매/로비 위젯의 실제 CPP7 컴파일을 통과했다. 최종 두 러너와 고유42입력 SHA가 검증 후에도 일치한다. 실제 UMG 트리/델리게이트와 모의 HTTP 범위이며 실제 로비 viewport/GPU·경매 HTTP 왕복·설치 게임 DLL/전체 게임 링크·Steam 검증은 아니다.
 
-자기6사본9,136,931,633 bytes와 중복 로그1,238,829 bytes를 폐기했다(합계 약8.511GiB). 자기 임시 경로/소유 검사 프로세스/새 정리 예외0이며 원본 DLL/Intermediate/DDC/DB/에셋과 타 담당 변경을 보존했다. 작은 명령·소스/러너·모듈 해시·결과/최소 진단은 `Saved/BuildChecks/AuctionScreen-20261113/Completion.json`에 로컬 보관한다. 폐기한 DLL의 해시는 당시 근거다. 다음 구현은 별도의 검토/확인을 거치는 신규 등록/구매와 취소/대금 수령 화면이다.
-
 ## 39. T5e6 구매·판매 취소의 명시 확인 (2026-11-13)
 
 기존 경매 화면에 `구매 내용 확인`과 `판매 취소 내용 확인`을 연결한다. 목록만 선택한 상태에서는 실행할 수 없으며, 현재 페이지에 속한 항목의 상세 GET이 성공하고 선택 ID와 일치해야 검토를 열 수 있다. 구매는 해석 가능한 로컬 물품 이름과 Gold 총액이 있어야 한다. 본인 계정의 판매글은 구매할 수 없고, 판매 취소는 상세의 판매 캐릭터가 현재 캐릭터와 일치해야 한다. 클라이언트 플래그가 꺼져도 본인 물품 회수를 위한 취소는 유지하며 표시 사전에 없는 물품도 회수할 수 있다.
@@ -1348,8 +1326,6 @@ UE의 `SendAssets`는 기존 비공개 Player HTTP 문맥/단일 요청/4MiB 한
 
 `Run-AuctionAssetsApiTests.ps1 -RegistrationPolicy`는 게시 `068d93c6` Backend 사본+명시18입력(러너 포함)으로 실제 bearer HTTP Memory 경매518/PG 경매419·기존 직거래541/553을 통과했다. 정책 금액/기간/수수료·모든 경제 조건의 태그 참여·서버 시각·조회 권한/no-store·형식/다른 명령 필드 혼입·정책 충돌 때 물품/영수증 무변경·정확한 정책 캡처·변경 후 원래 영수증 재생·비활성 영수증 복구·구형 등록 호환을 확인했다. Release 빌드 오류/경고0·입력/러너 SHA 일치다. 활성 타 담당의 `Backend/Program.cs`를 읽어 덮어넣지 않고 게시 사본을 사용했으며 실제 Program 재기동/UE/UI 검증은 아니다.
 
-자기 사본/obj/bin·사설 PG를 종료/폐기했고 26,819,937 bytes(약25.577MiB)를 정리했다. 임시 경로/소유 실행/컨테이너/새 정리 예외0·원본 DB/UE/타 담당 보존이다. 작은 결과·명령·소스/모듈 해시는 `Saved/BuildChecks/AuctionRegistrationPolicy-20261113/Completion.json`에 로컬 보관한다. 폐기한 모듈 해시는 당시 근거다. 다음은 이 정책을 표시하고 같은 태그/본문을 저장하는 UE 가방 등록 UI 연결이다.
-
 ## 42. T5e8b 가방 기반 경매 등록 UI (2026-11-13)
 
 기존 경매 창에 서버 등록 조건/최신 가방 읽기와 물품 선택·등록 수량·총 판매 가격·판매 기간(초, 정수) 입력을 연결한다. 등록 조건과 가방은 버튼을 눌렀을 때만 새로 읽으며 열기/Tick/닫기는 자동 전송하지 않는다. 가방은 기존 직거래의 정의/버전·소유 인벤토리·잠금/귀속/기한·분류 슬롯 검사 경로를 재사용한다. 이를 위해 공유 읽기 브리지만 제공하고 직거래 소유자나 별도의 읽기 저장소를 만들지 않는다.
@@ -1366,7 +1342,7 @@ UE의 `SendAssets`는 기존 비공개 Player HTTP 문맥/단일 요청/4MiB 한
 
 `Run-AuctionScreenIntegrationCompile.ps1 -Registration`의 게시 사본+명시19입력은 전체 UHT/실제 호출부 CPP10 컴파일0이다. 두 검증의 고유47입력/러너2 SHA가 현재 파일과 일치하며, 기존 Assets 실행기의 새 의존성과 PowerShell 파싱도 확인했다. 초기 날짜 함수 이름 충돌과 불완전한 호출부 사본 입력은 보완 후 성공 결과와 구분해 기록했다. 각 UE 기동의 기존 Error15/ACL 경고4는 검사 오류·경고0과 별도로 보존했다.
 
-자기4사본/OBJ/PCH/DLL/fixture/cache·소유 UE 실행을 모두 폐기했고 6,089,363,857 bytes(약5.671GiB)와 중복 증거868,978 bytes를 정리했다. 자기 Temp/PID/새 정리 예외0·원본 DLL/Intermediate/DDC/DB/에셋·타 담당 보존이다. 작은 명령/결과/소스·모듈 해시는 로컬 `Saved/BuildChecks/AuctionRegistrationUI-20261113/Completion.json`에 남긴다. 폐기한 모듈 해시는 당시 근거이며 실제 로비/HTTP/PG/전체 게임 링크/Steam 성공을 뜻하지 않는다.
+이 검사는 실제 HTTP/PG·전체 게임 링크·Steam을 포함하지 않는다.
 
 ## 43. 거래 허용 물품의 서버 설정 (2026-11-14)
 

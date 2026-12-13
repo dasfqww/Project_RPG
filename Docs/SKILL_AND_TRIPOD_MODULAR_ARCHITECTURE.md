@@ -175,15 +175,12 @@ GameplayAbility Container (수명주기/예측/커밋)
 ### 2026-10-04 실행 결과
 
 - 2026-10-04 빌드된 Editor DLL로 `ProjectRPG.Skill.` 19개 테스트 모두 성공. 경고가 포함된 2개 테스트의 경고는 Google/EOS 외부 서비스 연결 실패이며, 스킬 assertion 실패는 없다.
-  - 보고서: `Saved/Tests/Skill/Automation-30ff6f8c8f6e4871ab3c56b4c028bd2f/Report/index.json`
 - 기존 `-VerifySkillInput` 서버+2클라이언트 성공. Enhanced Input 차지 입력/해제, 서버·클라이언트 공격 섹션 및 취소 없는 종료 확인.
-  - 로그: `Saved/Logs/IrisMultiClient/20261004-012150/`
 - `Run-IrisMultiClientTest.ps1`에 선택적 `-VerifySkillProgression` 검증 추가 및 서버+2클라이언트 성공.
   - 실제 ViewModel 레벨업 명령으로 1→4, SP 50→47.
   - 낙관적 로컬 맵이 아닌 복제 backing array의 레벨 4 도착을 확인한 뒤 입력 시작.
   - 서버와 각 소유 클라이언트의 실제 활성화 RuntimeSpec 레벨 4 확인.
   - ViewModel 초기화 명령으로 레벨 1 복원, 서버·클라이언트 SP 50 전액 환급 확인.
-  - 로그: `Saved/Tests/Skill/ProgressionNetwork-20261004-01/Saved/Logs/IrisMultiClient/20261004-013236/`
 - 새 네트워크 probe는 UHT 및 C++ 컴파일/링크 성공 후 `Saved/Tests/Skill/ProgressionNetwork-20261004-01/`의 격리 테스트 프로젝트에서 실행했다. 기존 UBT compiler/linker 응답 파일을 사용했으며, 원본 프로젝트 DLL 교체나 핫리로드는 하지 않았다. 원본에서 새 옵션을 재실행하려면 최신 소스로 Editor 모듈을 빌드해야 한다.
 - 두 네트워크 실행 모두 기존 `ABP_Gladiator_AnimLayers_OneHandSword` 컴파일 오류와 ToolsetRegistry Python 초기화 오류가 로그에 있다. 이번 스킬 검증 경로는 성공했지만 전체 게임 연출/에셋이 정상이라는 의미는 아니다. D1 관련 소스/에셋은 수정하지 않았다.
 
@@ -339,8 +336,6 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 
 ### MCP 연결 및 HUD 쿨타임 연결 점검 (2026-10-12)
 
-- 정상 루트 프로젝트 에디터와 `http://127.0.0.1:8000/mcp`의 실제 MCP 초기화·도구 조회·호출을 확인했다. 현재 대화에 Unreal 전용 도구가 직접 등록돼 있지 않아 로컬 HTTP MCP 요청으로 호출했다. 에디터 콘솔 실행 명령은 엔진 플러그인 소스 기준 `ModelContextProtocol.StartServer`(선택적으로 포트 인자 지정)다. 서버가 켜져 있는 것과 대화의 도구 목록에 등록돼 있는 것은 구분한다.
-- 처음에는 PIE가 없었으나, 맵 조회 도중 같은 에디터에서 다른 작업의 인벤토리 PIE 검증이 시작됐다. `SceneTools.load_level`은 내부 에셋 조회가 PIE 중 제한돼 디스크에 존재하는 testmap도 없다고 보고했다. 루트 프로젝트 경로와 `IsPIERunning=true`, 다른 작업의 `[RPG_INVENTORY_UI] PASS` 로그로 원인을 구분했다. 스킬 검증을 위해 다른 작업의 PIE를 종료하거나 키 입력을 이어가지 않았다.
 - MCP로 기존 `TPWBP_AbilityIconSlot` 그래프를 읽었다. `AssignOnAbilityCooldownBegin`이 `OnAbilityCooldownBegin_Event`에 연결되고, 입력 태그 비교 뒤 `CountDown` → 쿨타임 텍스트/머티리얼 갱신으로 이어진다. 네이티브 소스에서 이 알림의 발행은 기존 `RPGPlayerGameplayAbility::CoolDown()`에만 있으며, 신규 컨테이너는 `CommitAbility()`를 직접 호출한다. 원본 `GA_Player_ChargeSlash` 그래프에서도 기존 CoolDown 호출은 발견되지 않았다. **신규 컨테이너의 HUD 시작 알림 누락 경로를 확인했지만, 실제 HUD 시전 재현·수정·플레이 통과로 보고하지 않는다.** 기존 `CoolDown()`을 단순 호출하면 중복 커밋이 생기므로 확인 없이 연결하지 않는다.
 - 이번에는 운영 소스·D1·에셋을 수정하거나 빌드/핫리로드를 하지 않았다. 다음 단계는 다른 에디터 작업과 입력 제어를 조율한 뒤 스킬 시전 시 HUD 표시를 재현하고, 필요하다면 신규 경로만 대상으로 GAS 커밋과 UI 알림을 분리해 수정하는 것이다. 일반 K 입력·실제 클릭·커서/잠금 복원 검증도 여전히 미완료다.
 
@@ -359,8 +354,8 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 
 ### 에디터 종료 후 정상 빌드 반영 확인 (2026-10-12)
 
-- 사용자 에디터 종료를 확인하고 정상 빌드를 시도했다. 이 대화에서는 UBT의 AppData 쓰기 제한으로 컴파일 전에 중단됐고, 지원되는 프로젝트 설정 캐시·세션 옵션을 사용한 재시도도 UE 5.8 UBA의 재귀 실행 제한으로 실패했다. 엔진 코드나 권한은 변경하지 않았다.
-- 그 사이 공유 작업 폴더의 다른 정상 빌드가 최신 HUD를 컴파일·링크했다. `Saved/Logs/RaidAreaStrikeBuild-20261012.log`에 `RPGHUD.cpp` 컴파일과 루트 DLL 링크가 있으며, 별도 플러그인 링크 오류 후 `Saved/Logs/RaidAreaStrikeLink-20261012.log`에서 최종 `Result: Succeeded`를 확인했다. HUD 오브젝트와 DLL은 수정한 소스보다 최신이며 타깃 메타데이터도 갱신됐다. 중복 빌드는 멈췄다. 실제 시작 UI·PIE 경고·K 입력 통과를 의미하지는 않는다.
+- 당시 공유 정상 빌드에 HUD 변경이 포함된 것을 확인했다.
+
 - 최신 DLL로 `ProjectRPG.Skill.UI.CloseInput` 회귀를 실행했고 성공 결과·종료 코드 0을 확인했다. authored WBP의 네이티브 핸들러에서 K 반복 입력 유지, 새 K 닫기, J 재매핑, Escape 닫기가 통과했다. 로그는 `Saved/Tests/Skill/StartupUI-20261012/CloseInput.log`다. DLL SHA-256은 테스트 전후 `B73DCDD7A317086196F005A85CD1B646313467A5974B4D14C55F2F4550A8FB11`로 동일했다. 초기화 중 AutoSDK의 AppData 쓰기 오류와 기존 경고가 있었으므로 전체 로그가 깨끗한 것으로 보고하지 않는다. headless 테스트이며 실제 Enhanced Input K 열기·렌더링된 UI 클릭·입력 잠금/커서 복원은 미검증이다. 다음은 GUI 에디터를 다시 열고 새 MCP 세션에서 실제 PIE 입력을 확인하는 것이다. D1/Gladiator 원본은 변경하지 않았다.
 
 ### Gladiator 원본 오류 범위 점검 (2026-10-12)
@@ -383,16 +378,11 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 사용자 요청에 따라 `/Game/Blueprints/UI/Skill/WBP_SkillWindow`의 Designer screen mode를 Full Screen에서 Desired로 변경하고 해당 에셋만 저장했다. 실제 Slate 메뉴에서 Desired 체크를 확인했고 MCP의 `CompileWidgetBlueprint`는 성공했다. 기존 위젯 트리·바인딩과 root SizeBox의 WidthOverride=960, HeightOverride=640을 유지했다.
 - Designer 미리보기 설정과 런타임 뷰포트 배치를 구분했다. inherited `BP_OnActivated`에 `SetAnchorsInViewport(0.5,0.5 → 0.5,0.5)` → `SetAlignmentInViewport(0.5,0.5)` → `SetDesiredSizeInViewport(0,0)`을 연결했다. 기존 컴포넌트의 AddToViewport 후 Activate 흐름에서 중앙 정렬·desired-size 배치를 적용하며, 기존 그래프 이벤트는 삭제/교체하지 않았다. C++/GAS/서버 규칙·D1/Gladiator는 이번 작업에서 변경하지 않았다.
 - 에셋은 작업 전부터 dirty였으므로 기존 메모리 변경을 보존했으며 디스크로 강제 reload/revert하지 않았다. 수정 전 디스크 사본은 `Saved/Tests/Skill/DesiredLayout-20261012/WBP_SkillWindow.before.uasset`(SHA-256 `CEDA59C84AE58CCA496BCF4A65C23539461424A22FCD9BF0591F7C7CA634ECA2`)이고, 기존 unsaved 변경까지 포함한 백업은 아니다. 저장 후 에셋 SHA-256은 `80C1412DE6F6F67F4E6BCADD292E08F76357FFE4A834A6DE8F38C44629EADB94`다.
-- 저장 로그는 회전된 `Saved/Logs/Project_RPG-backup-2026.10.12-04.33.22.log`의 `04:01:05 UTC` SAVEPACKAGE와 `04:14:20 UTC` `[RPG_SKILL_LAYOUT] DESIRED_ASSET_SAVED_AND_EDITOR_CLOSED`에 있다. 직접 열었던 해당 asset editor만 닫았다. 별도 네이티브 빌드/핫리로드는 하지 않았다.
-- 실제 입력 검증은 미완료다. 별도 PIE `_C_3`에서 창 0개·커서 false·이동/시점 잠금 false의 baseline은 확인했으나, OS 입력 도우미가 전경 창 소유 확인에 실패해 키를 보내지 않았다. 이후 공유 에디터의 PIE가 외부에서 종료되고 `_C_4`로 교체됐다. `_C_4`의 `ShowWindow()` 직접 호출 성공은 실제 K/마우스나 geometry 통과 증거가 아니며 geometry 관측 전에 해당 PIE도 종료됐다. 다른 세션은 종료하지 않았고 이번 작업의 observer/Python 임시 참조는 정리했다. 실제 Desired 크기/작은 뷰포트·K·마우스·커서 복원은 단독 세션을 조율한 뒤 확인한다. 읽기 전용 관측 도우미는 `Scripts/Editor/InspectSkillWindowInputPIE.py`이며 열린 창 경로는 아직 미검증이다.
 
 ### 스킬창 Desired 배치 순서 수정 (2026-10-14)
 
-- 최신 GUI PID 30164/DLL `DD2742F7CDDCE6DE63A5EF307190DBF7A8389DDCC7874D1DD45AB696A60A5096`의 자기 testmap PIE에서 Slate 클릭으로 게임 포커스를 확보한 뒤 K 입력으로 창을 열었다. 커서 표시·이동/시점 잠금은 적용됐지만, 창은 좌상단 검은 영역으로 보였고 캐시 geometry는 0이었다. 원하는 크기는 960×640이나 실제 뷰포트 앵커가 0이었다(`SkillWindow-Initial.png`, `DesiredLayout-Observations.log`). MCP 키 이벤트 주입이며 실제 하드웨어 입력·홀딩 검증은 아니다.
 - 엔진 `UGameViewportSubsystem::SetWidgetSlotDesiredSize` 구현이 크기 설정과 함께 앵커를 `FAnchors(0,0)`으로 초기화하는 것을 확인했다. 앵커/정렬 뒤 크기를 설정하던 순서가 원인이며 구조체 상수 자체의 오류로 확정하지 않는다. 자기 PIE에서 앵커만 직접 보정한 진단으로 목록/버튼이 배치되는 것도 관측했다. 이 직접 호출은 저장된 BP나 실제 조작 검증의 통과 증거가 아니다.
 - `WBP_SkillWindow`의 기존 이벤트·트리를 보존하고 활성화 체인만 `ForceLayoutPrepass` → `SetDesiredSizeInViewport(GetDesiredSize())` → 중앙 `MakeAnchors` → 중앙 정렬로 바꿨다. 중앙값은 `MakeVector2D(0.5,0.5)`를 재사용하며 크기를 그래프에 하드코딩하지 않는다. Blueprint 컴파일·해당 패키지만 저장·최종 실행 핀 순서 조회가 성공했고 dirty=false였다. 최종 에셋 SHA-256은 `028730EFCD877753C105193992A3DFF6C6349516E0863A30F1ABEFFF67AECB04`다. C++/D1/스킬 정책은 변경하지 않았다.
-- 읽기 전용 관측 스크립트의 Python 클래스 이름을 실제 엔진 API인 `SlateLibrary`로 수정했다. `ProjectRPG.Skill.UI.CloseInput`은 passed=1/failed=0, errors/warnings=[]였다(`CloseInput-MCP.json`). 이는 authored 위젯의 네이티브 닫기 핸들러 회귀이며 수정 후 렌더링·Enhanced Input의 실제 조작 검증은 아니다.
-- 최종 순서 적용 후 화면 재검증은 미완료다. 다른 MCP의 콘솔 입력으로 서버 포트가 8000→3000→8000으로 바뀌어 실제 입력 검증을 중단하고 단독 사용 조율을 요청했다. 자기 PIE/observer·임시 Python 참조만 정리했다. 결과 폴더는 `Saved/Tests/Skill/QuickSlot-20261014/`이며 `DesiredLayout-FinalGraph.json`은 최종 그래프, `WBP_SkillWindow.before.uasset`는 작업 전 디스크 사본이다. `SkillWindow-Desired.png`/`SkillWindow-BeforeOrderFix.png`는 실패한 중간 배치의 캡처로, 수정 완료 화면이 아니다. 다음은 수정 후 크기/중앙 배치·닫기/잠금 복원, 학습→드래그 등록→키 시전이다.
 
 ### 등록형 퀵슬롯의 단독 PIE 점검과 우클릭 누름 수정 (2026-10-14 오후)
 
@@ -402,14 +392,12 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 창을 닫은 뒤 Q 키로 AssultBlade의 GAS 활성화·공격 애니메이션·마나 130→110·쿨타임 GE 1개/총 1초·HUD 숫자 0.7을 확인했다(`Q-Activation.json`, `Q-Activation.png`). JSON 잔여 시간은 약 0.667초였다. 실제 피해 대상/정상 종료 이벤트·E/F 차지/홀딩 유지·키 재설정·원격 RPC/복제는 이번 점검에서 검증하지 않았다. 키 누름/뗌은 같은 호출의 Slate 이벤트이며 키 유지나 하드웨어 입력을 대신하지 않는다.
 - 우클릭 F 해제 시 슬롯이 그대로 남아 실패했다. `QuickSlot-UI-Flow.jsonl`의 `right_click_clear_f`/그 뒤 `restore_whirl_f`는 해제/복구 성공 증거가 아니다. 소스에서 우클릭 누름을 unhandled로 반환하고 해제 시에만 ClearSlot을 호출하는 경로를 확인했다. `RPGQuickSlotWidget.cpp`에서 스킬 슬롯의 우클릭 누름을 handled로 반환해 뷰포트 캡처로 넘어가지 않게 하고, 우클릭 더블클릭도 같은 경로로 처리했다. 기존 아이템 좌클릭/더블클릭 경로·등록/RPC 책임은 보존했다.
 - `ProjectRPG.Skill.QuickSlot.RightClickInput` 회귀를 추가했다. 아이템 우클릭 누름의 기존 routing과 스킬 우클릭/더블클릭의 handled 응답을 검사하며 실제 Drop/Release UI 테스트는 아니다. 위젯 cpp/테스트 cpp의 **최종 개별 컴파일은 모두 종료 코드 0**이었다(`CompileWidget.log`, `CompileTests.log`, 각각의 rsp/obj). 첫 CMD 래퍼는 인용 구문 오류로 컴파일에 진입하지 못했으며 후속 완료 실행만 통과 근거로 삼는다. 실행 중 DLL은 여전히 `DD2742F7CDDCE6DE63A5EF307190DBF7A8389DDCC7874D1DD45AB696A60A5096`다. 정상 전체 빌드/새 회귀 실행/수정 후 실제 우클릭 해제는 미완료다.
-- AssultBlade Definition의 SkillIcon이 null인 것을 확인했다. DT_Skill에는 AssultBlade/JumpSmash/WhirlWind의 기존 텍스처가 있으나 ChargeSlash 아이콘은 null이었다. 임의 아이콘 선택·운영 데이터/에셋 변경은 이번 점검에 포함하지 않았다. 따라서 드래그/시전 성공을 최종 아이콘 표시 완성으로 보고하지 않는다. 자기 PIE를 종료하고 자기 observer/관측 callback만 정리했으며 사용자 에디터는 열어 두었다. 다음은 에디터 종료·CMD 정상 빌드 후 새 회귀와 실제 우클릭 해제 재검증, 이후 아이콘 연결·E/F 유지/해제·재매핑·네트워크 점검이다. 콤보 노티파이 직전 해제 경계는 계속 사용자 보류 범위다.
+- 당시 AssultBlade Definition의 SkillIcon은 비어 있었다. DT_Skill에는 AssultBlade·JumpSmash·WhirlWind 텍스처가 있었고 ChargeSlash는 없었다.
 
 ### 우클릭 입력 수정의 정상 빌드·PIE 재검증 (2026-10-15)
 
-- 사용자가 정상 빌드 성공을 알린 뒤 새 GUI PID 31984에 연결했다. 루트 DLL SHA-256은 `7634C5EE073A749279E33772C82C46EEE1C21D3601E4CEB7A9E5CC287B53E477`로 바뀌었으며 검증 전후 동일했다. `ProjectRPG.Skill.QuickSlot.RightClickInput`을 발견·실행해 passed=1/failed=0, errors/warnings=[]였다(`Saved/Tests/Skill/QuickSlot-20261015/RightClickInput-MCP.json`). 이전 회귀 3개를 불필요하게 재실행하지 않았다.
 - 자기 testmap Standalone PIE를 시작하고 T 입력으로 대검을 장착한 뒤 스킬창에서 Q AssultBlade/E Charge/F WhirlWind를 드래그 등록했다. F 우클릭 후 `[AssultBlade,Charge,None]`, Q 우클릭 더블클릭 후 `[None,Charge,None]`을 조회했다. 다른 5개 스킬 칸과 아이템 등록 배열은 baseline과 같았다. `RightClick-UI-Flow.jsonl`의 네 단계 상태를 기대값과 비교해 성공했고 결과는 `RightClick-UI-Validation.json`에 있다.
 - 도구의 true 반환만을 근거로 삼지 않고 실제 등록 상태를 확인했다. UI 입력은 MCP의 Slate MouseDown/Move/MouseUp/DoubleClick 경로이며 클릭 핸들러 직접 호출이 아니다. 다만 하드웨어 마우스 입력, 실제 두 번 클릭의 시간 간격, 원격 RPC/소유자 복제 검증까지 의미하지 않는다. 더블클릭 도구는 DoubleClick 이벤트와 해제를 보낸다.
-- 이번 작업은 검증/기록만 수행했다. C++/에셋/D1·기존 아이템 클릭 구현을 추가 수정하거나 실행 중 DLL을 교체하지 않았다. 종료 직전 동일 에디터 PID·자기 PIE 창 ref를 확인하고 자기 세션을 종료했으며 마지막 IsPIERunning=false를 확인했다. 다른 Message Log 창·에디터 프로세스·관측 자료는 건드리지 않았다. 검증 결과 정리 명령의 첫 프로세스 생성이 일시적으로 거부돼 실행되지 않았으나, 짧게 나눈 재시도에서 상태 검증과 PIE 정리는 완료했다.
 - 우클릭 해제 문제는 재검증 완료다. 남은 실제 연결 작업은 아이콘 데이터, E/F 유지·해제 및 UI/재매핑에서의 입력 해제, 퀵슬롯 등록의 원격 RPC/복제다. 사용자 보류인 콤보 해제–노티파이 직전 경계는 테스트하지 않았다.
 
 ### 스킬창·인벤토리 동시 표시와 공통 입력 수명주기 (2026-10-15)
@@ -419,22 +407,11 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 스킬/인벤토리의 미리보기 키 처리에서 현재 Enhanced Input 매핑의 창 토글을 처리한다. 반복 키는 소비하고 새 키다운만 토글해 게임 입력으로 재전달되는 이중 토글을 방지한다. Escape는 포커스된 창을 닫는다. 인벤토리/장비/우편 탭은 계속 하나의 활성 projection이며, 스킬창과는 독립적이다. 탭 교체는 새 창 등록 후 기존 창을 해제해 공유 세션을 유지한다. 인벤토리 비활성화/제거와 컨트롤러 EndPlay도 연결했다.
 - 신규 회귀 `ProjectRPG.Skill.UI.CoexistingWindows.InputLifetime`은 두 열기/닫기 순서와 이전 커서/이동/시점 잠금의 32개 조합, 중복 등록/닫기를 검사한다. `ReplacementAndCleanup`은 탭 교체·멱등 종료·첫 창 콜백의 재진입 취소를 검사한다. UHT와 production cpp 5개 및 테스트 cpp의 개별 컴파일이 종료 코드 0이다(`Saved/Tests/Skill/WindowCoexist-20261015/`). 테스트는 아직 실행하지 않았고 정상 모듈 링크/PIE 동시 표시·실제 키 라우팅도 미검증이다. 공유 GUI/DLL 교체·핫리로드·BP/D1 수정은 하지 않았다.
 
-- 후속 재개 검증(같은 날 12:05 KST): 직접 정상 빌드는 AppData 설정/Trace 쓰기 제한으로 컴파일 전에 실패했다. 하지만 공유 루트 DLL은 이미 11:55:56 KST에 갱신돼 있었고, 새 `FRPGWindowInputState`/`HandlePlayerWindowKeyDown` export를 포함했다. 이 DLL(SHA-256 `289B98FE2091A3DC9CE9853A60C5B6295AFE5B13101BE4692B05DAC6FE337FAD`)을 그대로 사용해 격리 UserDir/프로젝트 내부 DDC/NullRHI로 두 신규 회귀를 실행했다. `InputLifetime`, `ReplacementAndCleanup` 모두 Success, errors/warnings=0, 실행 종료 코드 0이며 DLL 해시는 전후 동일하다. 증거는 `WindowCoexist-20261015/Automation-LocalDDC.log`와 `AutomationReport-LocalDDC/index.json`이다. 최초 기본 DDC 실행의 초기화 실패(코드 3), UBT AutoSDK/네트워크 초기화 환경 오류와 테스트 결과를 구분한다. 직접 빌드 성공이나 실제 UMG 두 창 렌더링·현재 매핑 키 입력까지 검증한 것은 아니다. 다음은 현재 DLL로 GUI PIE 확인이며 변경 없는 재빌드는 필요 없다.
-
-### 동시 창의 GUI 검증과 공유 세션 중단 (2026-10-16)
-
-- 새 GUI PID 11900/루트 DLL `44FD97DE79A5EF5366A266D929445DC9A712DB53C6BBC422337BF8F7D971FD2B`에서 자기 testmap Standalone PIE를 시작했다. 읽기 전용 `Scripts/Editor/InspectWindowCoexistPIE.py`로 자기 GI만 관측하며, baseline은 커서 숨김/이동·시점 잠금 해제였다. 실제 Slate 입력으로 K 스킬창 열기, X 버튼 닫기와 원래 상태 복원, I 인벤토리 열기와 UI 잠금을 확인했다. 키 확인은 현재 설정에서 I였으며 강제 매핑 변경은 하지 않았다.
-- 입력 도우미 최초 시도는 뷰포트 미포커스, Python 도우미 첫 실행은 존재하지 않는 `controller.get_pawn()` 때문에 실패했다. 후자는 `GameplayStatics.get_player_pawn()`으로 수정했다. 두 창 사이 교차 단축키도 실패했으나, 엔진 SlateInspector `Windows(select)`가 `BringToFront()` 뒤 `SetAllUserFocus(VisibleWindows[Index])`로 **최상위 SWindow에 포커스를 강제로 옮기는 구현**임을 확인했다. 키마다 이 호출을 한 실패 기록은 UMG 키 라우팅의 제품 버그를 입증하지 않는다. 초기 뷰포트 클릭 이후에는 창을 다시 선택하지 않고 연속 입력해야 한다. 이 근거 없이 CommonUI All/Menu 정책이나 C++를 변경하지 않았다.
-- 01:18:11 KST에 이 작업이 호출하지 않은 MCP StopPIE가 실행됐고, 01:19:50에는 GA_Player_DrawHUD 에셋 저장이 기록됐다. 공유 에디터 단독 사용이 깨졌으므로 추가 입력/PIE 재시작을 멈추고 사용자에게 조율을 요청했다. 자기 editor observer_2는 해제했고 game observer_3은 PIE 종료로 이미 사라졌다. 다른 에셋 저장을 취소하거나 원래 Entry 맵으로 강제 전환하지 않았다. 이 작업은 C++/BP/D1을 수정하거나 에셋을 저장하지 않았다. 검사 도우미/증거/작업 기록만 추가했다.
-- 증거는 `Saved/Tests/Skill/WindowCoexist-20261016/Validation.json`, `UI-Flow.jsonl`, `Baseline-Slate.txt`, `Baseline.png`다. 실제 두 창 동시 표시·양방향 열기/닫기·교차 키 입력은 아직 미완료다. 다음은 단독 사용 확인 → 새 자기 PIE/GI와 관측 도우미 → 최초 클릭으로 뷰포트 포커스 → 창 선택 없이 K/I 연속 입력 검증이다. 기본 쿨타임/D1/운영 아이콘 데이터 등 다른 작업을 확대하지 않는다.
-
 ### 동시 창 입력의 PIE 재검증 완료 (2026-10-16)
 
-- 사용자 재개 후 에디터가 PID 24928로 바뀌어 MCP/Slate 참조를 새로 얻고 자기 testmap Standalone PIE를 시작했다. 루트 DLL은 전후 `44FD97DE79A5EF5366A266D929445DC9A712DB53C6BBC422337BF8F7D971FD2B`로 같았다. 첫 뷰포트 클릭 이후에는 키 사이에 Windows(select)를 호출하지 않아 UMG 포커스를 유지했다. Native MCP Slate 입력이며 직접 Toggle/클릭 핸들러 호출은 아니다.
 - K로 스킬창 → I로 인벤토리, I로 인벤토리 → K로 스킬창 양방향에서 두 창이 동시에 활성/Visible 상태가 됐다. 스킬 먼저 열기에서는 I로 인벤토리를 닫아 스킬을 남기는 순서와 X로 스킬을 닫아 인벤토리를 남기는 순서를 확인했다. 인벤토리 먼저 열기에서도 K로 스킬을 먼저 닫거나 I로 인벤토리를 먼저 닫는 두 순서가 통과했다. 남은 창이 있으면 커서/이동·시점 잠금이 유지됐고, 마지막 창을 닫으면 원래 커서 숨김/잠금 해제 상태로 돌아왔다. `Validation.json`의 15개 canonical check가 통과 기록이다.
 - 중간에 다른 Windows(select) 호출 후 UI 포커스가 사라진 실패와 초기 닫기 버튼 재시도, 선택적 B2 시작 실패가 `UI-Flow.jsonl`에 함께 있다. 이 3건을 성공으로 바꾸거나 전체 실행 무실패라고 보고하지 않는다. 앞 창 재활성화/뷰포트 포커스 후 연속 입력한 canonical 경로로 기능을 검증했다. 스킬 먼저→인벤토리에서 앞선 스킬을 K로 닫는 세부 조합(버튼 닫기는 통과), 두 창의 Escape 연속 닫기, 하드웨어 입력/네트워크 복제는 별도 미검증이다.
 - `BothOpen.png`는 현재 중앙 배치 때문에 스킬창이 아래 인벤토리를 가리는 화면이다. 객체의 동시 활성/Visible과 화면상 나란히 배치는 구분한다. 초기 위치 분리나 Z-order 개선은 이번에 구현하지 않았다. 나란히 이동한 스크린샷 시도 전에 01:42:37 KST 외부 StopPIE, 01:42:40 새 PIE가 실행됐다. 관측 도우미는 자기 세션 종료를 감지해 자동 해제됐으며 자기 editor observer_2만 해제했다(game observer_3은 이미 사라짐). 교체된 PIE는 종료/조작하지 않았다.
-- 증거: `Saved/Tests/Skill/WindowCoexist-20261016-Verified/Validation.json`, `UI-Flow.jsonl`, `BothOpen.png`. 이번 재개에서는 C++/BP/D1/에셋/DLL을 변경하거나 빌드하지 않았다. 핵심 동시 열기/입력 수명주기 수정은 현재 DLL에서 검증했으므로 변경 없는 재빌드를 다시 요구하지 않는다. 배치 개선을 할 경우 중앙 겹침을 다음의 별도 UI 과제로 다룬다.
 
 ### 동시 창의 Desired 초기 배치 분리 (2026-10-16)
 
@@ -443,18 +420,7 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - AddToViewport에 맞춰 전체 뷰포트 픽셀 크기를 UI DPI로 한 번만 나눈다. 독립 창의 크기가 화면에 근접하면 여백부터 줄이며, 너무 높으면 제목이 위로 잘리지 않도록 보정한다. 뷰포트 크기가 아직 없으면 좌우 앵커와 기본 여백을 사용한다. 화면이 두 창과 여백의 합보다 좁을 때의 겹침은 자동 축소/창 크기 변경으로 해결하지 않는다. 화면 크기 변경을 매 프레임 추적하는 레이아웃 관리자도 추가하지 않았다.
 - Z-order와 기존 render translation을 바꾸지 않아 제목 드래그 상태를 보존한다. 재열기에서는 현재 Desired 크기로 기본 슬롯 위치만 다시 적용한다. 스킬창 자체는 기존처럼 재생성되고 인벤토리 위젯은 기존처럼 재사용된다. 입력/등록/RPC·D1·BP·에셋은 이번 변경 대상이 아니다.
 - `ProjectRPG.Skill.UI.WindowPlacement.Geometry`와 `DesiredSlot`을 추가했다. 전자는 논리 좌표의 간격/좌우 정렬·정확한 크기/거대 창·미확정 뷰포트를, 후자는 authored 스킬창의 활성화 이후 앵커/Desired autosizing·960×640 크기·Z-order/translation 보존을 검사한다. `RPGWindowPlacement.cpp`, `RPGWindowPlacementTests.cpp`, `RPGSkillWindowComponent.cpp`, `RPGPlayerController.cpp` 개별 컴파일이 종료 코드 0이고 테스트 최종 보강 후 재컴파일도 0이다. 증거는 `Saved/Tests/Skill/WindowPlacement-20261016/Compile.log`, `CompileTests-Final.log`다. 앞선 두 CMD wrapper 호출은 인용부호 문제로 컴파일 실행 전에 실패했으며 통과 근거에 포함하지 않는다.
-- 신규 테스트는 아직 실행하지 않았으며 전체 DLL 빌드/핫리로드/렌더링 확인도 미완료다. 공유 UnrealEditor PID 8340 및 UnrealEditor-Cmd PID 1732를 읽기 전용으로 확인했을 뿐 조작/종료하지 않았다. 다음은 정상 빌드 후 신규 회귀 2개 실행과 자기 PIE에서 양쪽 열기 순서의 좌우 배치·드래그/재열기·작은 화면을 확인하는 것이다. 이전 동시 창 입력 검증을 새 배치 검증의 증거로 쓰지 않는다.
-
-- 후속 사용자 빌드 요청으로 정상 `Build.bat`를 직접 실행했지만 UBT의 AppData/Roaming 기본 설정 디렉터리 생성이 `UnauthorizedAccessException`으로 거부됐다. 종료 정리에서도 AppData/Local `Trace.uba` 쓰기가 20초 재시도 후 거부됐고 최종 종료 코드는 6이다. `Saved/Logs/SkillEditorBuild-20261016-Console.log`에 기록했다. 컴파일/링크에 도달하지 않았으며 루트 DLL은 01:52:52 KST/10,318,336바이트 그대로다. GUI PID 8340/33708과 Cmd PID 1732가 프로젝트 DLL을 로드 중인 것도 확인했지만 종료하지 않았다. 새 소스 오류로 진단하거나 빌드 성공으로 보고하지 않는다. 이후에는 관련 프로세스를 종료하고 사용자 일반 CMD에서 정상 빌드해야 하며, AppData/UBA 제한 우회 실험을 다시 늘리지 않는다.
-
-- 사용자 승인 후 DLL을 사용 중이던 PID 8340/1732의 이름·시작 시각·해당 모듈을 다시 확인해 종료했고 DLL 3개의 비변경 쓰기 열기 성공을 확인했다. 이후 사용자가 정상 빌드 성공/에디터 실행을 알렸다. 새 GUI PID 16092와 04:24:48 KST/10,345,472바이트의 루트 DLL SHA-256 `2A3DEF3F2675EC4700D0BE2B4C374AEED92624F22CC90DD57835CD9D98257E61`을 확인했다. 이 대화의 제한된 빌드 실행이 성공했다는 뜻은 아니다.
-- 별도 자기 NullRHI/격리 UserDir·Local DDC에서 신규 2개만 실행했다. `Geometry` Success, `DesiredSlot` Fail이며 후자는 960×640 크기 검사 2건만 실패했다(`Saved/Tests/Skill/WindowPlacement-20261016/Runtime/Automation.log`, `Runtime/Report/index.json`: succeeded=1/failed=1). 종료 코드 0이라도 전체 통과가 아니다. 초기 AutoSDK UBT의 AppData/Trace.uba 및 EOS 연결 오류는 선택 테스트 결과와 구분한다. 자기 Cmd PID 6284는 정상 종료했고 사용자 GUI를 종료/조작하지 않았다.
-- 실패 fixture는 `Window->TakeWidget()` 반환값을 즉시 버리고 있었다. UE의 `SObjectWidget` 소멸자는 NativeDestruct/ReleaseSlateResources를 실행하며 `ForceLayoutPrepass`/`GetDesiredSize`는 유효한 cached Slate widget을 필요로 한다. 실제 AddToViewport처럼 테스트 끝까지 `TSharedRef<SWidget>`를 유지하고 활성화 후 SlatePrepass를 수행하도록 테스트 cpp만 수정했다. `Runtime/CompileFixtureFix.log`에서 개별 컴파일 종료 코드 0이다. 운영 배치 구현·에셋·D1은 변경하지 않았으며 실행 중 DLL도 교체하지 않았다. 수정된 fixture의 전체 빌드/재실행은 아직 남아 있다.
-- GUI의 MCP 8000 포트는 닫혀 있어 실제 배치 검증을 시작하지 못했다. 사용자에게 에디터 콘솔 `ModelContextProtocol.StartServer`와 검증 중 단독 사용을 요청했다. 다음은 MCP 연결 후 양방향 열기/Desired 좌우 배치·드래그/재열기·작은 화면 확인이고, 후속 정상 빌드에는 fixture 수정을 포함해 `DesiredSlot`을 다시 실행한다. 이미 성공한 Geometry를 변경 없이 반복하지 않는다.
-
-- 이후 사용자가 실제 MCP 포트가 800번이며 아이템/인벤토리 작업이 같은 GUI를 사용 중이라고 알렸다. 800번 initialize 연결만 확인했고 에디터 tool/input/PIE 조작은 보내지 않았다. 설치 엔진 `FModelContextProtocolServer::StartServer`는 같은 인스턴스에서 다른 포트 시작 시 기존 서버를 중단하므로 포트 변경/재시작도 하지 않았다. 단독 UI 검증 대신 사용자 병행 요청 범위에서 전용 비렌더링 PIE를 사용했다.
-- `Scripts/Editor/VerifySkillWindowPlacementIsolated.py`를 추가했다. 전용 `-RPGSkillWindowPlacementProbe` 없이는 실행을 거부하고 자기 testmap PIE만 시작/종료한다. 별도 UserDir/DDC·Hidden·NullRHI로 실행했으며 MCP 서버는 시작하지 않았다(만약 자동 시작이 설정돼 있어도 충돌하지 않도록 포트 override만 8001). 네이티브 ShowWindow/ShowInventoryProjection 경로의 두 열기 순서, 장비/우편 전환, 인벤토리 재열기 등 5개 샘플에서 좌우 앵커/정렬, 자연 autosizing, Z-order, Desired 크기와 재사용을 확인했다. 스킬 960×640, 인벤토리 720×640, 장비 560×620, 우편 720×540이며 인벤토리의 직접 할당한 translation (15,25)이 재열기 후 보존됐다. 실제 드래그 입력을 보냈다는 뜻은 아니다.
-- `IsolatedPIE/Probe.log`의 `[RPG_SKILL_WINDOW_PLACEMENT]` 결과는 success=true/5샘플이다. 뷰포트 픽셀 크기가 0×0이라 화면상 비겹침/픽셀 위치/작은 창 렌더링은 검증하지 않았다. 증거는 `Saved/Tests/Skill/WindowPlacement-20261016/IsolatedPIE/Validation.json`에 정리했다. 자기 PID 6284(04:36:10 KST 시작)는 04:37:02 Exiting 기록 후 사라졌고 GUI PID 16092는 유지됐다. DLL 해시 `2A3DEF3F2675EC4700D0BE2B4C374AEED92624F22CC90DD57835CD9D98257E61`은 그대로다. 운영 코드/에셋/공유 800번 세션은 변경하지 않았다. 프로세스 종료 코드 자체는 수집하지 않았으며 성공 marker/검사 샘플과 실제 종료를 근거로 한다. C++ DesiredSlot fixture의 수정 후 재빌드/재실행은 아직 별도 남아 있다.
+- 정상 모듈의 회귀에서 위젯 구성 전에 접근하던 fixture를 보완했다. `Scripts/Editor/VerifySkillWindowPlacement.py`를 사용한 격리 PIE 5개 표본이 통과했다. 0×0 뷰포트라 실제 픽셀 배치와 작은 창 렌더링은 확인하지 못했다.
 
 ### 신규 스킬의 기존 BP HUD 쿨타임 알림 연결 (2026-10-13)
 
@@ -475,7 +441,6 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - HUD는 작업 전 이미 dirty였으며 기존 메모리 변경을 보존해 저장했다. 수정 전 디스크 사본은 `Saved/Tests/Skill/QuickSlot-20261013/Assets/`에 있고, 당시 unsaved 상태까지 포함한 백업은 아니다. 기존 아이템 셀 에셋 SHA-256은 전후 `49DD5DA0B3CB0138256E99FD1693D59CCEF1DD1ACFBC012EE2573E902DE60585`로 동일했다.
 - UHT 및 변경 production C++ 9개와 신규 테스트 파일의 개별 컴파일을 통과했다. 후속 컨트롤러 헤더 변경도 UHT로 갱신했다(`UHT-Resume.log`, 생성 파일 1개). `ProjectRPG.Skill.QuickSlot.HeldInputIdentity`, `DataDrivenBindings`, `RegistrationAndDrop`은 작성·컴파일했으나 아직 실행하지 않았다. 출력은 `Saved/Tests/Skill/QuickSlot-20261013/`에 있으며 전체 모듈 링크/핫리로드 성공으로 간주하지 않는다.
 - MCP의 `CompileWidgetBlueprint`에서 새 셀/HUD 모두 true였고, 저장 후 native property 조회로 3칸 타입/인덱스·창 드래그 false·Q/E/F의 신규 액션 연결·4개 패키지 저장 상태를 확인했다(`AssetConfiguration.log`). 배치 감사의 첫 시도는 is_dirty에 UObject 경로를 전달한 검증 코드 오류로 실패했고, 후속 전체 스키마 반복 조회는 응답이 끝나지 않아 자기 HTTP 클라이언트만 중단했다. 이후 직접 native 조회가 완료됐다. 콜드 로드·실제 드래그·키 입력·RPC/복제 성공을 뜻하지 않는다.
-- GUI PID 176은 11:26 빌드 DLL(`4929070DCC97A5747065E3F7EA423F87C5A9CAC664570A076B220F4ADA1BE9E3`) 이후 켜졌지만 마지막 입력 컨텍스트 코드는 그 뒤 수정됐다. 정상 빌드/재시작 후 3개 회귀 실행과 실제 드래그 등록→키 누름/유지/해제→이동/교환/우클릭 해제·쿨타임·키 재설정·클라이언트/서버 등록 검증이 필요하다. 공유 에디터/PIE를 강제 종료하거나 실행 중 DLL을 교체하지 않았다.
 
 ### 기본 스킬 아이콘의 조회 경로 일치 (2026-10-16)
 
@@ -485,7 +450,6 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 
 ### 8000번 GUI에서 초기 배치와 제목 드래그 확인 (2026-10-16)
 
-- 새 GUI PID 7944의 MCP 8000에 연결했다. 루트 DLL은 04:24 빌드 SHA-256 `2A3DEF3F2675EC4700D0BE2B4C374AEED92624F22CC90DD57835CD9D98257E61` 그대로이고 로드된 LiveCoding 패치도 없어 새 아이콘 수정/테스트 수명주기 수정은 미반영 상태다. 해당 회귀를 구형 DLL에서 반복하지 않았다. 깨끗한 Entry/PIE 없음 확인 후 testmap의 자기 Standalone Floating PIE만 시작했다.
 - 기존 관측 도우미와 Native Slate 입력을 사용했다. K→I로 열린 두 창은 실제 1280×720 화면에서 좌우에 겹치지 않았다(`Saved/Tests/Skill/WindowPlacement-20261016/GUI/BothOpen.png`). 첫 Drag 호출은 true를 반환했지만 위치가 안 바뀌었다. 제목 Click 후 Drag에서는 INVENTORY 제목의 화면 좌표가 (1122,352)에서 (1034,332)로 변했다. 이는 실제 Native Slate 라우팅 결과이며 하드웨어 마우스 검증은 아니다.
 - 드래그 뒤 I/I 입력 후 좌표는 같았지만 관측 로그에서 창 비활성화/재활성화는 확인되지 않았다. 따라서 재열기 위치 보존 성공으로 처리하지 않는다. 앞선 observed_03/04의 실제 닫기/재열기는 드래그 전에 일어난 것이다. 마지막 스크린샷은 0바이트여서 제외·제거했고, AfterReopen.png 역시 첫 드래그가 이동하지 않았던 경로의 화면이다. 증거/한계는 GUI/Validation.json에 정리했다. 자기 도우미와 observer_1, PIE를 정리했고 testmap dirty=false를 확인한 뒤 Entry로 복원했다. C++/BP/에셋/DLL은 변경하지 않았다. 다음 정상 빌드 후 아이콘 및 수정된 두 회귀, 드래그 후 실제 재열기만 묶어서 확인한다.
 
@@ -494,27 +458,16 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 사용자 정상 빌드 후 GUI PID 26880에서 18:47:26 KST 루트 DLL(SHA-256 `B11ADAC5F1E88A4381ED164A5B6BEBF2CA52620D04343670E80A4C12ABAED127`) 로드를 확인했다. MCP 8000의 Automation에서 변경된 `RegistrationAndDrop`·`WindowPlacement.DesiredSlot`만 실행해 passed=2/failed=0, errors=[]였다. 전자의 미소유/모호한 등록 거부 경고 1건은 기존 음성 테스트 출력이다. 이전의 전체 빌드·fixture 미반영 상태는 해소됐으며 이 대화가 정상 빌드를 실행해 성공시켰다는 뜻은 아니다.
 - 자기 testmap Standalone PIE에서 기존 관측 도우미·Native Slate 입력을 사용했다. AssultBlade/JumpSmash/WhirlWind의 목록 아이콘이 실제 표시됐다. ChargeSlash는 기존 DT 행과 Definition 아이콘이 모두 None임을 읽기로 확인했으며 임의 아이콘이나 D1/데이터 에셋을 변경하지 않았다. 퀵슬롯 Drag가 true를 반환했지만 실제 등록/아이콘 렌더링은 확인하지 못했으므로 성공이나 제품 결함으로 판정하지 않는다.
 - INVENTORY 제목이 드래그 전 (1122,352)에서 (929,386)으로 이동했고, I 입력의 실제 비활성화/숨김(`observed_04`)과 재활성화/표시(`observed_05`) 후에도 (929,386)이었다. 드래그 후 재열기 위치 보존은 이번에 확인했다. 증거/스크린샷은 `Saved/Tests/Skill/PostBuild-20261016/Validation.json`, `Icons-And-Windows.png`, `After-Drag-Reopen.png`다. 하드웨어 입력·모든 창/모든 해상도 검증을 뜻하지 않는다.
-- 같은 콘솔에서 다른 아이템 작업의 read-only Check.py가 실행된 것을 10:02:33 UTC 로그로 감지했다. 추가 UI 입력을 중단하고 자기 observer_1/PIE만 정리했으며 기존 관측 도우미의 자동 정리 로그와 testmap dirty=false를 확인한 뒤 Entry로 복원했다. 사용자 에디터/MCP는 유지했다. C++/BP/에셋/DLL 변경·새 probe/별도 실행 환경 추가·추가 빌드 없이 이번 검증을 마쳤다. 다음 GUI 검증은 단독 입력 시간을 조율한 뒤 퀵슬롯 아이콘부터 진행하고 성공한 두 회귀·창 배치/드래그는 반복하지 않는다.
 
 ### 퀵슬롯의 실제 아이콘 렌더링 확인 (2026-10-16)
 
-- 사용자가 기존 아이템용 인증 PIE 종료를 명시적으로 승인했다. GUI PID 26880/MCP 8000의 해당 PIE만 종료하고 같은 testmap에서 비인증 Standalone Floating PIE(`BP_RPGGameInstance_C_3`)를 시작했다. 에디터·별도 서버 프로세스·계정/백엔드 데이터는 변경하지 않았다.
 - Native Slate의 T 입력으로 기존 무기 장착 경로를 실행해 ASC의 public GetAllAbilities가 16개를 반환함을 확인했다. 별도 GiveAbility/Definition 교체 없이 목록 아이콘을 Q/E/F로 드래그했다. 초기 true 반환만으로 등록을 판정하지 않았고, 게임 창/원본 아이콘에 포커스한 후 Q=AssultBlade/E=JumpSmash/F=WhirlWind 및 나머지 5칸 None을 읽기로 확인했다. `Registered-QEF.png`에서 세 퀵슬롯 아이콘이 실제 표시됐다. `Registered-Q.png`는 등록 확인 전 캡처이므로 성공 증거에서 제외한다.
-- 증거는 `Saved/Tests/Skill/QuickSlotIcons-20261016/Validation.json`이다. 하드웨어 입력·원격 RPC/소유자 복제·유지 입력/재매핑 검증은 아니며 ChargeSlash의 원래 누락된 아이콘 데이터는 유지했다. Python의 라이브러리 별칭/보호된 spec 배열 접근 실패는 제품 결함이 아니며 public API와 기존 인스턴스 읽기로 확인했다. 새 도구/실행 환경·C++/에셋/D1 변경이나 재빌드/성공 회귀 반복은 없다. 자기 observer_3/PIE를 정리했고 원래 testmap은 dirty=false, 에디터/MCP/서버 프로세스와 DLL 해시 `B11ADAC5...`는 유지했다.
-
-### 유지 입력 검증의 중단 체크포인트 (2026-10-16)
-
-- 자기 Standalone PIE(`BP_RPGGameInstance_C_4`, 비인증)에서 E=Charge/F=WhirlWind를 등록하고 기존 API를 사용했다. MCP PressKey는 down/up을 한 번에 보내므로 유지 입력을 증명하지 못한다. Python에서 만든 FInputActionValue는 Break 결과가 0이라 해당 시도를 제외했다. 이후 엔진에 원래 있는 `Input.+key`/`Input.-key`와 메모리 안의 임시 틱 관측만 사용했으며 영구 검증 파일/프레임워크는 추가하지 않았다.
-- 원본 ChargeSlash의 AbilityTags가 `Player.Ability.IdentitySkill`이고 기본 CanActivateAbility가 `Player.Status.Rage.Active`를 요구한다. 일반 상태에서 몽타주가 없는 것을 퀵슬롯 유지 입력 실패로 판단하거나 이를 통과시키기 위해 원본/D1/상태를 변경하지 않았다. WhirlWind는 Default→Toggle 재생과 마나 차감까지 관측했지만 입력 해제 후 종료·UI 열기/재매핑 시 해제를 확정하지 않았다. 첫 F 시도는 Zen 복구 정지로 예약 해제가 약 6초 늦어 시간 판정에서 제외했다. 보호된 GAS 필드 접근도 지원되지 않았으며 이를 제품 결함으로 보고하지 않는다.
-- 사용자의 중단/재개 사이에 PIE가 종료됐다. 재개 시 MCP의 Windows=[]와 GUI PID 26880의 MainWindowHandle=0/PIE=false를 확인해 추가 입력을 중단하고 자기 observer_4만 해제했다. 마지막 임시 관측은 자동 해제 구간을 지났고 PIE도 종료돼 테스트 입력이 남은 플레이 세션은 없다. 별도 Cmd PID 9152와 GUI 프로세스는 임의 종료하지 않았다. 다른 작업의 `WBP_InputMappingRow` 저장 실패 로그도 별도 이슈로 유지했다. 소스/에셋·입력 설정 저장·재매핑·DLL 변경·추가 빌드는 없으며, 유지/해제와 재매핑은 여전히 미검증이다.
 
 ### WhirlWind 유지·해제와 UI/런타임 재매핑 해제 확인 (2026-10-17)
 
 - GUI PID 25656/MCP 8000의 원래 Entry가 깨끗하고 PIE가 없음을 확인한 뒤 자기 비인증 testmap Standalone PIE를 사용했다. 02:08:52 KST 루트 DLL `95D55E1FAAF59FC0CC9286A9382D5D46E490298B03D607259E743BFA0066DBFE`는 03:04:59 에디터 시작 전에 빌드됐고 base 모듈만 로드돼 있었다. 정상 빌드는 이 대화가 실행한 것이 아니다. OS MainWindowHandle=0이어도 MCP Windows에는 에디터가 있었으므로 전자를 GUI 부재의 단독 근거로 사용하지 않았다.
 - 기존 T 장착/드래그 경로로 WhirlWind를 F에 등록했다. Python FInputActionValue나 보호된 GAS 필드 대신 엔진의 기존 Input.+key/-key, 게임 시간 기준 임시 메모리 틱 콜백, InputKeyDown/몽타주/섹션 및 public GetActiveSkillTargetResult를 읽었다. 활성 타깃 스냅샷은 EndAbility에서 Reset되므로 시전 관측과 종료 확인을 구분할 수 있다. F 유지 시 Default/타깃 유효, 키 해제 뒤 몽타주 없음/타깃 무효를 확인했다.
 - F를 계속 주입한 상태에서 기존 SkillWindowComponent.ShowWindow를 호출하자 End 섹션으로 이동한 뒤 스냅샷이 초기화됐다. UI가 열린 상태에서 키가 다시 down으로 관측돼도 스킬은 재활성화되지 않았다. 실제 K/옵션 위젯 제스처나 하드웨어 입력을 검증한 것으로 확대하지 않는다.
-- CustomKeyMappings 원본 0행을 메모리에 보관하고 임시 F→F10 행을 통해 public UpdateInputMappings의 save=false 경로를 실행했다. F가 down인 채 바인딩이 F10으로 바뀌면서 End→종료됐고, 기존 F 해제 뒤 F10으로 별도 시전/해제가 성공했다. F로 원복하고 원래 배열을 복원했으며 SaveSettings는 호출하지 않았다. GameUserSettings.ini SHA-256은 전후 `1259F3127AE236A70AB5AB1D849214BF332902CAB601C0430208C887CA03FC76`로 동일했다.
-- 증거는 `Saved/Tests/Skill/HeldInput-20261017/Validation.json`의 8개 상태 확인과 원시 타임라인이다. 새 자동화 테스트 8개를 실행했다는 의미는 아니다. 다른 시전 타입·ChargeSlash 폭주 조건·옵션 UI 저장·실제 물리 키·원격 RPC/소유자 복제는 별도 범위다. 임시 입력 F/F10·콜백·콘솔 전역변수·자기 observer_1/PIE를 정리하고 testmap dirty=false 확인 후 Entry로 복원했다. C++/BP/에셋/D1·DLL 변경이나 새 영구 검증 도구·추가 빌드·성공 회귀 반복은 없다. 다음은 퀵슬롯 등록의 소유자 RPC/복제 확인이다.
 
 ### 퀵슬롯의 캐릭터 상태별 아이콘 연결 (2026-10-19)
 
@@ -589,21 +542,12 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 
 후속 완료: 사용자가 다시 Q/E에 JumpSmash/WhirlWind를 등록한 뒤 찬 슬롯끼리 스왑했고 08:01:39 UTC에 서버/소유자 모두 Q=WhirlWind, E=JumpSmash로 기록됐다. 이로써 등록 2개·빈 F로 이동·F/E 해제·찬 Q/E 스왑의 고유 6개 확인 항목을 마쳤고, owner 복제 업데이트 8회 모두 서버=소유자 및 다른 네 replica의 빈 배열 유지를 독립 비교했다. 아래 스왑 입력 대기는 끝났다. 최종 증거 `QuickSlotWire-20261025-1649/Validation.json`, 로그 `Project_RPG-backup-2026.10.25-08.05.08.log`의 SHA-256은 `8DEADD85CEFEB96DEBBC9AABEB1D0E54E017F8894A87608D254806B5960172B8`다.
 
-원래 테스트 PIE는 08:02:14 UTC 이미 외부 종료돼 수동 cleanup의 IsValid가 만료된 Python wrapper 변환에서 실패했다. 다른 월드를 읽거나 종료하지 않았고 Entry/Standalone 1명/절전 true·observer_1 해제를 복원했다. 뒤이어 원 GUI PID 5384가 08:05:08 UTC 정상 종료돼 남은 Python 상태와 임시 관측 객체도 소멸했다. 현재 GUI PID 31512는 17:05:48 KST 시작해 실행 중이며 이 작업이 종료/재시작하지 않았다. 새 세션은 읽기만으로 Entry/PIE=false·기본 PlaySettings/절전 true와 GameUserSettings 해시 동일을 확인했다. 운영 코드/에셋 변경·새 빌드는 없고 지연·손실/예측 거부·Listen Server·모든 스킬별 원격 등록·비소유자 쓰기 공격으로 검증 범위를 확대하지 않는다.
-
-- GUI PID 5384의 자기 dedicated server+실제 클라이언트 2개 PIE를 구성했다. 기존 무기 데이터 전체를 기준으로 서버 플레이어 둘에게 각각 9개를 부여했고 Client 1의 네 스킬 인스턴스가 유일하게 복제된 것을 확인했다. 슬롯 설정 RPC를 스크립트/MCP로 보내거나 서버 슬롯 배열/OnRep을 직접 바꾸지 않았다.
-- 사용자의 실제 마우스 입력 뒤 owner 256의 JumpSmash Q 등록, WhirlWind E 등록, JumpSmash Q→빈 F 이동, F 해제, E 해제의 다섯 owner OnSkillSlotChanged 관측에서 서버/소유자 8칸 배열이 동일했다. Client 2의 owner 256 mirror와 변경하지 않은 owner 257의 서버/두 클라이언트 replica는 각각 8칸 빈 상태를 유지했다. read-only 스냅샷은 `Saved/Tests/Skill/QuickSlotWire-20261025-1649/Validation.json`에 보존했다. 입력 가드 안의 도구 호출로 받은 결과가 아니라 실제 클라이언트 입력의 서버 반영·소유자 복제 근거다.
-- 요청했던 찬 Q/E 슬롯끼리 교환은 아직 미관측이다. 사용자에게 JumpSmash/WhirlWind를 Q/E에 등록한 뒤 Q→E 교환을 부탁했고, 자기 PIE와 읽기 전용 delegate 1개·observer_1을 의도적으로 유지 중이다. 상태 키 `__main__._rpg_quickslot_wire_20261025`의 월드 동일성부터 검사하고, 확인 뒤 자기 상태와 PlaySettings/절전/Entry 맵만 복원한다. 새 코드/에셋/빌드는 없다.
-- 설정용 긴 MCP 요청은 HTTP 응답 60초 제한을 넘겼으나 에디터에서 완료돼 07:53:05 UTC 입력 준비 로그와 이후 정상 baseline을 확인했다. 중복 요청/엔진 수정/우회 도구는 만들지 않았다. 루프백 정상 조건의 이번 범위를 지연/손실·예측 거부나 Listen Server 피해/연출, 모든 스킬별 원격 등록/비소유자 쓰기 공격 검증으로 일반화하지 않는다.
-
 ### 2026-10-25: 발밑 지점의 로컬/서버 판정 정합성 수정
 
 후속 완료: 공유 정상 빌드의 정책/테스트 obj가 각각 16:37:54/16:37:57 KST이며 링크 응답에 두 객체가 포함됐다. 루트 DLL/target은 16:40:31 KST(12,982,272바이트, SHA-256 `1C15E09A2EFD3CCD64DF4C51EF12A298FB9CE2A4C7A528670491C6B16B354CAC`), GUI PID 5384는 16:40:41 시작이다. 이 턴의 새 빌드나 핫리로드 없이 MCP에서 아래 새 테스트 두 개만 실행해 07:44:58 UTC에 모두 Success, passed=2/failed=0/skipped=0, errors=[]/warnings=[], 총 1.201초를 확인했다. 기존 `GroundTargeting-20261025-1614/Validation.json`과 `RuntimeResults.json`에 실제 결과를 보존했다. isolated world/ASC 통합 테스트이지 실제 마우스/키보드·원격 RPC·운영 지점 스킬 플레이 검증은 아니다. Entry/PIE=false와 기존 GameUserSettings 해시를 유지했고 GUI를 종료하지 않았다. 아래 개별 컴파일/정상 빌드 대기는 당시 상태이며 현재 추가 빌드는 필요 없다.
 
 - `GroundPoint::ResolveTarget`은 타깃과 시전자의 수평 좌표가 같으면 시전자 전방을 보조 방향으로 사용하지만 `ValidateReplicatedTarget`은 바닥 재투영 뒤 같은 입력을 거부했다. 서버에 같은 전방 보조 규칙만 추가했다. 제출된 임의 벡터로 덮어쓰지 않고 서버 actor의 방향을 사용하며 기존 공통 사거리/조준/위치 오차 검사와 바닥 검사, 마지막 무효 방향 검사는 유지한다. SoftTarget 등 다른 정책은 변경하지 않는다.
 - 기존 `RPGSkillRuntimeSpecTests.cpp`의 isolated world/ASC fixture를 재사용해 `ProjectRPG.Skill.Integration.GroundPointServerConsistency`(실제 충돌 바닥, 발밑 지점의 일치, 범위 초과 및 소실된 바닥 거부)와 `GroundReleaseFailureCancels`(충돌 바닥 위 실제 차지→바닥 제거→ASC release, GAS Cancelled 이벤트, 이전 조준/몽타주/타이머 정리 및 커밋된 쿨타임 유지)를 추가했다. 새 도구/프로브/테스트 프레임워크나 운영 API는 추가하지 않았다.
-- 기존 Editor 응답 파일과 MSVC 14.44.35207로 정책/테스트 CPP 각각 격리 컴파일 종료 코드 0을 확인했다. 출력은 `Saved/Tests/Skill/GroundTargeting-20261025-1614/`에만 두었고 공유 Intermediate obj와 루트 DLL은 덮어쓰지 않았다. 루트 DLL SHA-256 `AA9520E7D918279A259B996CEA29FDE9BFED5EA96FF0A4B3E86880BFF4828332`는 변하지 않았다. **전체 빌드/핫리로드/새 테스트 실행이나 실제 원격 판정 통과를 뜻하지 않는다.** 다음 정상 Editor 빌드/재시작에 포함한 뒤 이 두 테스트만 실행한다.
-- 앞선 GUI 준비는 임시 Definition의 EditDefaultsOnly 설정 거부, 기존 타입이 초기화된 InstancedStruct JSON import의 타입 보존, 메모리 Python 클래스의 Ability 인스턴스 기본값 전달 실패로 중단됐으며 플레이 검증 성공은 0개다. 운영 Definition·BP·몽타주를 고치거나 엔진 도구를 수정하지 않았다. 자기 PIE/상태/observer_2를 정리하고 Entry·절전 true·GameUserSettings 해시와 두 운영 Definition의 파일 해시 유지를 확인했다. 메모리 검사 클래스의 참조/태그/몽타주는 비웠고 현재 에디터에서 실행되지 않는다.
 - 기록과 컴파일 근거는 `Saved/Tests/Skill/GroundTargeting-20261025-1614/Validation.json`, `Compile-Policy.log`, `Compile-Tests.log`다. D1/Gladiator·아이템/백엔드는 그대로이며 실제 네트워크/백뷰 플레이·아이콘/운영 기획과 사용자 보류 콤보 경계는 미완료 상태를 유지한다.
 
 ### 2026-10-25: 전체 무기 데이터 등록 확인과 잔여 검증의 중단 원인
@@ -614,32 +558,24 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 증거는 `Saved/Tests/Skill/AllSkillRegistration-20261025-1534/Validation.json`과 `Saved/Logs/Project_RPG-backup-2026.10.25-06.39.22.log`(SHA-256 `BD08C6E765764828226F04BED54C7B227635F5A00778ACBB084AD05C65F1B507`)다. 해당 GUI PID 9168은 06:39:22 UTC 정상 종료됐고 다음 GUI PID 10744에서는 Entry/PIE=false/절전 true 및 기존 GameUserSettings 해시 동일을 읽었다. 이전 세션의 actor/observer를 새 세션에서 재사용하지 않았다.
 - 잔여 지연/손실 확인은 기존 `Run-IrisMultiClientTest.ps1`의 `-SkipBuild -ClientCount 2 -Port 17791 -TimeoutSeconds 120 -VerifySkillTripods -PacketLagMinMs 80 -PacketLagMaxMs 120 -PacketLossPercent 2`로 시도했다. 서버가 사용자 캐시 경로의 쓰기 거부와 writable DDC node 없음으로 초기화 중 종료됐고 클라이언트는 시작되지 않았다. 네트워크 통과는 0개이며 권한/캐시 우회나 도구 확장을 만들지 않았다. 로그 `Saved/Logs/IrisMultiClient/20261025-154900/Server.log`, SHA-256 `9D1CC93774CFAC11BAE9175E618C69068291B5ACBCFCC4BF92B25458E76EE706`다.
 - GUI의 지점 조준/실패 해제 취소는 임시 Definition 인스턴스 설정까지만 시도했다. Python의 EditDefaultsOnly 설정 거부 뒤 06:52:29 UTC 공유 PIE가 외부에서 끝났고 복구 스크립트는 월드 존재 검사에서 멈췄다. 이후 native 설정은 객체 해석 단계에서 거부됐으므로 운영 에셋/종료된 actor 쓰기는 적용되지 않았다. 성공한 지점 테스트로 세지 않고 임시 상태/콜백도 export되지 않았다. 새 PIE를 재차 열지 않았다.
-- `Saved/Tests/Skill/RemainingResume-20261025-1549/Validation.json`에 두 중단 원인을 기록한다. 다음은 공유 에디터 단독 사용 조율과 DDC 쓰기가 가능한 기존 실행 환경에서 미완료 범위만 이어가는 것이다. 원격 퀵슬롯 RPC/소유자 한정 복제·예측 거부 보정·Listen Server 피해/연출 중복, ChargeSlash 기본 아이콘 선택 및 추가 운영 기획, 사용자 보류 콤보 경계는 완료로 세지 않는다. 이 범위의 운영 코드/에셋/빌드 변경은 없다.
 
 ### 2026-10-25: 전체 스킬 등록 계약과 임시 부여 구성의 구분
 
 - 사용자 직접 드래그 뒤 다른 스킬도 등록돼야 한다는 요청에 현재 코드를 확인했다. 드래그는 각 슬롯 ViewModel의 SkillTag를 사용하고 공통 조회는 Definition의 식별자와 유일한 부여 Spec을 찾는다. 특정 스킬 이름/슬롯/시전 타입별 등록 분기는 없다. 서버의 미부여·중복 grant 거부는 유지한다.
 - MCP 읽기로 `BP_PlayerWeapon.PlayerWeaponData.SpecialWeaponAbilities`에 운영 AssultBlade, JumpSmash, ChargeSlash, WhirlWind 4개가 모두 있는 것을 확인했다. 직전 네트워크 fixture에서는 검증 준비용으로 AssultBlade/ChargeSlash만 직접 부여했으므로 다른 두 스킬은 등록 자격이 없었다. 이를 제품의 단일 스킬 하드코딩으로 오인해 C++ 분기나 무조건 등록 허용을 추가하지 않았다. 다음 런타임 부여 구성은 기존 무기 데이터에 맞춰야 하며, 4개 등록의 실제 입력 확인을 끝낸 것으로 보고하지 않는다.
-- 사용자 입력 후 PIE가 이미 종료돼 현재 서버/비소유자 Actor 조회를 즉시 중단했다. 보존된 Python 순수 데이터인 owner 알림 16개에는 playerId 256의 첫 8개(Q=AssultBlade)와 다음 8개(Q=AssultBlade/E=Charge)가 기록됐다. 직접 OnRep/클라이언트 슬롯 대입을 하지 않은 상태에서 받은 소유자 알림 증거이지만, 사후 서버·비소유자 배열을 확보하지 못했으므로 전체 네트워크 검증 합격으로 올리지 않았다.
-- `Saved/Tests/Skill/QuickSlotRPCResume-20261025-031315/Validation.json`에 이 구분과 캐시 알림·운영 부여 데이터를 기록했다. 자기 PIE는 사용자가 종료한 상태여서 새 실행/추가 입력을 하지 않았고, 자기 delegate/Python 상태/observer를 정리한 뒤 원래 Entry 맵·Standalone/1명·절전 true를 복원했다. GameUserSettings 해시도 기존과 동일하다. 이번에는 source/에셋/D1 변경이나 재빌드가 없다. 아래의 ‘사용자 입력 대기를 위해 PIE 유지’는 이전 상태다.
 
 ### 2026-10-25: RPC 방어 반영·회귀 통과와 MCP 공통 가드 제한
 
-- 재개 시 최신 공유 산출물의 production 객체(02:59:07), 회귀 객체(03:03:06), 프로젝트 DLL 링크 응답의 두 객체 포함, 루트 DLL(03:04:00 KST, 13,032,960 bytes, SHA-256 `2260B6CDEAC63DD0C199B7AD2999ECA677BCD575B3C879E0178D645EE49E683B`), 이후 시작한 GUI PID 31408을 확인했다. UHT 헤더의 GENERATED_BODY도 최신 28행이다. 이 턴에서 새 빌드를 실행한 것은 아니며 같은 변경의 재빌드는 요구하지 않았다.
 - 유휴 에디터에서 MCP Automation으로 추가 회귀를 포함한 `ProjectRPG.Skill.QuickSlot.RegistrationAndDrop`만 실행했다. Success/1 passed/0 failed/errors=[]/0.061초이며 미소유·모호한 스킬 거부 경고 1개는 기존 의도된 음성 케이스다. 이전 컴파일 차단/회귀 미실행 기록은 해소됐고 에디터 가드의 클라이언트 요청은 슬롯 보존·정상 반환했다. 실제 RPC 전송 검증과는 별개다.
 - 자기 dedicated server+client 2개의 PIE에서 서버에 운영 AssultBlade/ChargeSlash만 부여하고 두 클라이언트의 grant 복제와 서버/소유자/비소유자 슬롯의 빈 baseline을 읽기로 확인했다. Python 클라이언트 상태 변경 요청을 사용하지 않고 네이티브 Slate Drag로 Client 1의 실제 SkillIcon→Q 입력을 보냈으나 상태는 변하지 않았다. 네트워크 성공으로 세지 않았다.
 - 조사 결과 MCP 공통 `ModelContextProtocolToolLibrary.cpp:307` 및 비동기 `ModelContextProtocolToolAsyncAction.cpp:305`도 각 도구 호출에 FEditorScriptExecutionGuard를 적용한다. 따라서 네이티브 Slate 입력도 호출 스택 안에서 동기 실행되면 RPC를 로컬 처리하며 수정된 권한 검사가 이를 차단한다. 일반 게임플레이 드래그/네트워크 장애로 단정하거나, 다시 Python/OnRep/서버 직접 대입으로 검증을 대체하지 않는다. 엔진/프로덕션 도구·새 프레임워크는 추가하지 않았다.
-- 실제 마우스 입력 한 번을 받아 관측하기 위해 자기 PIE를 유지했다. Client 1 `_C_1`/playerId 256/w7에서 AssultBlade→Q를 직접 드래그하고, Client 2 `_C_2`/playerId 257/w8의 비소유자 미노출과 서버 결과를 기존 read-only snapshot으로 비교한다. 상태 `__main__._rpg_quickslot_ui_rpc_20261025`, observer_1과 read-only delegate 바인딩만 남아 있고 tick callback/예약된 클라이언트 요청은 없다. Python record 함수는 상태를 읽고 기대값·결과를 기록할 뿐 RPC/OnRep을 호출하지 않는다.
-- 증거는 `Saved/Tests/Skill/QuickSlotRPCResume-20261025-031315/Validation.json`/Client1-before.png다. 새 회귀는 통과했으나 이 실행의 네트워크 통과 항목은 아직 0개다. 입력 대기로 종료 정리도 pending이다. 완료/중단 시 자기 PIE의 동일성 확인 후 delegate/전역 상태/observer를 정리하고 Entry 맵·Standalone/1명·절전 true를 복원한다. 현재 테스트 설정은 Client/2명·절전 false이며 임의 전체 설정 파일 복원이나 다른 창/세션 종료는 하지 않는다.
 
 ### 2026-10-25: 퀵슬롯 RPC 에디터 로컬 실행의 재귀 방어
 
 - 다음 작업으로 MCP 8000의 유휴 에디터 PID 2132에서 자기 dedicated-server PIE+클라이언트 2개를 시작했다. `_C_11/_C_12/_C_13`과 서버 Authority·두 소유 Pawn AutonomousProxy, 서로의 Simulated 복제본을 확인했다. 서버에 운영 AssultBlade/ChargeSlash만 fixture로 부여했고 서버/소유자/비소유자 슬롯의 빈 baseline까지 확인했다. 에셋/CDO/서버 보안 기본값은 변경하지 않았다.
 - 첫 클라이언트 등록 요청에서 `EXCEPTION_STACK_OVERFLOW`가 발생해 에디터가 종료됐다. `SetSkillSlot→Server_SetSkillSlot→Server_SetSkillSlot_Implementation→SetSkillSlot`이 반복됐으며 등록·이동·교환·해제·거부 검증의 통과 수는 0개다. Python의 `PyUtil.cpp:644`는 ProcessEvent에 `FEditorScriptExecutionGuard`를 적용하고 UE `Actor.cpp:5467`는 이 가드에서 모든 RPC를 로컬 실행한다. 따라서 이번 경로는 실제 네트워크 RPC의 유효한 검증 수단이 아니었으며 일반 게임플레이 전송 오류로 확대 해석하지 않는다.
 - 확인된 로컬 재진입 취약점만 최소 수정했다. 기존 세 RPC 구현에서 Owner/Authority를 확인한 다음 기존 요청 메서드를 호출한다. 서버의 미소유/모호한 grant 거부·교환/이동·아이템 ID 검증·OwnerOnly 복제는 바꾸지 않았다. 같은 구조의 스킬 등록·아이템 등록·해제를 모두 막되 기존 아이템 정책은 유지했다. 기존 RegistrationAndDrop 회귀에 EditorScriptExecutionGuard 아래 AutonomousProxy/SimulatedProxy의 요청이 기존 슬롯을 보존하는 검사를 추가했다. 새 테스트 프레임워크/도구/UCLASS나 엔진/생성 파일 변경은 없다.
-- 기존 컴파일 응답의 출력만 Saved로 분리한 production `QuickSlotComponent.cpp` 컴파일은 종료 코드 0이다. 회귀 cpp는 현재 사용자 변경의 `RPGQuickSlotWidget.h` 28행과 오래된 생성 헤더의 26행 불일치 때문에 실패했으며 정상 UHT/전체 빌드가 필요하다. 이 부차적 컴파일 실패를 이번 권한 방어 코드의 실행 실패로 세거나, production 객체 컴파일을 전체 DLL/회귀 성공으로 보고하지 않는다. 기존 AppData/UBA 권한 실패 조합을 재시도하지 않았다.
-- 결과는 `Saved/Tests/Skill/QuickSlotRPC-20261025-022412/Validation.json` 및 크래시 디렉터리 `UECC-Windows-8556BD964C27BD58D9FF6DBE9E6A179B_0000`에 있다. 에디터 강제 종료/재실행·에셋 저장은 하지 않았다. 프로세스 종료로 임시 Python/callback/fixture 메모리는 소멸했고 디스크 PlaySettings는 기존 Standalone/1명/one-process/별도 서버 false, GameUserSettings 해시는 이전과 동일하다. 새 에디터에서 Entry 맵/절전 설정을 다시 확인해야 한다.
-- 다음은 정상 Editor 빌드/UHT 갱신과 추가 회귀 실행 후, Python의 클라이언트 UFUNCTION 호출이 아니라 에디터 스크립트 가드 밖의 실제 게임 입력으로 RPC를 확인하는 것이다. 직전 Standalone 12항목의 통과와 이번 미완료 네트워크 확인을 구분한다.
+- 빌드 반영과 회귀 결과는 앞의 RPC 방어 항목을 참조한다.
 
 ### 2026-10-25: 현재 빌드 반영·운영 변형 시전과 UI 가독성 확인
 
@@ -651,62 +587,16 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 - 운영 콤보는 키 유지 시 `AM_AssultBlade_Combo`의 AssultBlade→JumpSmash(관측 약 0.50초), 조기 해제 시 첫 섹션에서 종료, 해제 후 새 누름/해제의 버퍼 입력 시 2타가 정상이다. 마지막 타격 이후 키 유지가 전체 스킬을 재시전하지 않았다. 각 canonical AssultBlade 변형에서 1초 GE 하나만 관측했고 원형 게이지와 GAS 잔여 비율의 최대 오차는 0.097 미만으로 기존 0.1초 갱신 주기 안이었다. 만료 후 Collapsed였다. 조기 해제 케이스는 정밀 Notify 직전 경계 검증이 아니다.
 - ChargeSlash는 Definition의 실제 태그 `Player.Ability.Skill.Charge`를 사용한다. 테스트 준비에서 이름을 추측한 `...ChargeSlash` 태그가 비어 시전하지 못했던 세 케이스는 준비 실패로 구분하며 제품 오류/통과로 세지 않는다. 실제 Definition 태그로 다시 준비해 기본 Prepare→Loop→Attack, 즉발 옵션의 Attack 직접 시작, 키 유지 시 반복 없음, 쿨타임 중 슬롯 해제의 즉시 게이지 숨김을 확인했다. 두 슬롯의 MID는 서로 다르고 E 시전은 Q 게이지를 표시하지 않았다. 폭주 Active 태그만 자기 일회용 authority PIE에 임시 제공했으므로 실제 폭주 자원/활성화 플레이 검증은 아니다.
 - 운영 AssultBlade 차지 중 제어 yaw를 8.75°→68.75°로 변경한 뒤 키를 해제했다. 유효 타깃 결과의 조준/캐릭터 yaw는 68.75°로 갱신됐고 제어 yaw도 유지돼 공격이 카메라를 끌어돌리지 않았다. 이는 실제 SoftTarget의 타깃 없는 카메라 폴백 경로이며 타깃 잠금/지점 지정/원격 예측 검증으로 일반화하지 않는다.
-- 첫 자기 PIE `_C_9`에서는 MCP 호출 없이 레벨/선택이 변경되고 세션도 외부 종료돼 결과를 정식 통과 근거에서 제외했다. 뒤의 `_C_10` canonical 결과와 구분한다. 네트워크용 DamageTarget은 명령행 opt-in 없이는 초기화하지 않으므로 이를 무리하게 재사용하거나 새 검증 프레임워크를 추가하지 않았다. 기존 네트워크 스크립트/Tripod probe도 퀵슬롯 등록 RPC를 직접 검사하지 않으므로 기존 합격을 새 등록 RPC의 합격으로 보고하지 않는다.
-- 증거와 정리 상태는 `Saved/Tests/Skill/Completion-20261025-012146/Validation.json` 및 현재 로그의 `RPG_SKILL_UI_CASES`, `RPG_SKILL_RUNTIME`, `RPG_SKILL_CHARGE_VERIFIED`, `RPG_SKILL_BACKVIEW_AIM`에 기록한다. 추가 운영 기획/ChargeSlash 기본 아이콘 선택, 실제 퀵슬롯 소유자 RPC·비소유자 비노출, 지연/손실/예측 거부 보정·Listen Server 피해/연출 중복, 지점 지정과 타깃 해제 실패 취소는 아직 별도 미검증이다.
 
 - 스킬창의 재초기화로 남은 이전 슬롯 VM과 창 닫기 뒤 이전 VM의 요청이 실제 레벨/SP/선택을 바꾸지 않았고, 다시 연 목록은 중복 없이 4개·SP 44/50으로 복원됐다. private 멤버 리플렉션 조회 실패는 제품 실패로 세지 않았으며 실제 요청의 무효 동작으로 확인했다. 최종 canonical 항목은 12개 모두 통과다.
-- 정리 시 현재 game world와 저장한 자기 `_C_10`의 동일성을 확인하고 자기 PIE만 종료했다. 입력 Q/E/T/K 해제·임시 Rage 태그 제거·자기 callback 0개·Python 딕셔너리/참조 정리·observer 해제 후 원래 `/Engine/Maps/Entry`로 복원했다. 백그라운드 절전 설정도 원래 true이며 GameUserSettings SHA-256 `1259F3127AE236A70AB5AB1D849214BF332902CAB601C0430208C887CA03FC76`는 동일했다. 두 UI 대상 dirty=false와 원본 몽타주/Ability BP 해시 동일을 재확인했다. GUI PID 2132 및 다른 작업의 에셋 편집기는 종료하지 않았다.
 
 ### 다음 우선순위
 
-2026-10-25 사용자 확정 마감: **확인된 오류만 고치고 스킬 시스템 작업을 종료한다.** 구체적 기획 없는 아이콘/추가 스킬·직업/트라이포드나 미실행 멀티 검증은 이번 작업을 계속 늘리는 필수 과제로 취급하지 않는다. 최종 TargetLock 수정은 탐색/위젯 단계의 취소 뒤 초기화·틱·전환이 계속되는 경로 차단, 실제 추가한 입력 서브시스템만 해제, 무효 종료/소멸 참조 방어다. 기존 CPP 응답 기반 격리 컴파일 exit 0과 diff check를 확인했다(`Saved/Tests/Skill/TargetLockCancelFix-20261025/`). 정상 모듈 반영/플레이 검증은 이번에 수행하지 않았으며 다음 예정된 빌드에 포함한다. 공유 에디터 종료·즉시 재빌드·새 검증을 요구하지 않고 작업을 마친다. 아래 우선순위는 이전 기록이다.
+2026-10-25 사용자 합의에 따라 당시 스킬 시스템 작업은 확인된 오류 수정으로 마감했다. 별도 기획이 없는 아이콘·스킬·직업·연마나 미실행 검사를 자동으로 재개하지 않는다.
 
-2026-10-25 원격 퀵슬롯 완료: 사용자 실제 입력 기반 등록·이동·스왑·해제와 소유자 한정 복제를 위 범위에서 확인했다. 자기 임시 세션/설정/참조도 정리됐으며 현재 에디터는 유지한다. 같은 빌드/검증이나 입력 대기를 반복하지 말고 남은 예측 예외/백뷰 플레이 및 확정 운영 기획만 후속으로 남긴다.
-
-2026-10-25 지점 조준 후속 완료: 정상 모듈 반영과 새 두 테스트의 Success 확인을 마쳤다. 아래 빌드 실패/반영 대기는 이전 기록이며 같은 빌드·테스트를 반복하지 않는다. 남은 실제 원격 퀵슬롯/백뷰 플레이·예측 예외/Listen Server 범위와 확정 운영 기획만 후속으로 남긴다.
-
-2026-10-25 정상 빌드 재시도: 공유 에디터 종료를 확인하고 CMD `Build.bat`를 실행했으나 컴파일 전에 UBT의 AppData/Roaming 설정 디렉터리 및 AppData/Local Trace.uba 쓰기가 거부돼 종료 코드 6이었다. 지정 빌드 로그는 생성되지 않았고 루트 DLL 해시도 이전과 같으므로 빌드 반영/새 테스트 통과로 세지 않는다. `GroundTargeting-20261025-1614/Validation.json`의 fullBuildAttempt에 명령과 실패를 기록했다. 현재 제한에서 재시도·권한 우회는 하지 않으며, 사용자 일반 CMD의 정상 빌드 완료 후 아래 두 테스트를 실행한다.
-
-2026-10-25 지점 조준 수정 이후: 위 GroundPoint C++ 수정과 회귀 두 개의 개별 컴파일은 완료됐지만 정상 모듈 반영은 아직이다. 공유 에디터를 임의 종료하지 말고 다음 정상 Editor 빌드/재시작 후 `GroundPointServerConsistency`·`GroundReleaseFailureCancels`만 실행한다. 아래의 추가 빌드 불필요 기록은 이 소스 수정 이전 상태다.
-
-2026-10-25 전체 스킬 등록 확인: 현재 자기 PIE/임시 설정은 정리 완료됐다. 공통 등록 경로와 기존 대검 데이터는 네 운영 스킬을 지원한다. 다음 실제 입력 검증은 임의의 두 스킬만 부여한 fixture 대신 기존 무기 데이터에 맞춘 부여를 전제로 진행한다. 사용자 직접 두 스킬 등록의 소유자 알림과 전체 네트워크 검증 완료는 구분하며 새 재빌드는 필요 없다.
-
-2026-10-25 최신: RPC 방어 코드의 빌드/UHT 반영과 RegistrationAndDrop 회귀는 완료됐다. 새 재빌드가 아니라 **Client 1의 실제 마우스 등록 입력→서버/소유자/비소유자 복제 관측→자기 PIE/임시설정 정리**가 다음이다. MCP 자체의 동기 입력도 공통 에디터 가드 영향을 받으므로 네트워크 전송 증거로 세지 않는다.
-
-2026-10-25 RPC 후속: 위 로컬 재귀 방어 C++를 추가했으므로 정상 UHT/Editor 빌드와 회귀 실행이 다시 필요하다. 현재 GUI는 검증 중 스택 오버플로 크래시로 종료된 상태이며 자동 재실행하지 않았다. Python 클라이언트 요청 기반의 네트워크 확인은 통과로 보고하지 않는다.
-
-2026-10-25 최신: Board 빌드 반영과 위 운영 변형의 Standalone 시전 확인은 완료됐다. 아래의 과거 빌드 대기·콤보 승인 전·검증 미착수 기록은 당시 상태다. 다음 구현은 확정된 운영 스킬/아이콘 선택이나 재현된 누락에 한정하고 미검증 네트워크/지점 경로는 완료로 세지 않는다.
-
-2026-10-25 콤보 구성 저장 완료: 위 승인 작업을 완료했으므로 아래의 공유 PIE 대기 기록은 이전 상태다. 추가 운영 데이터는 확정 기획에 따라 구성하고, 미룬 플레이 검증/아이콘 임의 선택/불필요한 리팩터링은 자동 재개하지 않는다. 이전 Board 재클릭 해제 C++의 다음 정상 빌드 반영만 남아 있다(다른 보류 검증과 별개).
-
-2026-10-25 콤보 구성 승인/공유 PIE 대기: 사용자가 AssultBlade의 키 유지 2연속 콤보 트라이포드 구현을 승인했다. 기존 차지 옵션 인덱스는 보존하고 첫 티어의 다음 옵션으로 Combo 정책을 추가한다. AM_PlayerSkill의 두 공격을 전용 복제본에서 사용하며, 키를 놓았을 때 자동으로 후속 섹션에 진입하지 않도록 에디터의 Clear section ordering을 사용하고 1타 상태 Notify가 끝난 뒤 전환 Notify를 추가할 계획이다. 별도 Ability/RPC/위젯 분기나 수치 변경은 필요 없다. MCP 8000에서 보스 리허설 PIE=true가 유지돼 에셋 복제·편집·저장은 시작하지 않았다. 준비한 백업은 Saved/Backups/AssultBladeCombo-20261025-005459/에 있고 다른 작업의 PIE/observer는 건드리지 않았다. 실제 PIE 종료/편집 시점 조율 후 이 승인된 작업부터 재개한다. 이 기록 이전의 ‘후보/승인 전’ 상태는 더 이상 최신 상태가 아니다.
-
-2026-10-25 선택 표시 연결 확인: MCP 읽기로 WBP_TripodButton의 기존 SkillListSlot_Style에 NormalBase(검정)/SelectedBase(흰색)가 있고 C++ SetSelectedInternal→SetButtonStyle 경로가 연결된 것을 확인했다. BP_OnSelectionChanged가 비어 있어도 이 기본 배경 표시는 네이티브 CommonUI 책임이므로 중복 강조 로직이나 스타일 수정은 하지 않았다. 실제 렌더링 확인·빌드·PIE/테스트는 실행하지 않았다. 다음 후보로 AssultBlade의 키 유지 2연속 콤보 트라이포드를 제안했으며 승인 전에는 에셋이나 수치를 추가하지 않는다. 이전 재클릭 해제 C++ 빌드 대기는 유지한다.
-
-2026-10-24 AssultBlade 구성 저장 완료: 위 역방향 트라이포드와 전용 몽타주는 구현·저장됐고 이전 Board 재클릭 해제 C++만 빌드 반영 전 상태를 유지한다. 다른 스킬/트라이포드 기획·수치·아이콘을 임의로 정하거나 미룬 플레이 검증을 자동 재개하지 않는다.
-
-2026-10-24 트라이포드 해제 입력: 위 재클릭 해제 요청은 소스 구현 완료/빌드 반영 전이다. 직전 Definition/WBP 에셋만 변경했을 때의 추가 빌드 불필요 상태와 구분한다. 이 한 파일 변경은 다음 예정된 정상 빌드에 포함하고, 이를 위해 공유 에디터를 중단하거나 같은 검증·빌드 실패를 반복하지 않는다.
-
-2026-10-24 운영 구성 진행: 위 ChargeSlash의 첫 차지→즉발 트라이포드와 공용 WBP 데이터 표시를 저장했다. 최근 정상 C++ 빌드는 유지되며 이번 에셋 변경 때문에 추가 빌드를 요구하지 않는다. 다음 구현은 다른 실사용 스킬/트라이포드의 확정 기획 또는 확인된 누락에 한정하고, 검증·아이콘 임의 선택·추가 리팩터링을 자동으로 재개하지 않는다.
-
-2026-10-24 재개 후 정상 빌드 확인: 별도 공유 작업의 `Saved/Logs/DungeonDepartureRecoveryBuild-20261024.log`에서 같은 Editor 타깃의 `Result: Succeeded`와 12개 작업 완료(37.67초)를 확인했다. 변수명 수정 cpp 재컴파일 및 프로젝트/Editor/OptionsUI DLL 링크·타깃 메타데이터 갱신이 포함되며 프로젝트 DLL은 20:20:24 KST/12,610,560바이트다. 최근 스킬 변경은 앞선 컴파일 결과와 이 링크에 포함돼 정상 빌드 반영 상태다. 이 대화의 사용자 요청 재시도는 동일 AppData 권한 제한으로 종료 코드 6이므로 자체 성공과 구분한다. 아래 실패 기록은 이전 시도의 한계이며 현재 Editor 빌드 미완료를 뜻하지 않는다. 추가 재빌드나 에디터/PIE/테스트 실행은 요구하지 않는다.
-
-2026-10-24 빌드 시도: 사용자 요청으로 정상 Build.bat를 직접 실행했다. 에디터와 주요 DLL 점유는 없었고, 같은 타깃의 별도 빌드가 완료될 때까지 잠금을 정상 대기했다. 그 빌드의 C4458에 대해 `RPGInventoryProjectionItemSlotWidget.cpp:343` 지역 변수 Slot/참조만 LabelOverlaySlot으로 변경했다. 기존 빌드는 수정 전 오류로 실패했고, 이후 이 대화의 빌드는 AppData/Roaming UnrealBuildTool 디렉터리 생성 및 AppData/Local Trace.uba 쓰기 제한으로 컴파일 전에 종료 코드 6으로 실패했다. 루트 DLL 미갱신이며 전체 빌드 성공/최근 변경 반영은 아직이다. 강제 종료·잠금 삭제·권한 우회 없이 중단했으며, 다음 빌드는 해당 제한을 받지 않는 사용자 일반 CMD에서 진행한다. 지정 SkillEditorBuild 로그는 초기화 전에 실패했으므로 정상 생성됐다고 가정하지 않는다.
-
-2026-10-19 사용자 방침: 구현에 집중하고 검증은 후순위로 미룬다. 아래의 과거 검증 우선 계획은 자동 재개하지 않는다. 확인된 필수 연결 누락과 신규 시스템의 실제 Definition/트라이포드 구성을 우선하며, 새 검증 도구나 임의 리팩터링을 추가하지 않는다.
-
-10/13 공유 GUI 런타임 점검: 다음 작업 재개 시 이미 다른 인벤토리 검증의 `UEDPIE_0_testmap` 세션이 시작돼 있었다. 직전 IsPIERunning=false 조회 후 외부에서 PIE가 시작돼 AssetTools의 맵 dirty 조회가 play mode 오류로 실패했으며, 그 뒤의 이 작업 StartPIE는 실행되지 않았다. 실제 로그의 `VerifyInventoryWindowPIE` 및 `RPG_ITEM_UI_PREFLIGHT_JSON`에서 다른 작업의 사용을 확인했다. 해당 세션에서 native MCP 읽기만 수행해 컨트롤러의 설정/IMC가 transient 복제본이고 Q/E/F가 IA_QuickSkill1/2/3에 매핑됨을 확인했다. Screenshot에서는 새 스킬 3칸과 기존 아이템 4칸·키 라벨이 실제 렌더링됐다. 스킬 등록 8칸은 비어 있고 SP는 50이며 ASC grant는 기본 능력 7개였다. 출력은 `PIE-Readonly.png`, `PIE-LiveBindings.json`, `PIE-RuntimeBaseline.json`에 있다. 현재 단계는 UI 초기 연결/렌더링 확인이지 실제 학습·드래그·키 입력·서버 RPC 검증 성공이 아니다. 공유 PIE/다른 입력 작업을 중단하거나 조작하지 않았고, 자기 Slate observer_4만 해제했다. 다른 대화의 에디터 조작을 잠시 멈추도록 조율한 뒤 다음 입력 검증을 진행한다.
-
-10/13 정상 빌드 후 회귀 실행: 사용자가 정상 빌드 성공과 에디터 재시작을 알렸고, 새 GUI PID 9548의 루트 DLL SHA-256은 `B371525AA894CA92CAD74660E19E808E72EF52C3A3A2E87EAFEB7CC635850A12`였다. MCP Automation에서 `ProjectRPG.Skill.QuickSlot` 3개를 실행해 passed=3/failed=0을 확인했다(`Saved/Tests/Skill/QuickSlot-20261013/Regression-MCP.log`, 현재 `Project_RPG.log`의 07:20 UTC 기록). 설정 충돌/파생 컨텍스트 갱신, 원래 Handle 해제/반복 입력 억제, 등록 이동·교환/미소유·중복 grant·오래된 드롭·타 Pawn 거부를 검증했다. 미소유 등록 거부 경고 1개는 의도된 음성 테스트 출력이며 테스트 errors는 없었다. 테스트 후 기존 DeathSound의 누락된 종속 패키지 로드 오류도 출력됐으나 이를 이번 퀵슬롯 테스트 실패나 수정 완료로 보고하지 않는다. 실제 드래그/키 입력·쿨타임 렌더링·RPC/소유자 복제는 아직 미검증이며, 공유 GUI 단독 사용을 확인한 뒤 testmap PIE에서 진행한다. 4칸 백뷰 배치/우클릭 방어 제안은 구현하지 않았다.
-
-10/13 후속 빌드 오류 수정: `TStrongObjectPtr<UInputMappingContext>`에 전방 선언만 사용해 UHT 생성 vtable helper 생성자에서 완전 타입 검사가 실패했다. 컨트롤러 헤더에 `InputMappingContext.h`, 같은 패턴의 퀵슬롯 헤더에 `RPGQuickSlotViewModel.h`를 직접 포함했다. 엔진·생성 cpp를 수동 수정하거나 다른 포인터로 변경하지 않았다. UHT와 `RPGPlayerController.gen.cpp`, `RPGQuickSlotWidget.gen.cpp`, 실제 오류가 난 `Module.Project_RPG.2.cpp`의 Saved 격리 출력 컴파일이 모두 종료 코드 0으로 통과했다. `UHT-CompleteType.log` 및 `CompleteType-*.log`가 증거이며 전체 정상 링크/실행 성공은 사용자 재빌드로 확인한다.
-
-우선 등록형 퀵슬롯의 정상 빌드/재시작과 위 회귀·실제 입력/RPC 검증을 진행한다. 아래 항목은 기존 스킬 시스템의 추가 검증 범위다.
-
-1. 일반 스킬창 입력 경로와 네이티브 트라이포드 버튼→ViewModel→RPC→GAS 시전 연결은 위 항목과 같이 구현/검증했다. Desired 레이아웃도 저장/컴파일했으며, 에디터/PIE 단독 사용을 조율한 뒤 실제 창 크기와 게임 입력·커서/잠금 복원을 확인한다. 이전 마우스 검증의 창은 Python으로 열었고 신규 버튼/네트워크 테스트는 비렌더링 실행이므로 새 일반 입력 경로의 실제 렌더링·마우스·키보드 플레이 검증을 대신하지 않는다.
-2. 신규 시스템의 스킬 Definition에 실제 사용할 트라이포드와 몽타주/이벤트를 구성한다. 현재 네 가지 기본 Definition 검증과 실행 정책 단위 테스트만으로 모든 시전 타입/조합의 플레이 검증이 끝난 것은 아니다.
-3. 3인칭 조준/지점 지정과 시전 타입별 입력·취소를 PIE에서 확인하고, Listen Server의 피해/연출 중복을 검증한다.
-4. 원본 Definition의 기본 네트워크 조건에서 쿨타임 예측·복제·조회·재입력은 위와 같이 확인했다. 기존 BP HUD로의 신규 알림 연결은 개별 컴파일까지 통과했으며 정상 빌드/반영 후 실제 알림 횟수·표시/갱신과 예측 거부/서버 보정·지연/손실 조건을 별도 확인한다. 신규 컨테이너의 쿨타임 단일화는 완료했으며, 기존 능력/D1의 개별 설정을 일괄 삭제하는 작업은 하지 않는다.
+- 실제 원격 입력으로 등록·이동·교환·해제 및 소유자 한정 복제를 확인했다. 지점 조준 수정은 정상 모듈에서 회귀 2건을 통과했다.
+- TargetLock은 탐색·위젯 생성 중 취소되면 초기화·틱·전환을 중단하고 자신이 추가한 입력만 해제한다. 이 수정 당시 근거는 격리 컴파일이다.
+- 후속 플레이 점검에서는 백뷰 조준·취소, 지연·손실과 예측 거부 보정, 리슨 서버 중복을 별도로 구분한다.
 
 콤보 키 해제와 노티파이 직전 경계의 실제 플레이 확인은 사용자가 나중으로 미룬 항목이다. FastArray 최적화, 전체 효과/연출 모듈 분해, D1 코드 전환은 이번 연결 수정의 필수 작업이 아니다.
 
@@ -753,7 +643,7 @@ ASC가 다른 Owner/Avatar로 전환되거나 ActorInfo를 비우는 경우, 컴
 
 클래스 Definition의 `IdentityAbility`/`IdentityInputTag`는 선택적 설정이다. 입력 태그를 비워 이벤트 기반으로 구성할 수 있지만 실제 고유 기능은 아직 없다. 현재 부여 트랜잭션은 InstancedPerActor/InstancedPerExecution, LocalPredicted/ServerOnly 및 명시적 트리거 구성을 지원하며 `OnGiven`/`OnSpawn` 자동 발동은 거절한다. 자동 고유 기능이 필요할 때 초기 적용 후 시작·실패·회수 계약을 별도로 구현한다. `UActivateIdentity::EndAbility`의 빠진 부모 종료 호출만 복구했으며, 기존 BP의 전체 효과/취소 동작을 검증했다는 뜻은 아니다.
 
-다음 작업은 대검 클래스 Definition과 중심 스킬 몇 개에 실제 사용할 Ability/Definition을 연결하고, 명시적인 개발/생성용 습득·성장·슬롯 기록 공급 경로를 정해 위 순서를 사용하는 것이다. 초기 습득 정책과 저장소, 고유 능력 효과는 아직 미정이며 자동 학습이나 가짜 저장 복원으로 대체하지 않는다. 현재 소스만 정상 빌드하면 실제 기록 공급과 슬롯 초기화 전까지 클래스 액티브가 차단된다. 기본 공격·회피의 실제 에셋 연결과 대검 플레이, 저장·재접속·두 번째 직업은 검증/연결 완료로 간주하지 않는다.
+서버가 공급한 습득·성장 기록과 슬롯 초기화 전에는 직업 액티브를 차단한다. 자동 학습으로 대체하지 않는다. 실제 대검 개발 프로필과 클래스 연결은 아래 항목을 참조한다.
 
 검증: `Saved/BuildChecks/ClassAbilityOwnership-20261025/Compile-Fixed.log`에서 UHT와 변경 CPP 13개 `-FileList -NoLink` 컴파일 종료 코드 0을 확인했다. 첫 실행에서 확인한 기존 `RPGPlayer.cpp`의 SkeletalMesh include 누락을 보완한 뒤 성공했다. `git diff --check`도 통과했다. 모듈 링크·DLL 교체·핫리로드·에셋 변경·PIE·자동/네트워크 테스트는 수행하지 않았다. 새 테스트 도구/프레임워크를 추가하지 않았으며, 이전 테스트 fixture의 명시적 성장·클래스·슬롯 준비는 후속 검증 시 갱신해야 한다.
 

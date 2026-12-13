@@ -519,7 +519,6 @@ native: `Saved/Tests/Item/Automation-a17481f6d02a4e51ab74ff8531678a19/Item.proof
 후속 증거: `Saved/Tests/InventoryAuthorityVerify-4bddb2c0/Verification.proof.json`.
 
 실제 포기 영수증·멤버십 polling·Iris 퇴장과 미확정 명령의 교차는 아직 별도다.
-다음은 실제 2인 연결에서 원래 커밋/영수증과 남은 파티를 보존하며 이 경계를 연결하는 작업이다.
 
 ### 미확정 가방 명령과 2인 포기·퇴장 (2026-10-24)
 
@@ -759,14 +758,6 @@ Config 3개와 가방/장비 WBP는 불변이며 기존 native 40개와 가방/�
   닫힌 로그·선택 입력/DLL 해시를 따로 기록한다. SQL은 검증된 canonical GUID의 조회만
   추가하며 DB 롤백·수령인/슬롯 교체·서비스 자격 재발급·권한 우회는 없다.
 
-점검: 기존 프록시 단위 8개, 잘못된 재기동 옵션 5종·SQL GUID 4종 거절, 변경 PS 3개
-구문 검사 성공. C++ 2개 NoLink 시도에서 드러난 `FWeakObjectPtr`의 간접 include 의존은
-probe 헤더의 명시적 `UObject/WeakObjectPtr.h`로 보완했다. 첫 실패 로그는 보존했고,
-수정 후 재시도는 타 작업 Build.bat 대기 상태에서 자기 대기 프로세스만 종료했다.
-초기 준비 기록은 `Saved/Tests/InventoryRestart-abe1d63f/Preparation.proof.json`에 보존했다.
-후속 공유 게임 DLL에는 해당 probe가 이미 연결되어 있어, 이번에는 이 최신 DLL을 고정해
-아래 모드를 실제 실행했다. 자체 C++ 재빌드/링크나 지난 native 32개 반복은 하지 않았다.
-
 **실행 결과: runner 종료 0/Passed=true.** 실제 WBP 합성 드래그 1회→Move 커밋 응답
 유실·원래 요청/예전 Projection 잠금→서버 저널 선저장/DB 단일 커밋을 확인했다.
 원래 UE 2개를 종료한 뒤 같은 배정·자격·경로의 새 서버/새 UserDir 클라이언트 2개로
@@ -776,12 +767,6 @@ probe 헤더의 명시적 `UObject/WeakObjectPtr.h`로 보완했다. 첫 실패 
 PostgreSQL 전체 영수증 행 SHA256/활성 가방·장비/멤버십·배정 유지, Move 영수증 1건/
 추가 커밋·리비전 증가 0, 이전 pending 사본과 해소 파일 사본의 해시도 확인했다.
 
-선택 입력 53개/DLL·닫힌 UE/프록시 로그 6개 일치, 추가로 닫힌 백엔드 로그 2개까지
-총 8개를 고정했다. runtime Error/Fatal/Assert/Ensure 및 backend fail/fatal 0이다.
-Config 3개/WBP는 전후 동일하고 자기 UE/프록시/백엔드만 종료했다. Docker를 기동해
-기존 PostgreSQL 컨테이너를 사용했으며 둘은 유지하고 사용자 에디터는 그대로 두었다.
-이번 실행에서 C++/BP/설정·운영 API/스키마·저널 프로토콜 변경은 없다.
-실행: `Saved/Tests/DungeonBossReturn/4092f3e2b7984e6ba5838ebbce00fb27/result.json`;
 확정 증거: `Saved/Tests/InventoryRestartLive-29f8c486/Verification.proof.json`.
 
 사용한 실행 명령:
@@ -791,9 +776,7 @@ Config 3개/WBP는 전후 동일하고 자기 UE/프록시/백엔드만 종료�
   -ClientCount 1 -BackendUrl http://127.0.0.1:3047 -Port 18857 -SkipPostgresStart -NoBackendRestore
 ```
 
-이는 **동일 호스트/배정의 이동 1건·개발 인증·합성 Slate 입력** 검증이다. 다인/지연·손실·
-교환/합치기/분할의 실재기동·백엔드 재시작·자동 재접속 UX·호스트 이관·실물 입력·
-Steam/Shipping은 별도다. 다음은 나머지 가방 동작의 해당 재기동 경계다.
+재기동 네 사례의 공통 범위는 동일 호스트·배정·자격과 개발 인증, 합성 Slate 입력이다. 각 실행의 DLL은 다르며 다인·손실, 자동 재접속 UX, 호스트 이관·Steam·Shipping은 별도다.
 
 ### 자리 바꾸기의 서버 재기동 복구 연결 (2026-10-25, 두 레코드 실연결 통과)
 
@@ -814,19 +797,6 @@ Swap은 `-InventoryRecovery -InventoryRecoveryRestart -ClientCount 1`에서만 �
 - 현재 DLL에 새 Swap probe가 연결되지 않았으면 DB fixture/프로세스 생성 전에 중단한다.
   문자열 존재 검사는 검증 도구의 빌드 선행 조건일 뿐 게임 권한이나 코드 진위 서명이 아니다.
 
-초기 준비 확인: 프록시 12개(기존 Move 8 + 신규 Swap 4), 잘못된 옵션 8종, 링크되지 않은 DLL의
-선행 거절, 변경 PS 3개 구문 검사 성공. 변경 C++ 2개의 `-File/-NoLink` 재컴파일도 종료
-0/2개 작업 성공이다. split 입력 probe 헤더의 간접 weak pointer include 의존만 명시적
-include로 보완했으며 최초 컴파일 실패 로그는 보존했다. 운영 트랜잭션/RPC·저널·API/
-스키마·BP/설정은 준비 작업에서 바꾸지 않았다. 당시 사용자 에디터가 실행 중이라 공유 DLL은
-교체하지 않았고 새 링크·실제 재기동은 대기 상태였다.
-기록: `Saved/Tests/InventorySwapRestart-ca1dbfca/Preparation.proof.json`.
-
-후속 실행에서는 에디터가 종료된 것을 확인하고, 타 작업이 진행하던 전체 Editor 빌드의
-453개 작업/`Result: Succeeded`와 새 DLL의 Swap probe 포함을 확인했다. 이번 작업의 자체
-빌드/링크로 표시하지 않으며, 해당 공유 DLL을 고정해 아래 모드를 실행했다. 앞 절의 Move
-성공이나 초기 NoLink 결과를 새 Swap의 실행 증거로 재사용하지 않았다.
-
 **실행 결과: 재시도 runner 종료 0/Passed=true.** 기존 WBP의 합성 0→1 드래그가 두
 아이템의 실제 Swap을 만들고, HTTP 200 응답 유실 후 예전 Projection·두 항목 잠금과
 재열기/복구 버튼을 보존했다. 원래 UE 2개만 종료하고 같은 배정/서비스 자격/서버 UserDir·
@@ -839,24 +809,7 @@ AlreadyApplied를 받고 **두 아이템 모두** 조작 가능해졌다. 처리
 전체 영수증 일치, 저널 generation 1→2/명령 해소와 pending/final 사본 해시 일치를 확인했다.
 PostgreSQL 전체 영수증 행·활성 가방/기본 장비 불변, Move 0/Swap 1/일반 작업 합계 1과
 추가 커밋·리비전 증가 0을 확인했고, 프로세스 정리 후 독립 조회에서도 영수증 행 해시와
-커밋 수가 같았다. 선택 입력 53개/DLL·백엔드 어셈블리/닫힌 UE·프록시 6개와 backend 2개
-로그, Config 3개/WBP가 전후 동일하다. runtime Error/Fatal/Assert/Ensure 및 backend
-fail/fatal 0이며 로딩 경고까지 없다는 뜻은 아니다. 자신의 UE/프록시/백엔드만 정리하고
-Docker/기존 PostgreSQL은 유지했다. 이번 후속 작업은 C++/BP/설정·운영 API/스키마 변경이나
-지난 native 32개/프록시 12개 반복 없이 실제 통합 경계를 확인했다.
-
-첫 실행은 느린 초기 로딩·heartbeat 401 뒤 클라이언트의 `ResumeIdentityOrStateMismatch`로
-**아이템 조작 전에 실패**했다. DB의 Closed/관련 아이템 커밋 0을 확인해 별도 보존했다.
-활성 lease 소진은 시간 관측에 따른 추정이며 원인 추적 완료로 계산하지 않는다. 이 실패를
-성공으로 승격하거나 lease/인증 규칙을 늘리지 않고, 새 격리 fixture의 재시도가 통과했다.
-실패: `Saved/Tests/InventorySwapRestartLive-1341ea57/Failure.proof.json`;
-실행: `Saved/Tests/DungeonBossReturn/9f1878fcf5ca43fdabe8208fa66b22c9/result.json`;
-확정 증거: `Saved/Tests/InventorySwapRestartLive-1341ea57/Verification.proof.json`.
-
-이는 동일 호스트/배정·개발 인증·합성 Slate 입력의 두 레코드 Swap 복구다. 합치기/분할의
-실재기동, 다인·지연/손실·백엔드 재시작·자동 재접속 UX·호스트 이관·실물 입력·Steam/
-Shipping은 별도다. 다음 가방 저널 작업은 합치기/분할의 원래 두 레코드·수량·분할 ID가
-같은 재기동 경계에서 보존되는지 연결 확인하는 것이다.
+커밋 수가 같았다. 최초 입장 실패는 아이템 조작 전의 별도 실패다. 재시도 근거는 `Saved/Tests/InventorySwapRestartLive-1341ea57/Verification.proof.json`이다.
 
 ```powershell
 .\Scripts\Network\Run-DungeonBossReturnE2ETest.ps1 -InventoryRecovery -InventoryRecoveryRestart `
@@ -887,65 +840,7 @@ Shipping은 별도다. 다음 가방 저널 작업은 합치기/분할의 원래
   정리 후에도 출발 Terminal·목적 레코드 전체를 별도 조회하고 원래 영수증 행/전체 활성
   가방·장비/저널 및 Move 0·Swap 0·일반 아이템 작업 합계 1을 검사하도록 연결했다.
 
-확인: 프록시 16개(기존 12 + 신규 Merge 4) 종료 0, 변경 PS 4개 구문 오류 0, 잘못된
-옵션 8종·미연결 DLL 선행 거절, 레코드 대조 helper의 정상 소모 1/변조 거절 6종을 확인했다.
-운영 C++/RPC·저널·backend API/스키마·BP/설정은 바꾸지 않았으며 Config 3개/WBP는
-전후 동일하다. 기존 native 32개나 지난 이동/자리 바꾸기 E2E를 반복하지 않았다.
-
-**초기 준비 당시 C++ 컴파일·새 DLL 링크·실제 Merge 재기동/HTTP/PG/Iris는 미검증**이었다. 선행 격리
-빌드 실패의 오류는 원본에서 이미 수정돼 있어 직접 고치지 않았다. 자기 정상 Editor 빌드는
-누적 변경 318개 중 13개 작업 뒤 중단해 Incomplete/exit -1로 보존했고, 이후 변경 probe/
-호출부 2개 NoLink 시도는 다른 격리 빌드들이 차지한 Batch 대기에서 자기 대기 프로세스만
-정리했다. NoLink는 UBT를 시작하지 못했으므로 컴파일 성공으로 계산하지 않는다. 다른
-작업의 빌드/소스는 유지했다. 기록: `Saved/Tests/InventoryMergeRestart-45a00e97/Preparation.proof.json`.
-
-후속에서는 새 공유 DLL에 Merge probe가 이미 연결돼 있고 준비한 소스 8개가 같은 것을
-확인해 해당 DLL을 재사용했다. 자기 C++ 빌드/링크나 이전 native 32개·프록시 16개를
-반복하지 않았다. Docker를 기동해 기존 PostgreSQL을 유지하고 아래 모드를 실행했다.
-
-첫 실행은 느린 초기 로딩·heartbeat 401 뒤 `ResumeIdentityOrStateMismatch`로 입장 전에
-실패했다. DB의 Closed·관련 아이템 커밋 0/드래그 0을 확인해 별도 보존했다. 활성 lease
-소진은 시간 관측에 따른 추정이며 원인 추적/수정 완료가 아니다. lease/인증을 늘리거나
-원래 세션의 자격을 재발급하지 않고 새 격리 테스트 세션으로 한 번 재시도했다.
-
-재시도에서는 실제 WBP 0→1 드래그/커밋 응답 유실·옛 화면 잠금→원래 저널→같은 배정/
-서비스 자격/경로의 새 서버·새 클라이언트→실제 로그인/새 티켓/Iris 입장을 관측했다.
-출발 ID는 Projection에서 부재하고 목적 8/rev 2와 원래 요청/잠금·기존 버튼을 복원했다.
-복원 중 자동 replay 0, 버튼 합성 클릭 1→원래 frozen 바이트 replay 1/AlreadyApplied와
-목적 잠금 해제·출발 소모 유지, 저널 세대 1→2/명령 0을 확인했다. 러너의 전체 레코드/
-활성 목록·영수증 불변 검사도 소스 검사 지점 전까지 통과했다. 종료 후 독립 DB 조회에서도
-출발 0/rev 2·Consumed·잠긴 Terminal/빈 container ID/-1번 칸, 목적 8/rev 2·활성/잠금
-없음, Move 0·Swap 0·일반 아이템 커밋 1과 원래 전체 영수증 행 해시 일치를 확인했다.
-pending/final 사본·동일 live 저널 해시, DLL·Config 3개/WBP가 같고 닫힌 UE/프록시 6개와
-backend 2개의 runtime/backend Error/Fatal/Assert/Ensure는 0이다. 로딩 경고까지 없다는 뜻은 아니다.
-
-**전체 러너는 exit 1이며 현재 소스 기준 최종 PASS가 아니다.** 성공 동작 후 최종 소스
-무결성 검사에서 입력 53개 중 `Public/Manager/HttpWebManager.h`와
-`Private/Component/UI/QuickSlotComponent.cpp`의 동시 수정을 확인했다(경로는
-`Source/Project_RPG/` 기준). DLL은 실행 전후 같지만 현재 소스와 대응하는 통과 증거를
-확정할 수 없어 `result.json`이 생성되지 않았다. 다른 작업을 되돌리거나 무결성 검사를
-우회하지 않았으며 두 실행의 실패를 성공으로 승격하지 않는다. 자기 UE/프록시/백엔드는
-정리하고 Docker/기존 PostgreSQL과 다른 작업은 유지했다.
-
-입장 실패: `Saved/Tests/InventoryMergeRestartLive-a7cf4a78/Failure.proof.json`;
-재시도: `Saved/Tests/DungeonBossReturn/cacddf3e7fab495db80c89077cba0228/failure.json`;
-복구 관측/동시 수정 기록: `Saved/Tests/InventoryMergeRestartLive-a7cf4a78/RecoveryObservation.proof.json`.
-2026-10-26에는 새 공유 DLL `BB5A5642…`와 준비한 복구 코드 8개 불변을 확인해 자체
-빌드/기존 native·프록시 반복 없이 한 번 재개했다. 서버 준비는 04:31:35 UTC였지만
-멤버 lease는 04:31:14 UTC에 끝났고, 직후 배정 조회가 Closed여서 **입장/아이템 fixture 전
-exit 1·관련 커밋 0**으로 종료했다. 초기 기동 지연과 만료의 시간 관계만 확인했으며
-전체 원인 추적/수정 완료나 Merge 복구 성공을 뜻하지 않는다. 실행 중 인증 관리자
-두 파일/로비 헤더·DefaultGame도 바뀌었다. 원본과 실패를 유지하고 자기 프로세스는
-러너가 정리했으며 사용자 에디터/Docker/기존 PG는 보존했다. 증거:
-`Saved/Tests/InventoryMergeRestartFinal-e8a5f6ad/Failure.proof.json`.
-
-같은 날 후속에서는 에디터가 닫혀 있었고 공유 정상 Editor 빌드의 **263개 작업/전체 타깃
-성공**을 기다린 뒤 새 DLL `6428E480…`을 재사용했다. 자체 UBT 빌드나 기존 native/
-프록시·다른 세 동작의 반복은 없다. 첫 실행은 느린 서버/클라이언트 초기화 뒤 입장 전에
-`ResumeIdentityOrStateMismatch`로 실패했다. DB Closed·관련 커밋 0과 소스 53개/DLL 불변을
-확인해 `Saved/Tests/InventoryMergeRestartComplete-66d576f7/Attempt1Failure.proof.json`에
-보존했다. 원래 실패를 성공으로 승격하지 않았으며, 초기 로딩 지연과 lease 만료의 시간
-관계만 확인했지 운영 초기 부팅 원인 해결을 주장하지 않는다.
+입장 실패와 실행 중 소스 변경으로 무효였던 결과는 제외했다. 최종 실행은 전체 영수증과 사후 DB까지 대조했다.
 
 다른 UE 검증 프로세스 종료 뒤 새 격리 세션으로 한 번 재시도해 **러너 exit 0/Passed=true**를
 확인했다. 실제 WBP 0→1 드래그의 7+1 합치기/응답 유실·원래 요청/예전 화면 잠금→서버
@@ -958,17 +853,10 @@ exit 1·관련 커밋 0**으로 종료했다. 초기 기동 지연과 만료의 
 전체 영수증 행 SHA/활성 가방·시작 장비 보존과 Move 0·Swap 0·일반 아이템 커밋 합계 1,
 추가 ID·리비전 증가 0을 확인했다. 자기 프로세스 정리 후 독립 DB 조회에서도 같은 전체
 영수증 행 SHA와 두 레코드의 소모/수량/위치/잠금·버전이 유지됐다. 저널 세대 1→2/명령 0,
-pending/resolved 사본과 원래 live 파일 해시, 입력 53개/DLL·backend 어셈블리/닫힌 로그
-8개·Config 3개/WBP 일치와 runtime/backend 진단 오류 0을 확인했다. 경고까지 0이라는
-뜻은 아니다. 이 작업에서 운영 C++/BP/설정/API/스키마는 변경하지 않았고 자기 프로세스만
-정리했으며 기동한 Docker/기존 PG와 다른 작업은 유지했다. lease/인증·원래 자격을 늘리거나
-재발급하지 않았고 소스 검사를 우회하지 않았다.
+미결 명령 해소와 추가 커밋 없음을 확인했다.
 
 확정 증거: `Saved/Tests/InventoryMergeRestartComplete-66d576f7/Verification.proof.json`;
-실행: `Saved/Tests/DungeonBossReturn/adb28e1274434d558315c12e66a900f2/result.json`.
-네 가방 명령의 기본 1인 재기동 복구는 각 실행 범위로 완료했지만, 하나의 최신 DLL로
-네 동작을 모두 다시 검증한 결과는 아니다. 부분 합치기·다인/지연/손실·자동 재접속 UX·
-호스트 이관/fencing·우편/소비/장착 복구·Steam/Shipping·실물 입력은 별도다.
+부분 합치기와 여러 사용자의 동시 복구는 별도다.
 
 ```powershell
 .\Scripts\Network\Run-DungeonBossReturnE2ETest.ps1 -InventoryRecovery -InventoryRecoveryRestart `
@@ -1000,25 +888,6 @@ pending/resolved 사본과 원래 live 파일 해시, 입력 53개/DLL·backend 
   AlreadyApplied/양쪽 조작 가능·전체 영수증/가방·장비/무관한 항목 불변·커밋 합계 1/
   원본+새 스택 총수량 7·저널 한 세대 해소를 확인해야 통과한다.
 
-확인: 프록시 20개(기존 16 + 신규 Split 4) 종료 0, 변경 PS 4개 구문 오류 0, 잘못된
-옵션 9종/미연결 DLL 선행 거절, 생성 레코드 비교 helper의 정상 1/변조 거절 6종을 확인했다.
-자체 `-File/-NoLink`로 변경 복구 probe와 호출부 2개 TU를 컴파일해 2개 작업/종료 0/
-`Result: Succeeded`를 확인했다. 다른 성장 기능의 빌드를 유지한 채 기다린 뒤 실행했으며
-그 빌드의 넉백 헤더 오류를 직접 수정하지 않았다. 이전 native 32개나 이동/교환/합치기의
-HTTP/PG 시나리오는 반복하지 않았고 운영 C++/RPC·저널·API/스키마·BP/설정은 바꾸지 않았다.
-Config 3개/WBP는 전후 같았다.
-
-초기 준비 당시 새 DLL 링크·전체 Editor 타깃·실제 Split 재기동/HTTP/PG/Iris·수량 UI 입력은
-미검증이었다. NoLink 결과를 실행 성공으로 확대하지 않았고 새 연결 전 실행 거절도 유지했다.
-기록: `Saved/Tests/InventorySplitRestart-35580bd0/Preparation.proof.json`.
-
-후속에서는 에디터/다른 UE 빌드가 종료된 것을 확인해 자체 Editor 전체 타깃 37개 작업/
-링크를 성공했다. 첫 실행은 실제 분할 재기동 복구 동작까지 관측했으나 실행 도중
-`HttpWebManager.h/.cpp`가 수정돼 최종 소스 무결성 검사에서 exit 1이 됐다. 이 기록은
-`Saved/Tests/InventorySplitRestartLive-8b19f134/Attempt1Observation.proof.json`에 보존했고
-성공으로 승격하지 않았다. 두 파일의 추가 변경이 멈춘 것을 확인한 뒤 최신 인증 코드를
-포함해 자체 Editor 전체 타깃 102개 작업/링크를 다시 성공했고 같은 모드를 재실행했다.
-
 **최종 실행은 runner 종료 0/Passed=true.** 기존 WBP의 Ctrl 0→3 드래그·Slate 수량 `2`
 입력/확인이 실제 Split을 만들었다. 커밋 응답 유실 후 옛 원본 7개/투영·잠금·재열기와
 기존 복구 버튼을 확인하고 원래 서버 저널/단일 DB 커밋을 대조했다. 자기 UE 2개를 종료한
@@ -1033,23 +902,7 @@ Config 3개/WBP는 전후 같았다.
 정확히 1건·다른 일반 아이템 커밋 0과 원래 전체 영수증 행 해시 일치다. 새 ID 재발급이나
 추가 커밋·리비전 증가는 없었다.
 
-입력 소스 54개/DLL·backend 어셈블리·pending/final 저널 사본과 live 해소 파일, Config
-3개/WBP가 전후 같았다. 닫힌 UE/프록시 6개와 backend 2개 로그의 runtime/backend
-Error/Fatal/Assert/Ensure는 0이며 로딩 경고까지 없다는 뜻은 아니다. 자기 UE/프록시/
-백엔드만 정리하고 기존 Docker/PostgreSQL과 다른 작업은 유지했다. 이번 후속은 운영
-C++/RPC·저널/API/스키마·BP/설정을 직접 수정하거나 과거 native 32개/프록시 20개를
-반복하지 않고 빌드·실통합에 한정했다.
-실행: `Saved/Tests/DungeonBossReturn/8a7f2f41b16c4b0d81966c3922da6db3/result.json`;
 확정 증거: `Saved/Tests/InventorySplitRestartLive-8b19f134/Verification.proof.json`.
-
-전달 직전에는 결과 파일 작성 **후** 로비 UI 헤더/CPP와 `Config/DefaultEngine.ini`가
-수정된 것도 확인했다. 각 수정 시각이 성공 결과 저장 뒤임을 별도 기록했으므로 위 실행의
-PASS는 유지하되, 이 후속 소스/설정까지 같은 DLL에서 검증됐다고 표시하지 않는다.
-
-이는 동일 호스트/배정·개발 인증·합성 Slate 입력의 분할 1건이다. 다인/지연·손실·백엔드
-재시작·자동 재접속 UX·호스트 이관·실물 입력·Steam/Shipping은 별도다. 다음은 앞 절의
-완전 합치기 최종 소스 정합 확인이며, 서로 다른 실행 DLL의 이동/교환/분할 증거를
-네 가방 동작 모두의 같은 최신 DLL 회귀로 확대하지 않는다.
 
 ```powershell
 .\Scripts\Network\Run-DungeonBossReturnE2ETest.ps1 -InventoryRecovery -InventoryRecoveryRestart `
@@ -1320,7 +1173,6 @@ proof: `Saved/Tests/SplitQuantityLive-42fb6701/Verification.proof.json`.
 
 이는 1인 로컬 개발 인증·GPU offscreen 합성 입력의 관측이다. 실물 입력·다인/지연·재시작·
 Steam/Shipping, 실제 Ctrl 선택 도중 원본/목적지가 경합하는 경우는 별도다.
-다음 작업은 이미 구현된 빈 칸 이동/자리 바꾸기의 실제 조작·저장 연결을 마무리하는 것이다.
 
 ### 실패한 초기 아이템 조회의 수동 재시도 (2026-10-18)
 
@@ -1495,83 +1347,14 @@ Pending/복구/잠금/사용 불가 또는 모델 부재에서 시작한 누르�
   `Handle`을 사용하도록 수정했다. 두 핸들의 유효성/서로 다른 identity도 확인한다.
   능력을 실제 grant/activate하거나 fake 정수 핸들을 쓰지 않는다. 테스트 파일 하나만
   바꿨고 운영 스킬/아이템/입력/엔진 코드·Build.cs·에셋은 변경하지 않았다.
-- 실행 중인 에디터/빌드가 없는 상태에서 사용자의 기존 컴파일/링크 응답 파일을 보존해
-  해당 테스트만 재컴파일하고 기존 게임 모듈을 링크했다. **컴파일 exit 0, 모듈 DLL 링크
-  exit 0**이다. 수정 전/후 obj의 undefined `GenerateNewHandle` 참조는 1개→0개다.
-  실패한 사용자 링크 뒤 루트 DLL은 없었으며, 열린 DLL을 강제 교체하지 않았다.
-- 같은 DLL에서 별도 숨김 `UnrealEditor-Cmd`로
-  `ProjectRPG.Skill.QuickSlot.HeldInputIdentity` **1종 성공/exit 0**을 확인했다.
-  요청 scope와 성공 marker, 로그의 fail/fatal/assert/ensure 부재, 실행 전후 소스/DLL
-  불변을 확인했다. 새 유효 핸들 생성, held/repeat의 원래 spec 유지, 공유 spec의 마지막
-  release와 release-all 동작을 검사한다. 다른 skill/item 전체 suite는 실행하지 않았다.
-- 증거는 `Saved/Build/SkillQuickSlotLinkFix/95af0e9819c14b9c8d2943e5a3723451/`의
-  `LinkFix.proof.json`, `Compile.log`, `Link.result.json`, `HeldInput-automation.log`, 보고서와
-  Before/After obj·링크 응답·검증 DLL 사본이다. 성공한 링크의 출력은 비어 있어
-  `Tee-Object`가 `Link.log`를 생성하지 않았으며 반환 결과를 `Link.result.json`으로 기록했다.
-  DLL SHA256은 `4929070DCC97A5747065E3F7EA423F87C5A9CAC664570A076B220F4ADA1BE9E3`이다.
-  **전체 Editor 타깃 완료·아이템 퀵슬롯 5종 실행·인증 소비/HTTP/복제/실물 입력/Shipping**은
-  이 증거의 범위가 아니다. 이후 아이템 선택 5종은 아래 별도 테스트 DLL에서 확인했다.
 
 ### 퀵슬롯 선택 5종과 테스트 컨텍스트 검증 (2026-10-13)
 
-- 사용자의 후속 빌드 성공 보고 뒤 공유 DLL의 테스트 5종 존재를 확인하고
-  `Run-ItemAutomationTest.ps1 -QuickSlotOnly -SkipSDKSetup`으로 실행했다. 최초 결과는
-  성공 3/실패 2다. 프로세스 exit 0에도 러너는 성공 marker 부족을 실패로 판정했다.
-  증거: `Saved/Tests/Item/Automation-7b3575ed867744b58b251d6f121e4284/`.
-- `RPGQuickSlotClickTests.cpp` fixture만 수정했다. Slate 참조를 유지하지 않으면
-  `SObjectWidget` 파괴가 `NativeDestruct`/바인딩 해제를 호출하므로 참조를 유지하고
-  월드 파괴 전에 해제한다. 로컬 컨트롤러를 명시하고 `World->AddController`로
-  조회 목록에 등록한다. 위젯 `PlayerContext`는 이 목록을 통해 Controller를 찾는다.
-  Controller 일치와 pending press 양성 검사도 추가해 초기 취소 검사의 무동작 통과를
-  완료 증거로 쓰지 않는다. 등록 목록 누락을 드러낸 중간 실패 2회도 보존한다.
-- GUI 에디터/다른 검증 프로세스가 실행 중임을 재확인해 종료나 공유 DLL 교체를 하지
-  않았다. Saved 아래 프로젝트 사본의 Binaries/Config/러너와 Content/Plugins/Source
-  junction을 이용해 테스트 obj와 DLL/PDB 출력만 별도로 지정했다. 원본 에셋을 저장하거나
-  운영 입력/소유권/인증/엔진/백엔드 코드를 바꾸지 않았다.
-- 수정 테스트 컴파일/별도 모듈 링크 **exit 0**, 최종 native 선택 **5/5 성공,
-  러너 exit 0**이다. matching release/더블클릭, 드래그·영역·capture·수명 취소,
-  등록 변경/ItemId 드롭/스킬 칸 경계와 기존 소유·정책 등록/수량·int64 Revision·최종
-  tombstone의 복수 슬롯 해제를 확인했다. 성공 marker/오류 부재, 전후 소스/DLL 해시와
-  실제 로드한 별도 DLL 경로도 확인했다. 초기 실행 이후 변경된 관련 소스는 fixture 하나다.
-- 증거 루트: `Saved/Tests/QuickSlotClickFixture/9674e48fb88044779782b4b25d2f5edc/`의
-  `FixtureFix.proof.json`, 컴파일/링크 응답, 검증 DLL 및 초기 사본들.
-  최종 로그/native proof: 그 아래
-  `Project/Saved/Tests/Item/Automation-11e1c628ce4c4680a4b2b0205f95d703/`.
-  중간 실패는 `Automation-7038cf1b0da741d383bf82250580f8ed`,
-  `Automation-1da338cf9e70410f831bf24f1502de66`에 보존한다.
-  검증 DLL SHA256 `E3D45265E20808EF671199690EC9C76719811162C4704B45453C94E6F5ACA252`,
-  불변 공유 DLL SHA256 `4929070DCC97A5747065E3F7EA423F87C5A9CAC664570A076B220F4ADA1BE9E3`.
-  수정 fixture는 다음 정상 빌드에 공유 DLL로 반영하며, 현재 공유 DLL의 테스트 통과로
-  이 별도 DLL 결과를 표시하지 않는다. junction/원본 폴더의 재귀 정리는 하지 않았다.
-- 범위는 **native handler + 모의 권위 Projection + 인증 거절 facade**다.
-  실제 Slate/OS 마우스 라우팅·인증된 소비 성공·HTTP/DB·네트워크·Shipping은 아니다.
-  다음은 기존 에디터/MCP에서 실제 초기 로드 상태와 인증된 항목의 등록/사용·수량·
-  최종 소비를 확인하는 것이다. 애니메이션 오류/다른 기능은 수정하지 않는다.
+`Run-ItemAutomationTest.ps1 -QuickSlotOnly -SkipSDKSetup`으로 퀵슬롯 5종을 확인했다. 테스트 월드와 인증·소유자 Projection이 준비된 실행은 구분한다.
 
 ### MCP UI 준비 상태와 GUID 비교 보완 (2026-10-13, 기록 재개 2026-10-14)
 
-- 기존 에디터의 standalone `testmap` PIE에서 실제 HUD 아이템 퀵슬롯 4개의
-  인덱스 `0~3`, 키 표시 `1~4`, 빈 ItemId/수량 표시와 Pawn 소유 컴포넌트를 읽었다.
-  캐릭터는 미인증, Projection은 `Uninitialized`, 아이템/우편은 0개였다.
-  이는 로드된 빈 인벤토리나 아이템 등록·소비 성공이 아니다. 위젯의 private weak
-  binding은 Python에서 읽을 수 없어 직접 바인딩 동일성 검증도 주장하지 않는다.
-- `VerifyInventoryWindowPIE.py`의 ItemId/명령 RequestId 비교를 `str(Guid)`에서
-  `GuidLibrary.conv_guid_to_string`으로 바꿨다. UE 5.8의 `str(Guid)`는 GUID 값이
-  아니라 wrapper 주소를 포함해 같은 ID를 서로 다르다고 판단할 수 있었다.
-  실제 UE GUID wrapper와 detached 모의 항목으로 동일 ID/정렬·int64 Revision 보존,
-  ID·수량·Revision·위치·요청 결과 변경 감지 **12개 검사 통과**를 확인했다.
-  이 검사는 진단 helper 검증이며 실제 아이템/권위 Projection에 데이터를 주입하지 않는다.
-- 증거: `Saved/Tests/InventoryUIPreflight/c4bd9c7dc1a34afdb989c1485642fd15/`의
-  `Readiness.proof.json`, `observations.log`, `GuidFingerprintProbe.py`.
-  당시 GUI 로드 DLL은 `B371525AA894CA92CAD74660E19E808E72EF52C3A3A2E87EAFEB7CC635850A12`로
-  검사 전후 동일했다. 자신이 시작한 PIE만 world/Controller 동일성 확인 후 종료하고
-  GUI·게임 코드·에셋·다른 검증을 유지했다. 초기 Python binding/긴 Type 전송 실패도 남겼다.
-- 2026-10-14 재개 시 진단 소스 해시는 위 proof와 같지만 공유 DLL은 더 새 버전이다.
-  에디터가 종료돼 MCP가 응답하지 않고, 설정된 `localhost:3000/health`도 제한 시간 내
-  응답하지 않았다. 다른 `dotnet` 프로세스를 종료/재설정하거나 새 서버를 띄우지 않았다.
-  다음은 기존 인증 입장 경로로 `Ready`와 실제 소모품을 확보한 뒤 UI 등록·좌클릭
-  사용·수량 갱신·최종 소비 해제를 검증하는 것이다. OS 입력·인증 소비·HTTP/DB·Steam·
-  Shipping은 미검증이며 준비 확인/진단 검사만으로 완료 표시하지 않는다.
+진단 도구는 GUID 값 자체를 비교한다. 래퍼 주소나 화면에 보이는 빈 셀만으로는 로딩 완료·아이템 등록·소비를 판정하지 않는다.
 
 ### 실제 인증 입장과 Ready 가방 표시 (2026-10-14)
 
@@ -1602,7 +1385,7 @@ Pending/복구/잠금/사용 불가 또는 모델 부재에서 시작한 누르�
   세션·소유권 검증은 유지한다. 실제 Steam 연결 신원·물리 OS 입력·PostgreSQL 영속성·
   packaged dedicated server/Shipping·소모품 UI 사용 성공으로 확대 해석하지 않는다.
 
-### 입장 후 HUD 시작 순서 보완 (2026-10-15, 에셋 저장/빌드 대기)
+### 입장 후 HUD 시작 순서 보완 (2026-10-15)
 
 - 현재 바이너리의 새 개발 인증 입장에서도 `Ready`와 두 아이템 복제는 정상이나,
   HUD 루트/퀵슬롯은 0개였다. 클라이언트 로그에 `GA_Player_DrawHUD`의
@@ -1616,53 +1399,12 @@ Pending/복구/잠금/사용 불가 또는 모델 부재에서 시작한 누르�
   합치며 Owner/Avatar/World scope·활성/제거된 spec을 다시 확인하고 actor info 변경/clear
   시 과거 요청을 버린다. `PawnClientRestart`에서 기존 context는 refresh만 수행해
   불필요한 montage context 재초기화를 피하고 준비된 요청을 처리한다.
-- mock 준비 전 중복/clear, 제거 spec, Avatar 교체, 엔진 missing-spec 큐 보존의
-  native 회귀 4종을 추가했다. 변경 구현 2개와 테스트 1개를 기존 응답 파일로
-  **각각 컴파일 exit 0** 확인했으며 출력 obj/의존성/로그는 Saved 아래로 격리했다.
-  전체 타깃/새 DLL 링크와 네이티브 테스트 실행·수정 후 실제 HUD 성공은 아직 아니다.
-- `GA_Player_DrawHUD`만 LocalOnly로 바꾸는 opt-in 에디터 helper와 원본 백업을
-  준비했지만 대상에 미저장 변경이 감지돼 정책 변경/저장을 거절했다.
-  현재 에셋은 여전히 LocalPredicted이며 디스크 에셋/DLL 해시는 재개 당시와 동일하다.
-  현재 미저장 상태를 함께 저장할지 사용자 확인 → 정책 적용 → 새 빌드/로드 →
-  위 회귀와 실제 인증 입장/HUD 1개·퀵슬롯·등록/소비 검증 순서로 이어간다.
-- 증거: `Saved/Tests/ItemHUDStartup/8d1f23729cb44c2f8ca1da8e0021ce45/`의
-  `Startup.proof.json`, `observations.log`, `Before/Fixture.json`, baseline 서버 로그와
-  `Compile/`의 응답/개별 컴파일 로그. 백업은
-  `Saved/Backups/ItemHUDStartup/8d1f23729cb44c2f8ca1da8e0021ce45/GA_Player_DrawHUD.Before.uasset`이다.
-  자체 PIE/서버/observer만 종료하고 현재 에디터·백엔드·다른 프로세스·미저장 변경은
-  유지했다. 게임 데이터·UI 명령/신원 주입, 다른 에셋 저장, 엔진/애니메이션 수정은 없다.
-
-### HUD 시작 회귀 실행 (2026-10-16, 정책 적용/실제 UI 검증 대기)
-
-- 재개 시 에디터와 공유 DLL·대상 HUD 에셋은 이전 실행 이후 갱신돼 있었다.
-  MCP로 현재 `GA_Player_DrawHUD` 정책이 여전히 `LocalPredicted`이고 기존 PIE가
-  실행 중임을 확인했다. 기존 PIE·미저장 상태는 건드리지 않았고 정책/에셋 저장은
-  사용자 확인 대기로 유지했다. 이번 단계에서 빌드·DLL 교체는 하지 않았다.
-- `Run-ItemAutomationTest.ps1 -LocalAbilityStartupOnly`를 추가하고 기존
-  `-QuickSlotOnly`도 소스에서 추출한 **정확한 테스트 이름**으로 선택하게 했다.
-  두 범위는 각각 신규 4종/기존 5종이며, 같은 QuickSlot 접두사 때문에 의도하지 않은
-  다른 범위를 실행하지 않는다. 선택 스위치의 중복은 실행 전에 거절한다.
-  별도 UserDir와 MCP 자동 시작 비활성 옵션으로 현재 에디터/PIE를 유지했다.
-- 현재 공유 DLL에서 신규 mock 시작 순서 **4/4**, 기존 퀵슬롯 **5/5**를 별도
-  화면 없는 프로세스로 실행해 두 러너 모두 exit 0을 확인했다. 소스·로그·DLL 해시가
-  proof와 일치하며 자체 테스트 프로세스는 종료됐다. DLL SHA256은
-  `44FD97DE79A5EF5366A266D929445DC9A712DB53C6BBC422337BF8F7D971FD2B`다.
-  전체 Editor 타깃 빌드 성공이나 실제 RPC/HTTP/Iris·HUD 표시·아이템 소비 성공은 아니다.
-- 증거: `Saved/Tests/Item/Automation-4c198c508d284c63a5c6fa73b3d25994/`
-  (신규 4종)과 `Saved/Tests/Item/Automation-67dfb48e5d8c476aac134da38dd60a1f/`
-  (기존 5종)의 `Item.proof.json`/`automation.log`다. 실행기 구문 검사,
-  선택 개수 4/5 및 세 쌍의 중복 선택 거절도 확인했다.
-- 다음은 기존 PIE 종료 및 대상의 미저장 변경 보존/저장에 대한 사용자 확인 후
-  **해당 HUD 에셋만** LocalOnly 적용/컴파일/저장하고, 실제 인증 입장으로 HUD 1개·
-  퀵슬롯·등록·소비를 검증하는 것이다. 애니메이션·다른 에셋·기존 플레이는 변경하지 않았다.
+- mock 준비 전 중복·clear, 제거된 Spec, Avatar 교체, 엔진 missing-spec 큐 보존의 회귀 4개와 기존 퀵슬롯 5개가 통과했다.
 
 ### HUD LocalOnly와 실제 인증 입장 표시 확인 (2026-10-16)
 
-- 사용자 후속 진행 요청에 따라 기존 PIE를 종료하고 현재 디스크의
-  `GA_Player_DrawHUD`를 별도 백업했다. 재확인 시 dirty 에셋은 0개였으며,
-  opt-in helper로 **해당 에셋의 NetExecutionPolicy만 LocalOnly**로 변경했다.
-  그래프·다른 실행 기본값의 동일성과 BP 컴파일 상태를 확인한 뒤 해당 에셋만 저장했다.
-  다른 에셋 저장·게임 코드 변경·재빌드·공유 DLL 교체는 없었다.
+- 당시 `GA_Player_DrawHUD`를 LocalOnly로 변경해 확인했다. 이후 HUD 생성은 [ARPGHUD로 이전](PLAYER_HUD_MODULARIZATION.md)했다.
+
 - 새 Development/Memory 백엔드와 별도 개발 게임 서버/캐릭터를 준비하고 기존
   native 로그인 → 인증 소유 목록 → public 캐릭터 선택/세션 복원 → Join Ticket
   발급/소비 → 실제 owning-client 입장을 통과했다. 신원/Ready/위젯을 주입하거나
@@ -1679,16 +1421,6 @@ Pending/복구/잠금/사용 불가 또는 모델 부재에서 시작한 누르�
   `HUD.proof.json`, `observations.log`, `Fixture.json`, 관측/준비/최종화 스크립트와
   `hud-ready.png`/`hud-inventory-ready.png`다. 16개 artifact 해시와 기존 4/5종 native
   proof의 소스·로그·동일 DLL 해시를 확인하고 기존 suite는 반복하지 않았다.
-  GUI/서버가 로드한 DLL은 앞 항목의 `44FD97DE...D2B`이며 새 HUD 에셋 SHA256은
-  `99FB03EF4C75421CBAB489A940D292C8612309949FE106151C554425C6A23110`이다.
-  백업은 `Saved/Backups/ItemHUDStartup/b42021e01b084b44bf2e5c02bcc5b26f/GA_Player_DrawHUD.BeforeDisk.uasset`이다.
-- 콘솔의 import/스크립트 로컬 변수 범위 오류는 module import로 해결했고, 최종화의
-  콘솔 echo 시작 마커 의존도 실제 관측 마커로 보완했다. 최초 실패 관측은 유지했다.
-  자신의 observer만 해제하고 에디터와 자체 PIE/서버/백엔드는 후속 아이템 UI 검증용으로
-  유지했다. 실행 중 전체 GUI/서버 로그 대신 민감한 travel URL을 제외한 관측 사본을 해싱했다.
-- **다음은 실제 가방→퀵슬롯 드래그 등록·좌클릭 소비·수량 감소·최종 소비 후 해제다.**
-  해당 조작/소비와 실제 Steam 연결 신원·PostgreSQL 영속성·물리 OS 입력·packaged
-  dedicated server/Shipping은 아직 검증하지 않았다. 전체 아이템 UI P1은 미완료다.
 
 ### Ability의 현재 ActorInfo 연결 (2026-10-19)
 
@@ -2040,8 +1772,6 @@ C++ 빌드·native/실제 화면 검증은 보류했다. 기존 native 부모/`C
 `Saved/Tests/Item/Automation-0c626a73d4e64889bae2accc7d852eb7/Item.proof.json`과 닫힌
 `automation.log`에 있으며 검사/현재 DLL 일치를 확인했다. 자체 UBT 빌드 성공은 아니고,
 기동/DDC 진단과 실제 화면/물리 입력·HTTP/DB·재기동 복구/Steam/Shipping은 별도다.
-사용자 에디터는 유지했고 자체 검사 프로세스만 종료됐다. 이 테스트 준비 수정에 대한
-추가 빌드/재검사 대기는 해소됐다.
 
 ### 인증 전 PIE의 실제 가방·장비·우편 표시 확인 (2026-10-25)
 
@@ -2719,21 +2449,7 @@ native: `Saved/Tests/Item/Automation-d3fb65aa999b4756b1514addd767d4d2/Item.proof
 다중 수령자 경합·UE 응답 유실·UE 서버 재시작을 넘는 월드 드롭/미완료 요청 복구·
 자연 스포너/부활의 새 처치 identity·운영 Steam/Shipping 검증은 별도 후속 범위다.
 
-#### 첫 실제 실행의 중단 기록 (2026-10-11)
-
-Docker/PostgreSQL 준비 후 `-SkipPostgresStart -NoBackendRestore`로 실행했다.
-격리 백엔드 빌드는 경고/오류 0개였고, 클라이언트 로그의 실제 로그인·티켓 입장과
-서버 로그의 NPC 사망을 각각 1회 확인했다. 하지만 드롭/획득 완료·최종 proof·
-러너 종료 결과 없이 실행이 중단돼 있었으며 원인은 확인되지 않았다.
-재개 시 두 UE 프로세스와 해당 백엔드는 실행되지 않았고 Docker 엔진/DB도 사용할 수 없었다.
-통합 성공이나 타임아웃 실패로 추정하지 않는다. DB 저장/영수증·중복 거절·HTTP 재전송·
-백엔드 재시작 복구는 미검증이다. 초기 로드 DLL 해시가 실행 전에 영구 기록되지 않아
-재개 시 DLL 해시만 별도로 기록했으며, 현재 바이너리의 런타임 통과로 간주하지 않는다.
-
-로그/해시와 미완료 관측 기록:
-`Saved/Tests/NPCPickupBackend/604a9d7fdd4e4f4f9b9642b4ef8dadc7/Interrupted.proof.json`
-(`passed=false`, `outcome=Incomplete`). 생성된 개발 계정/세션/DB 행과 기존 로그는 삭제하지 않았다.
-이 중단 기록은 아래 새 실행 ID의 통과와 구분한다.
+첫 실행은 중단돼 성공에서 제외했다. 후속 디졸브 및 동시 픽업 결과를 참조한다.
 
 #### 전용 서버 디졸브 복구와 1인 영속 픽업 E2E (2026-10-11)
 
@@ -3072,8 +2788,6 @@ Shipping·전체 Editor 타깃/전체 Item 회귀 검증은 아니다.
 
 실적용에는 새 예약 API와 `consumed_at` schema를 지원하는 백엔드가 필요하다. 이 단계에서
 기존 실행 중 백엔드나 public DB를 재시작/이관하지 않았으며 구 API로의 자동 fallback도 없다.
-다음은 기존 NPC 픽업 E2E 러너/프록시/판정기를 prepare+빈 본문 consume/v2 journal에 맞춰
-갱신하고 실제 저장 BP→RPC→HTTP/PostgreSQL 단일 지급·거절·유실/재기동을 검증하는 것이다.
 이전 일반 커밋/재기동 성공 proof를 새 프로토콜 성공으로 재사용하지 않는다.
 미소비 예약의 권한 있는 replay·월드 드롭/처치 복원·호스트 fencing은 아직 남는다.
 
@@ -3199,8 +2913,6 @@ metadata 3개 포함)와 실행 DLL `2A3DEF3F…`, 격리 백엔드 DLL/출력 s
 할당 heartbeat fixture다. 각 거절이 DB 커밋 전 pending에서 발생했는지의 정확한 시점,
 슬롯/Revision 거절 보존의 실통합·새 방식의 응답 유실/재시도·읽기 전용 UE 재기동, 4인/패킷 손실,
 자연 전투·운영 Steam/멀티 PC·Shipping 및 미소비 replay·월드/처치 복원·호스트 fencing은 별도다.
-다음은 새 예약/소비 단계의 응답 유실을 주입하는 fixture/판정기를 연결해, 원래 frozen 요청과
-빈 본문 소비 재시도가 단일 지급만 유지하는지 검증하는 것이다.
 
 #### 예약·소비 응답 유실과 동일 요청 복구 E2E (2026-10-16)
 

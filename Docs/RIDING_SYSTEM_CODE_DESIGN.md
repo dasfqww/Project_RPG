@@ -1,9 +1,6 @@
 # Riding 코드 설계 — M1 상태·세션·탑승 기반
 
-- 작성: 2026-11-06 / 담당: `riding-code-design-20261106`
-- 상태: **M1 상태/이동·기본 외형/구역과 M2 전투 입력/소모품·피해/제어, Dash 서버 이동·GAS/기존 회피 키·LocalPredicted/Iris 전송, Emote 서버 수명·취소·기존 키/HUD·몽타주 인스턴스 연결 구현. 단위 검증과 경계는 코드 설계14~28절을 따른다. 상호작용 하차 연계·제품 보유 API·실제 맵/최종 자세·물리 입력/GPU·패키징과 Emote 실제 NetDriver 검증은 후속이다.**
-- 기준: [기능 계약](RIDING_SYSTEM_DESIGN.md), [아키텍처와 HUD 인계](RIDING_SYSTEM_ARCHITECTURE.md), 게시 `d546e392`의 관련 기존 소스. 재개 시 게시 HEAD `2971c97c`와 별도 담당의 미커밋 `Docs/ACTION_BAR_CONTEXT.md`/`UI/ActionBar` 계약을 추가 대조했다. 공용 코드의 빌드/검증 완료 주장은 아니다.
-- 목적: 첫 구현의 타입, 접근 제한, 판정 순서, 상태 수명, 검사 기준을 정한다. 최초 문서에서 M2 액션/M3 영속 저장은 포트만 정의했으며 실제 구현 현황과 검증은 위 상태 및 아래 최신 절을 따른다.
+상태·세션·이동과 액션은 10~31절, 영속 저장과 보유·등록은 32절 이후를 참조한다. 1~9절은 초기 설계다. [기능 계약](RIDING_SYSTEM_DESIGN.md), [아키텍처와 HUD](RIDING_SYSTEM_ARCHITECTURE.md), [액션바](ACTION_BAR_CONTEXT.md)와 함께 적용한다.
 
 ## 1. 구현 의존과 파일 단위
 
@@ -319,9 +316,7 @@ UI 제공자 단위 성공, 실제 HUD 통합, 전체 탑승 기능 완료를 �
 ## 9. 검토와 남은 인계
 
 현재 소스의 Pawn 소유 ASC, PlayerState 티켓 세대, GameMode 입장 확정 경계, 공통 요청 budget, PawnExtension의 소유자 가정, Player CMC 폐기 가드를 대조했다. 상세 설계의 상태/요청/쿨타임/공용 HUD 책임과 일치하도록 위 계약을 작성했다.
-문서 검증은 상대 링크·표·코드 fence·필수 계약/공백 검토다. 제품 코드/실제 RPC serializer·UHT/CMC correction·Iris 실행 성공 증거는 아직 없다.
-공용 provider/context/profile 시그니처 대조와 Riding 어댑터 설계까지 완료했다. 차단 사유는 공용 `UnavailableReason`으로 전달하며, 논리 슬롯 배정은 별도 포트의 인계 항목이다. 실제 구현 착수 때 최신 [작업 조율](Online_RPG_Development_Roadmap.md)과 상대 담당이 검증·게시한 계약 파일을 다시 읽는다.
-임시 산출물 생성/삭제 0 bytes, 보관 예외 없음.
+각 절의 검사 수는 해당 시점의 독립 모듈 결과다. 기동 진단과 테스트 구간을 구분한다. 집중 컴파일은 전체 게임 링크, 실제 맵·입력·GPU·Steam 검증을 포함하지 않는다. 폐기한 사본과 모듈의 해시는 당시 근거로만 사용한다.
 
 ## 10. M1a 첫 기반 구현 — 2026-11-06
 
@@ -334,11 +329,8 @@ UI 제공자 단위 성공, 실제 HUD 통합, 전체 탑승 기능 완료를 �
 - 순수 판정은 현재 서버 문맥을 받아 Mount/Replace/Dismount/None과 사유를 반환한다. 명시 하차는 준비/전투/지면/액션 제약을 우회하되 오래된 세대·폐기된 권한은 거절한다. 함수 자체는 상태·GAS·월드에 부작용을 만들지 않는다.
 
 유지 회귀는 [RPGRidingFoundationTests](../Source/Project_RPG/Private/Tests/RPGRidingFoundationTests.cpp)의 Values/CanonicalState/AdmissionGuards/Transitions/Authoring 5개다. [집중 러너](../Scripts/Tests/Run-RidingFoundationTests.ps1)는 실제 소스9개를 별도 최소 Editor 모듈로 복사해 UHT/C++/native 검사를 수행하고 finally에 자기 전체 runtime/OBJ/DLL/PDB/cache를 정리한다. 다른 담당의 미완료 소스나 원본 게임 DLL은 사용하지 않는다.
-이 검사는 첫 기반의 독립 모듈 검사이며 전체 Project_RPG 타깃·Iris·실제 탑승/외형 검사와 다르다. 다음 구현은 요청 ledger/세션 수명과 Pawn 상태/CMC 연결이다. 이전 절의 임시0 bytes는 문서 설계 당시 기록이다.
 
-검증 결과: `Saved/BuildChecks/RidingFoundation-20261106/d0b26b1a524442ea91b06e426b9ad3fe/Result.json`. 설치형 UE5.8 prebuilt UBT의 사설 최소 모듈 UHT/13단계 컴파일·링크 성공/종료0, 같은 `4E81AAA5…C33427A` DLL의 native5 전부 Success·검사 오류/경고0·UE 종료0. 원본 소스9개의 전후 SHA256이 일치했다. 에디터 기동의 자동화 등록 Error15와 비활성 ACL 플러그인 기본 에셋 Warning4는 검사 시작 전 환경 로그로 별도 보존했으며 전체 로그 무오류 주장은 하지 않는다.
-첫 Build.bat 전역 대기는 자기 wrapper만 중단했고, 다음 시도의 컴파일은 성공했지만 에디터 QueryTargets가 같은 대기에 들어가 자기 runtime/query만 중단했다. 러너를 직접 prebuilt UBT·전용 UBA 저장 경로·사전 QueryTargets로 보완한 최종 실행이 위 성공이다. 초기 두 중단을 성공으로 소급하지 않는다.
-세 시도의 자기 사본/생성 코드/PCH/OBJ/DLL/PDB/runtime/cache **5,450,374,357 bytes(약5.08GiB)**를 finally 정리, 자기 임시 경로 잔여/예외0. 작은 로그/명령/해시/결과만 로컬에 보존한다. 엔진이 자체 기록하는 사용자 전역 UBT trace와 기존 공유 캐시는 소유권이 혼재하므로 삭제하지 않았다. DLL 해시는 폐기된 검증 당시 증거이며 동일 바이너리의 재실행을 보장하지 않는다.
+집중 검사 5건 통과. 당시 기록 `Saved/BuildChecks/RidingFoundation-20261106/d0b26b1a524442ea91b06e426b9ad3fe/Result.json`.
 
 ## 11. M1a 서버 세션 내부 로직 — 2026-11-06
 
@@ -356,8 +348,7 @@ UI 제공자 단위 성공, 실제 HUD 통합, 전체 탑승 기능 완료를 �
 
 [Session 회귀](../Source/Project_RPG/Private/Tests/RPGRidingSessionTests.cpp)는 ledger 재생/용량·입장 재시도/유효성·요청 예산/재진입·쿨타임/폐기 수명 6개다. `Scripts/Tests/Run-RidingFoundationTests.ps1 -IncludeSession`으로 실제 소스15개(기존 기반/검사9, 신규5, 기존 예산 헤더1)를 사설 최소 모듈에 복사하여 기반5+세션6을 검사한다. 원본 게임 DLL이나 타 담당 미완료 코드의 통합 검사와 구분한다.
 
-검증 결과: `Saved/BuildChecks/RidingSession-20261106/Completion.json`과 `ecc3febd78f64ecb9398d34ac3b9d380/Result.json`. 사설 UHT/16단계 C++·링크 종료0, 같은 `0AD986B0…6A245DE` DLL에서 native11 Success·검사 오류/경고0·UE 종료0. 입력15 SHA256 전후 일치. 기동 자동화 등록 Error15/ACL 에셋 Warning4는 검사 전 환경 로그이며 검사 중/후 오류0이다. 첫 시도는 새 검사 Flags의 uint32/EAutomationTestFlags 타입 불일치로 컴파일 실패했고, 선언 수정 후 위 최종 검증을 통과했다.
-두 시도의 자기 사본/PCH/OBJ/DLL/PDB/runtime/cache **5,394,768,568 bytes(약5.02GiB)**를 finally 폐기했다. 실행/임시 폴더 잔여0, 공유 엔진 trace/cache는 보존했다. 자동 승인 검토가 자기 중복 진단 로그5개의 명시 삭제를 `blocked by policy`로 거절하여 **7,557,731 bytes**는 로컬 정리 예외로 남겼다(담당 riding-session-20261106, 정책 허용/후속 정리 시 삭제). 소스/검사/기능 문서만 게시하며 이 로그는 Git에 포함하지 않는다. 검증 DLL 해시는 폐기 당시의 증거다.
+집중 검사 11건 통과. 당시 기록 `Saved/BuildChecks/RidingSession-20261106/Completion.json`.
 
 ## 12. M1a Actor 연결 — 2026-11-07
 
@@ -374,9 +365,7 @@ UI 제공자 단위 성공, 실제 HUD 통합, 전체 탑승 기능 완료를 �
 
 [Actor 회귀](../Source/Project_RPG/Private/Tests/RPGRidingActorTests.cpp)는 실제 엔진 Controller/PlayerState/Character/GAS·컴포넌트를 생성해 탑승/교체/중복·Pawn 교체/사망/폐기·강제 하차 재진입·오래된 상태/응답을 검사한다. `Run-RidingFoundationTests.ps1 -IncludeActors`는 기존11+Actor4를 사설 최소 모듈에서 실행한다. [통합 컴파일 러너](../Scripts/Tests/Run-RidingIntegrationCompile.ps1)는 게시 원본 전체 소스와 본인11입력만 overlay하여 프로젝트 UHT 및 실제 Player/PlayerState/GameMode CPP4의 컴파일을 검사한다. 전체 모듈 링크/실행과 구분한다.
 
-검증 근거는 `Saved/BuildChecks/RidingActors-20261106/Completion.json`이다. `5e096586be8c4e7c89c9446f5207f02d`의 UHT/20단계 컴파일·링크/UE 종료0, 같은 `8174E4A0…6C39A29E` DLL의 native15 전부 Success·검사 오류0. 격리 프로젝트의 GameplayCueNotifyPaths 미설정 경고1이 있어 원래 러너의 strictWarnings gate는 false이며 이를 무경고 성공으로 바꾸지 않았다. 기능 검사15는 통과했고, 다음 실행부터 해당 경고를 없애도록 러너가 전용 DefaultGame.ini를 쓰게 보완했다(이 설정 보완은 구문/분기 검토, UE 재실행 없음). `Integration-3e8658121d334ecaadb7430ac3a2a8c5`는 실제 프로젝트 UHT/CPP4 컴파일 종료0·원본 입력11 SHA 일치이며 새 DLL 링크 검사가 아니다. Actor 검사의 입력23 SHA도 현재 소스와 일치했다.
-초기에는 pimpl의 생성 코드 수명/복제 매크로 인자/포인터 추론을 수정했고, 검사 월드 중복 초기화로 실패한 실행과 수정된 fixture를 혼동하지 않는다. 통합 첫 시도의 CPP4 컴파일 자체는 성공했으나 불필요하게 감시하던 별도 검사 CPP 수정으로 최종 input gate가 실패하여, 실제 통합 입력11만 고정한 위 최종 시도를 따로 통과했다.
-모든 시도의 자기 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,404,536,996 bytes(약7.83GiB)**를 finally 정리했다. 본인 실행/임시 폴더 잔여0·이번 정리 예외0, 작은 로그/명령/해시/결과만 유지한다. 엔진 공용 trace/cache 및 앞 단위에 기록한 로그 정리 예외는 보존했다. 해시는 이미 폐기한 검증 당시의 증거다.
+집중 검사 15건 통과. 당시 기록 `Saved/BuildChecks/RidingActors-20261106/Completion.json`.
 
 ## 13. M1b 기본 외형과 비동기 수명 — 2026-11-08
 
@@ -392,8 +381,7 @@ UI 제공자 단위 성공, 실제 HUD 통합, 전체 탑승 기능 완료를 �
 [표시 회귀](../Source/Project_RPG/Private/Tests/RPGRidingPresentationTests.cpp)는 실제 Mannequin mesh/skeleton의 비동기 로드, 충돌 없음/부착·캡슐 보존, 액션 통지 멱등성, 교체/Epoch·정의 버전과 늦은 완료, 잘못된 타입/소켓·재시도·재등록, AnimInstance 초기화 중 하차를 검사한다. Mannequin은 검사 입력이며 제품 탈것 모델로 지정하지 않는다. `Run-RidingFoundationTests.ps1 -IncludePresentation`은 기반/세션/Actor15+표시5를 검사한다. 원본 Content는 읽기 junction으로 접근하며 선택 mesh/skeleton SHA를 검사 후 대조하고 링크만 정리한다.
 CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 함께 바뀌어야 하므로 이번 표시 단위에서 속도 override를 활성화하지 않는다. 실제 이동·예측/보정·구역/발판 검증은 다음 M1b 단위다. 제품 보유 API 부재로 제품 경로는 여전히 NotReady이며, 완성된 탑승 자세·GPU 외형/다인 Iris 통합을 이 단위의 단독 검사로 대신하지 않는다.
 
-최종 근거: `Saved/BuildChecks/RidingPresentation-20261108/Completion.json`, native `dd69a8769e414c9a9d019179f45fde33`, 통합 `Integration-97a05427d19d41dda86428e499ee875f`. 사설 UHT/22단계 컴파일·링크0/같은 `B380BCC6…4B07938` DLL native20 Success·검사 오류/경고0·UE0. 원본 소스26·mesh/skeleton2 SHA 불변, 실제 프로젝트 UHT/Player CPP1 컴파일0·입력15 SHA 일치. 기동 자동화 등록 Error15와 ACL4/다른 Content AssetRegistry1 경고는 검사 전 환경 로그로 별도 기록했다.
-첫19검사는 모두 Success였으나 원본 GameplayCue 폴더의 미등록 태그 경고10으로 strict gate가 실패했다. 전용 검사 cue 경로로 보완하고 애니메이션 초기화 재진입 보호/회귀를 더한 최종20을 별도로 통과했으며 첫 결과를 무경고 성공으로 바꾸지 않는다. Native와 통합 두 cohort씩 자기 사본/PCH/OBJ/DLL/PDB/runtime/cache **5,667,826,669 bytes(약5.28GiB)** 및 Content 읽기 junction2개를 finally 정리했다. 원본 Content는 보존했고 본인 실행/Temp/새 정리 예외0, 작은 명령/해시/로그/결과만 유지한다. 공유 엔진 trace/cache와 이전 작업의 로그 정리 예외는 보존했다. DLL 해시는 폐기된 당시 증거다.
+집중 검사 20건 통과. 당시 기록 `Saved/BuildChecks/RidingPresentation-20261108/Completion.json`.
 
 ## 14. M1b CMC 이동과 예측 — 2026-11-08
 
@@ -410,11 +398,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 제품 보유 snapshot/API가 없으므로 제품 경로는 계속 NotReady다. RegionTags 제한 정의는 실제 구역 어댑터까지 거절하며, 움직이는 발판·다인 Iris/지연/손실/재접속·패키징·완성 에셋/자세 검증은 이 단독 회귀의 완료 범위가 아니다. 별도 HUD 담당은 Mounted fixture에 유효 Movement 값을 넣어 새 계약을 소비한다. 공통 HUD 파일은 이 단위에서 편집하지 않는다.
 
-최종 근거는 `Saved/BuildChecks/RidingMovement-20261108/CompletionAudit.json`, 실행 `ebe56cc6bf104c888e526b7f97b64068`의4차다. 게시 `f6fef8c4` 전체 사본+본인19입력의 전체 Editor UHT/컴파일/링크 성공, 같은 DLL의 Riding25·Slow5·Control6 **36개 Success·검사 오류/경고0**, UE 종료0이다. 원본/고정 사본19 SHA도 모두 일치했다. 실제 바닥에서 600 속도의 이동 변위·300 외부 상한·하차 후 현재 도보/GAS 계산을 확인했다. 처음 보호 멤버 접근 컴파일 오류를 수정했고, 실행 중 물리 컨트롤러의 로컬 제어/월드 초기화와 의도된 손상 패킷의 ensure/문자열 정규식 처리를 보완했다. 초기 실패를 최종 성공으로 바꾸지 않는다.
-
-확장한37개 전체 gate는 **false**다. 기존 `ProjectRPG.Online.DungeonAuthorityRevocation.Gameplay`의 `RPGDungeonGameplayRevocationTests.cpp:108` 양성 대조1이 실패했다. 이 fixture는 비활성 NewAction과 임의 key101로 RPC 캐시 생성 성공을 기대하지만 게시 `AdmitGenericReplicatedEvent`는 활성 spec과 실제 activation key를 요구한다. 두 파일이 기준 게시 사본과 같음을 확인했으며 이 단위에서 수정하지 않았다. 독립 기준 DLL 재실행은 하지 않았으므로 기준 실행 실패를 실측했다고 주장하지 않는다. 해당 case의 나머지 폐기 후 로컬/queued CMC 이동 차단 assertion은 통과했지만 전체 case 성공으로 표시하지 않는다. 러너는 실패를 계속 반환하며 이 기존 fixture/계약 조율은 해당 범위의 후속 인계다. 기동 자동화 등록 오류15·환경 ACL 경고 등은 검사 전 로그와 구분한다.
-
-자기 사본/OBJ/DLL/PDB/runtime/cache **6,485,292,014 bytes(약6.04GiB)**와 Content 등 읽기 junction7개를 최종 실패 종료의 finally에서 정리했다. 자기 실행/Temp/새 정리 예외0, 원본 Content/게임 DLL·공유 출력·타 담당 소스는 보존했다. 작은 명령/해시/결과/실패 원인 로그만 유지하며, DLL 해시는 폐기된 당시의 증거다. 기존 로그 정리 자동 승인 거절 예외와 공유 엔진 trace/cache는 이번 정리 범위에 넣지 않았다.
+집중 검사 36건 통과. 당시 기록 `Saved/BuildChecks/RidingMovement-20261108/CompletionAudit.json`.
 
 ## 15. 서버 구역 판정과 이동 경계 — 2026-11-08
 
@@ -430,9 +414,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 `Run-RidingFoundationTests.ps1 -IncludeWorld`는 실제 지역 코드와 기반/세션/Actor를 최소 모듈로 컴파일·링크하고 기본 Deny/수명, 고속·회전 Box/캡슐 여유, 제한 태그 교집합, 실제 서버 탑승 거절/경계 하차를 검사한다. `Run-RidingIntegrationCompile.ps1 -IncludeWorld`는 게시 전체 프로젝트 사본의 UHT와 실제 CMC/Component/WorldPolicy/Volume CPP4를 집중 컴파일한다. 이는 전체 게임 모듈 링크나 현재 CMC DLL의 실행 검사가 아니다. 이전14절의 전체 Editor/이동 실행 근거와도 별도다.
 
-최종 근거는 `Saved/BuildChecks/RidingRegions-20261108/Completion.json`이다. 게시 `fb5b0176`+본인 고정 입력의 native `c82c4915e02b4706ac687c7b543720f6`에서 UHT/23단계 빌드·링크0·같은 `A2376D59…422571A` DLL의 기존15+구역4 **19 Success·검사 오류/경고0·UE0**, 하차 callback의 위치 변경 후 과거 이동 비율 무효화까지 확인했다. `Integration-50f16a9e8e07444e9e4def2fa4f10c99`는 전체 프로젝트 UHT/실제 CPP4 컴파일0이며 실행 DLL을 만들지 않았다. 두 최종 cohort의 고유 입력30 SHA가 현재 원본과 모두 일치했다.
-
-첫 native19는 모두 Success였지만 월드 컨텍스트 없는 DestroyActor 경고6으로 strict gate가 실패했다. 컨텍스트 보완 후 두 번째19는 오류/경고0이었으나 검증 도중 보강한 callback 보호와 소스가 달라 input gate가 실패했다. 위 마지막19를 별도 최종 근거로 사용하며 앞선 통과 컴파일도 당시 소스와 구분한다. 자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,537,945,925 bytes(약7.95GiB)**를 finally 폐기했고 실행/Temp/새 정리 예외0이다. 원본 DLL·에셋·공유 출력/trace/cache·이전 로그 정리 예외·타 담당 소스는 보존했고, 작은 결과/명령/해시/원인 로그만 남겼다. 폐기한 DLL 해시는 당시 증거다.
+집중 검사 19건 통과. 당시 기록 `Saved/BuildChecks/RidingRegions-20261108/Completion.json`.
 
 ## 16. M2 수동 능력과 공격 입력 차단 — 2026-11-08
 
@@ -447,9 +429,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 `Run-RidingFoundationTests.ps1 -IncludeAbilities -IncludeWorld`는 기반/세션/Actor/구역과 공통 정책의 GAS fixture를 최소 모듈로 실행한다. fixture의 실제 GAS 활성화/거절·실제 Riding 하차 요청과 입력 억제 정책을 검증하며 실제 게임 ASC/URPGGameplayAbility 구현을 실행한 결과는 아니다. `Run-RidingIntegrationCompile.ps1 -IncludeAbilities`는 게시 전체 사본의 UHT와 실제 ASC/기본 능력/게이트/탈것 컴포넌트 CPP4를 컴파일한다. 전체 게임 DLL 링크·다인 RPC·저장된 실제 입력 에셋/HUD 시연과 구분한다.
 
-최종 근거는 `Saved/BuildChecks/RidingAbilityGate-20261108/Completion.json`이다. 게시 `19965ce7`와 본인 고정 입력의 native `2e823126faa1454e991aee8fb5b86547`에서 UHT/25단계 빌드·링크0·같은 `39CE6CEB…98ADD63` DLL의 기존19+능력/입력4 **23 Success·검사 오류/경고0·UE0**을 확인했다. `Integration-78a6a693a7214024b4300f174444e0b3`의 전체 프로젝트 UHT/실제 CPP4 컴파일0·고유 입력37 SHA 일치다. 기본 능력에 원래 있던 NonInstanced 폐기 예정 API 컴파일 경고는 별도이며 무경고 전체 게임 빌드로 표시하지 않는다.
-
-첫 native23도 통과했으나 이후 공유 입력 그룹의 핸들 Release 균형을 보완했다. 위 최종23은 그 보완까지 포함한 소스이며 첫 결과/컴파일과 구분한다. 자기4회 사본/PCH/OBJ/DLL/PDB/runtime/cache **5,735,603,207 bytes(약5.34GiB)**를 finally 정리했고 실행/Temp/새 정리 예외0이다. 원본 DLL·에셋·공용 출력/trace/cache·타 담당 소스와 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 DLL 해시는 폐기된 당시 증거다.
+집중 검사 23건 통과. 당시 기록 `Saved/BuildChecks/RidingAbilityGate-20261108/Completion.json`.
 
 ## 17. M2 소모품 준비와 탑승의 상호 배제 — 2026-11-08
 
@@ -464,9 +444,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 제품 보유 API의 NotReady·비공개 경계는 유지한다. 승인 피해/보호막·제어 결과의 전투 잠금·즉시 하차, Dash/Emote와 실제 맵/다인 검증은 별도 후속이다.
 
-최종 근거는 `Saved/BuildChecks/RidingConsume-20261108/Completion.json`이다. 게시 `88e1021d`+본인 고정 입력의 native `6124b3dbe0f84b80ab8d86372cca636b`에서 UHT/27단계 빌드·링크0·같은 `5ED76BCA…AEC47B55` DLL의 기존23+소비4 **27 Success·검사 오류/경고0·UE0**을 확인했다. `Integration-d8fb28475a594fd981083ac60e2ca054`의 전체 프로젝트 UHT/실제 CPP3 컴파일0이며 두 최종 cohort의 고유 입력37 SHA가 현재 원본과 일치했다. 이후 게시된 ActionBar 배치 변경은 이 cohort의 실행 입력에 포함하지 않았다.
-
-첫 CPP3 컴파일은 standalone 헤더의 `FWeakObjectPtr` 정의 누락으로 실패했다. 명시 include 보완 이전의 첫 native27은 Success였지만 최종 소스 일치 gate가 실패했으므로 위 최종27/CPP3와 구분한다. 자기4회 사본/PCH/OBJ/DLL/PDB/runtime/cache **5,705,891,837 bytes(약5.31GiB)**를 finally 정리했고 실행/Temp/새 정리 예외0이다. 원본 DLL·에셋·공유 출력/trace/cache·타 담당 변경과 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 27건 통과. 당시 기록 `Saved/BuildChecks/RidingConsume-20261108/Completion.json`.
 
 ## 18. M2 적대 피해 결과와 탑승 전투 잠금 — 2026-11-09
 
@@ -481,9 +459,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 승인 제어 성공만으로 생기는 잠금/즉시 하차는 다음 경계다. 기존 제어 태그의 Tick 가드는 유지하지만 이를 성공 결과 알림 완료로 표시하지 않는다. 제품 보유 API의 NotReady, Dash/Emote·실제 맵/네트워크 검증도 후속이다.
 
-최종 근거는 `Saved/BuildChecks/RidingDamage-20261109/Completion.json`이다. native `660e8492ff6745af99f9eb789b1cbc7d`는 게시 `7aa3f48f`+본인 고정 입력의 UHT/29단계 빌드·링크0·같은 `4B9C94B1…22F6FBF9` DLL에서 기존27+피해4 **31 Success·검사 오류/경고0·UE0**이다. `Integration-26f2d161791e4eb8948106176d3bc3a8`는 게시 `def31e2e`+본인 고정 입력의 전체 UHT/실제 CPP4 컴파일0이다. 두 게시본 차이는 Backend/운영툴뿐이며 Source/Config/Plugins 차이0·최종 고유 입력41 SHA와 러너2 SHA가 현재 원본과 일치했다.
-
-첫 집중 컴파일은 기존 세션 헤더의 `AController` 전방 선언 누락으로 실패했다. 전방 선언과 양수 피해 입력 검사 보완 이전의 첫 native31은 모두 Success였지만 최종 입력 gate가 실패했으므로 위 최종31과 구분한다. 자기4회 사본/PCH/OBJ/DLL/PDB/runtime/cache **5,735,936,504 bytes(약5.34GiB)**를 finally 정리했고 실행/Temp/새 정리 예외0이다. 원본 DLL·에셋·공유 출력/trace/cache·타 담당 변경과 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 31건 통과. 당시 기록 `Saved/BuildChecks/RidingDamage-20261109/Completion.json`.
 
 ## 19. M2 승인 제어 성공과 탑승 전투 잠금 — 2026-11-09
 
@@ -498,9 +474,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 현재 연결은 성공한 외부 제어의 결과 경계다. 미래 Dash가 자기 RMS/보안 창을 보유한 상태에서 제어를 받는 경우, **Dash 취소/자기 창 회수 → 외부 제어의 이동 창 생성** 순서는 Dash 통합 때 연결·실행 검증해야 한다. 이 단위를 그 순서의 완료 근거로 쓰지 않는다. 제품 보유 API의 NotReady, Dash/Emote·실제 맵/다인 검증도 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingControl-20261109/Completion.json`이다. 게시 `e9eff8ca`+본인 고정 입력의 native `c1e1d32b6f7244be85c2dc550dbbf20c`는 UHT/29단계 빌드·링크0·같은 `694F494D…4A790A2F` DLL의 기존31+제어3 **34 Success·검사 오류/경고0·UE0**이다. 같은 게시본의 `Integration-9a3d88766fd04cd0a6e07d513fa08ba4`는 전체 UHT/실제 CPP7 컴파일0이며 두 cohort의 고유 입력46 SHA와 러너2 SHA가 현재 원본과 일치했다.
-
-첫 CPP7도 통과했지만 넉백의 하차 callback 뒤 ASC 분리/생존 재검사를 보강해 최종 CPP7을 다시 컴파일했다. native 입력40은 그 보강의 영향 없이 동일하므로 위 native34를 유지하며 실제 넉백 runtime 재검증으로 표시하지 않는다. 세 시도 모두 통과했고 자기3회 사본/PCH/OBJ/DLL/PDB/runtime/cache **3,127,966,055 bytes(약2.91GiB)**를 finally 정리했다. 실행/Temp/새 정리 예외0·원본 DLL/에셋/공유 출력/trace/cache·타 담당 변경과 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 34건 통과. 당시 기록 `Saved/BuildChecks/RidingControl-20261109/Completion.json`.
 
 ## 20. M2 Dash 서버 승인과 종료 수명 — 2026-11-09
 
@@ -515,9 +489,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 이 단위는 **서버 액션 승인/종료 수명**이다. 실제 RMS·보안 창·누적 거리/충돌/낭떠러지 검사·자기 handle 정리, LocalPredicted GAS 시작/거절/보정·입력/grant는 다음 실행기 단위다. 그 실행기는 이 승인 포트 이전의 실제 preflight와 네트워크 입력 예산, 이후 ticket 현재성 재검사 및 자기 자원 종료를 연결해야 한다. Dash 자기 창 취소→외부 제어 이동 시작 순서도 그때 검증한다. 제품 보유 API의 NotReady를 유지하며 지금 제품 Dash를 활성화하지 않는다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashAdmission-20261109/Completion.json`이다. 게시 `7a35731c`+본인 고정 입력의 native `dd0db37d907c4e9697dde7d6dde5ac29`에서 UHT/30단계 빌드·링크0·같은 `2DF498D5…FBEE1BA6` DLL의 기존34+Dash 승인4 **38 Success·검사 오류/경고0·UE0**을 확인했다. 같은 게시본의 `Integration-df102bdb66cb459a82d5bb7219aa41c5`는 전체 UHT/실제 Component/Session CPP2 컴파일0이다. 고유 입력42 SHA·러너2 SHA가 현재 원본과 일치하며 후발 `f988cb24`는 Backend/거래 계약 변경뿐으로 Source/Config/Plugins 차이0이다.
-
-두 시도 모두 통과했고 자기2회 사본/PCH/OBJ/DLL/PDB/runtime/cache **2,847,092,130 bytes(약2.65GiB)**를 finally 정리했다. 실행/Temp/새 정리 예외0·원본 DLL/에셋/공유 출력/trace/cache·타 담당 변경과 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 38건 통과. 당시 기록 `Saved/BuildChecks/RidingDashAdmission-20261109/Completion.json`.
 
 ## 21. M2 실제 서버 Dash 이동과 자원 수명 — 2026-11-09
 
@@ -533,9 +505,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 실제 맵/움직이는 발판·외부 teleport·패키징/다인 실행과 LocalPredicted GAS의 시작/거절·RMS ID 매핑·저장 move 취소·grant/입력은 후속이다. 특히 클라이언트 예측/거절 자원은 이 서버 전용 실행기가 정리했다는 근거로 대체하지 않는다. 보유 API의 NotReady와 제품 비공개 경계도 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashMotion-20261109/Completion.json`이다. 게시 `ad065f67`+본인 고정 입력의 native `034ae649ef994759829695ad727ee3d5`에서 UHT/32단계 빌드·링크0·같은 `96311E0B…2C24C8F6` DLL의 기존38+물리/소유권5 **43 Success·검사 오류/경고0·UE0**이다. 같은 게시본의 `Integration-5bad2342d22244d9af0c69f8cbb56e10`는 전체 UHT/실제 CPP5 컴파일0·고유 입력52 SHA/러너2 SHA가 현재 원본과 일치했다.
-
-첫43/CPP5도 통과했지만 경계 종료 뒤 관성 차단/물리 후 속도 확정과 지원하지 않는 중력/자세 거절을 보강했다. 중간43도 검사 Success였으나 보강 중 입력 일치 gate가 실패했으므로 위 최종43과 구분한다. 자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,738,278,538 bytes(약8.14GiB)**를 finally 정리했고 실행/Temp/새 정리 예외0이다. 원본 DLL/에셋/공유 출력/trace/cache·타 담당 변경과 이전 로그 예외는 보존했다. 작은 결과/명령/해시/필요 로그만 남겼으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 43건 통과. 당시 기록 `Saved/BuildChecks/RidingDashMotion-20261109/Completion.json`.
 
 ## 22. M2 Dash GAS 지급·활성화와 HUD 클릭 — 2026-11-09
 
@@ -551,9 +521,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 바인딩 회수는 원래 세션의 Unbind와 빈 상태 확정 후 정확한 spec을 제거한다. 능력 종료 callback이 이미 새 Epoch를 바인딩/탑승했다면 이전 Release/Refresh가 그 상태를 비우거나 OnFoot로 덮어쓰지 않는다. 회귀는 실제 GAS 종료 delegate 안에서 새 바인딩/탑승을 만들고 새 Epoch·grant와 원래 이동/창의 해제를 함께 확인한다. 폐기된 핸들의 명시적 GAS 거절 진단1건은 예상 Warning으로 좁게 등록하며 예상 밖 경고는 계속 실패로 처리한다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashGAS-20261109/Completion.json`이다. 게시 `d9c53e77`+고정 입력의 native `05b6e42c29cd4eeeaa568ee4378c19dc`에서 UHT/34단계 빌드·링크0, 같은 `3557B31B…FBE356B4` DLL의 기존43+Dash GAS6 **49 Success·검사 오류/예상 밖 경고0·UE0**이다. `Integration-e52268686aa14f538153cc72470de49e`의 전체 UHT/제품4+검사1 CPP5 컴파일0과 함께 고유 입력53/러너2 SHA가 현재 원본과 일치했다.
-
-첫 실행은 검사 프레임 번호 재사용으로 착지하지 않아5사례가 실패했다. 프레임/실제 시작 전제를 보강한 다음49개는 Success였지만 의도한 invalid-handle Warning1로 엄격 gate가 실패했다. 경고1건을 좁게 예상 처리하고 회수 callback의 새 세대 덮어쓰기 결함/회귀를 추가한 위 최종 실행과 구분한다. 중간 CPP4/CPP5 성공도 최종 입력의 근거로 대체하지 않는다. 자기7회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,832,105,907 bytes(약8.226GiB)**를 finally 폐기했고 실행/Temp/새 정리 예외0이다. 작은 결과/해시/필요 로그만 유지하며 원본 DLL/에셋/공유 출력/기존 예외와 타 담당 변경은 보존했다. 폐기한 DLL의 해시는 당시 증거다.
+집중 검사 49건 통과. 당시 기록 `Saved/BuildChecks/RidingDashGAS-20261109/Completion.json`.
 
 ## 23. M2 기존 회피 키와 Dash 입력 — 2026-11-10
 
@@ -565,9 +533,7 @@ CMC는 기존 도보 속도/제약 계산과 SavedMove·packed move/response가 
 
 ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라이언트 RMS 예측·RMS ID 매핑/거절과 저장 move 취소는 아직 구현하지 않았으며, 제품 보유 snapshot/API 부재의 NotReady도 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashInput-20261110/Completion.json`이다. 게시 `a1e4323f`+본인3입력 고정 사본의 전체 UHT/Editor 빌드·링크와 같은 `DBDE433F…CD4A7AF6` DLL에서 입력2/Dash GAS6/이동5·ActionBar/퀵슬롯/HUD 포함 **40 Success·검사 오류0·입력2의 예상 밖 경고0·UE0**를 확인했다. 기존 예제/서드파티 에셋의 특정 경고139건은 정확한 패턴·건수로 예상 처리한다. 다른 기존 UI·퀵슬롯 사례의 에셋/의도한 거절 경고108건과 기동 자동화 등록 Error15는 입력 성공과 별도로 기록했다. 후발 게시 소스5경로는 거래 저널뿐이며 본인 입력/호출 코드는 바뀌지 않았다.
-
-초기 CPP3 사전 컴파일 후 전체 빌드의 자기 wrapper/UBT를 식별해 종료하고 CL 사용 해제를 확인, 완료된 자기 OBJ를 재사용해 병렬도2→4로 재개했다. 첫 실행40개는 Success였으나 입력 사례에 섞인 기존 에셋 경고139로 엄격 gate가 실패했다. 해당 경고만 좁게 예상 처리한 최종3차를 별도로 기록한다. 최종 overlay3·러너/로컬 드라이버3·InputConfig 에셋1 SHA가 원본과 일치했다. 자기 사전/전체 사본2개와 PCH/OBJ/DLL/PDB/runtime/cache **6,804,798,944 bytes(약6.337GiB)**·읽기 링크7을 finally 정리했고 소유 실행/Temp/새 예외0이다. 원본 DLL/에셋/공유 출력/기존 예외·타 담당은 보존했으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 40건 통과. 당시 기록 `Saved/BuildChecks/RidingDashInput-20261110/Completion.json`.
 
 ## 24. M2 Dash RMS 실행 식별과 재생 경계 — 2026-11-10
 
@@ -582,9 +548,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 후속은 GAS prediction key와 승인 profile/입력 intent의 연결 및 로컬 RMS 시작·서버 거절/보정이다. 이번 fingerprint는 현재 서버 ExecutionId를 사용하며, 클라이언트가 아직 알 수 없는 GUID를 예측했다고 취급하지 않는다. 보유 snapshot/API의 NotReady와 제품 공개 비활성도 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashReplay-20261110/Completion.json`이다. 게시 `e8edb9bd`+고정 입력의 native `e8a57388757b41eca1e350656a787d20`에서 UHT/37단계 빌드·링크0, 같은 `36B287AF…5B2FB139` DLL의 기존49+새5 **54 Success·검사 오류/경고0·UE0**를 확인했다. `Integration-c85ddd0b27f24959b8824d29f6da1bf7`의 전체 UHT/제품5+검사1 CPP6 컴파일0과 고유 입력57/러너2 SHA 일치도 확인했다. 이후 게시 변경은 제작 도구 영역으로 Riding 입력/호출 변경0이다.
-
-첫54/CPP6 성공 뒤 외부 재동기화 callback의 최신 상태 재조회/현재 saved snapshot 정리까지 보강했다. 추가 callback 사례는 Engine group 대입이 source를 clone하는데 포인터 동일성을 기대해1건 실패했고, 실제 foreign LocalID/type와 현재/저장 group의 보존을 검사하도록 고친 위 최종 실행과 구분한다. 자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,773,829,277 bytes(약8.171GiB)**를 finally 폐기했고 소유 실행/Temp/새 예외0이다. 원본 DLL/에셋/공유 출력/기존 예외·타 담당 변경은 보존했다. 작은 결과/해시/필요 로그만 유지하며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 54건 통과. 당시 기록 `Saved/BuildChecks/RidingDashReplay-20261110/Completion.json`.
 
 ## 25. M2 Dash 승인 프로필과 GAS 활성화 키 — 2026-11-10
 
@@ -600,9 +564,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 후속은 입력 intent를 원래 GAS activation key와 함께 전달하고, 같은 승인 프로필/실행 식별자로 로컬 RMS를 시작한 뒤 서버 승인/거절·RMS ID 매핑/보정과 다인 실행을 검증하는 것이다. 위25절 당시의 ServerOnly·제품 보유 API NotReady/비공개 경계다. 현재 예측 연결은26절을 따른다.
 
-최종 근거는 `Saved/BuildChecks/RidingDashGrant-20261110/Completion.json`이다. 게시 `baa827a6`+명시 입력의 독립 UHT/39단계 빌드·링크와 `7A650E7A…50FBC28` DLL에서 **native60 Success·검사 오류/경고0·UE0**, 전체 UHT/제품6+검사1 **CPP7 컴파일0**을 확인했다. 고유 입력60/러너2 SHA 일치를 확인했으며 기동 자동화 등록 Error15는 검사 시작 뒤 오류0과 구분한다. 실제 네트워크 전송·클라이언트 예측/보안 CMC 실행·전체 최신 게임 DLL 링크/GPU 결과는 아니다.
-
-초기 검사의 비공개 handle 생성 함수 링크 실패는 공개 spec 생성자를 사용해 고쳤다. 다음 실행은 테스트가 복제 메타데이터 초기화 전에 lifetime 속성을 조회해 엔진 assertion으로 중단됐으며, 정상 초기화 뒤 조회하도록 보완했다. 서버 전용 동기화/빈 grant의 dirty 반복 방지와 소유자12프레임 보존 회귀를 포함한 위 최종 실행과 구분한다. 자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,813,831,097 bytes(약8.209GiB)**를 finally 폐기했고 소유 실행/Temp/새 정리 예외0이다. 원본 DLL/에셋/공유 출력·다른 담당 변경은 보존했으며 폐기한 DLL 해시는 당시 증거다.
+집중 검사 60건 통과. 실제 예측·네트워크 전송은 별도다. 당시 기록 `Saved/BuildChecks/RidingDashGrant-20261110/Completion.json`.
 
 ## 26. M2 Dash 로컬 예측과 입력 intent — 2026-11-11
 
@@ -617,9 +579,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 `Run-RidingFoundationTests.ps1 -IncludeDashPrediction -IncludeControl -IncludeConsume -IncludeAbilities -IncludeWorld`는 실제 GAS activation/target-data delegate·Physics World/Engine CMC와 모의 보안 창/전송 fixture를 사용한다. NetDriver/Player/possession handshake를 만들지 않으며 fixture가 protected native MoveAutonomous 진입을 전달한다. 새8사례는 wire·로컬 즉시 이동/권위 보존·서버 intent 대기/승인·실제 engine RMS ID mapper·다른 키/실제 GAS 거절·늦은 상태/RMS·SavedMove 거리 복구와 거절 후 재생·벽/지면 경계·timeout/다른 grant/소유권 상실을 검사한다. `Run-RidingIntegrationCompile.ps1 -IncludeDashPrediction`는 게시 전체 UHT 및 제품10+검사3 CPP13을 컴파일한다. **전송은 native RPC interception/serializer fixture다. 실제 NetDriver 패킷·loss/RTT·Iris 복제·실 제품 보안 CMC/다인·전체 최신 게임 DLL 링크/GPU 검증으로 취급하지 않는다.**
 
-최종 근거는 `Saved/BuildChecks/RidingDashPrediction-20261110/Completion.json`이다. 게시 `43bfe51a`+고정 입력의 독립 UHT/43단계 빌드·링크와 `A0870DF4…735DD2C8` DLL에서 **native68 Success·검사 오류/경고0·UE0**, 전체 UHT/제품10+검사3 **CPP13 컴파일0**을 확인했다. 고유 입력70/러너2 SHA가 현재 원본과 일치한다. 마지막 force 프레임의 지면/거리 제한, 실제 GAS 확인 뒤 서버 취소, 체력0/소유권 상실과 Avatar 폐기 수명도 포함한다. 기동 자동화 등록 Error15는 검사 시작 뒤 오류0과 구분한다.
-
-초기 엔진 RMS 조회의 const 제약과 fixture의 Pawn/Controller 역할·무전송 CMC 진입·SavedMoves 등록/보호 진입 보완 과정은 위 최종과 구분한다. 중간68 Success는 Avatar 정보 폐기 후 종료 RPC의 GAS 경고1건으로 엄격 gate에 실패했다. 유효한 소유 문맥에서만 종료를 복제하고 원래 컴포넌트/ASC의 World로 timer를 회수한 최종은 경고0이다. 자기14회 사본/PCH/OBJ/DLL/PDB/runtime/cache **21,093,783,753 bytes(약19.645GiB)**를 finally 폐기했으며 소유 실행/Temp/새 정리 예외0이다. 원본 게임 DLL/Intermediate/에셋·타 담당 변경은 보존했고 엔진 도구의 공유 진단 trace는 별도 삭제하지 않았다. 폐기한 DLL 해시는 당시 증거다.
+집중 검사 68건 통과. 서버 취소, 사망·소유권 상실·Avatar 폐기 포함. 당시 기록 `Saved/BuildChecks/RidingDashPrediction-20261110/Completion.json`.
 
 ## 27. M2 Iris Dash intent 전송 — 2026-11-12
 
@@ -631,9 +591,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 검증의 Ready/보유 승인·바닥은 사설 dev fixture이며 bootstrap GameInstance/온라인 서비스는 기본 GameInstance/Null로 대체한다. 제품 보유 API의 NotReady/비공개 경계는 유지한다. 이 결과를 실제 보유 API·Steam 인증/원격 장비·GPU/물리 키 입력 검증으로 확대하지 않는다. 검증 실행기·probe·결과는 `Saved/BuildChecks/RidingNetDriver-20261112/`에 로컬로 보존한다.
 
-최종 근거는 위 경로의 `Completion.json`이다. 게시 `c9552ea6`+제품2소스 수정의 전체 Editor/UHT/링크 성공 뒤, 실제 세 네트워크 프로세스와 별도 native 프로세스가 모두 **`9708F7DC…BD4C27A`** DLL을 사용했다. 세 시나리오·관전자 raw grant 비복제·실제 RMS ID mapping을 통과했으며 정상 서버 이동 **768.842cm**, 소유자 보정41회/매핑 최대1을 기록했다. 같은 DLL의 **native9 Success·검사 오류/경고0·종료0**, 기존 사설 소스1283개 불변·명시 제품/fixture/probe 입력 해시 일치를 확인했다. 네트워크 로그의 Error/SecurityViolation/Fatal은0이며 엔진/에셋·미설정 backend·Iris descriptor/모듈 기동 경고는 별도 보존했다. native 기동 자동화 등록 Error15도 검사 구간 오류0과 구분한다.
-
-초기 사설 probe 컴파일 오류와 자기 빌드 메모리 조정, 실행기의 기동 제한/로그 동시 읽기/빈 인자 중단은 최종 결과와 구분한다. 네트워크 통과 뒤 native 실행 인자를 보완하고 **동일 DLL/제품/검증 입력을 재대조해** 별도 native 검사를 완료했다. 자기 사본/PCH/OBJ/DLL/PDB/runtime/cache **6,705,571,578 bytes(약6.245GiB)**와 원본 Content를 가리키던 읽기 링크7개를 finally 폐기했고 Temp/소유 실행/새 정리 예외0이다. 원본 DLL/Intermediate/에셋·다른 담당 변경과 엔진 공유 진단 trace는 보존했다. 폐기한 DLL 해시는 당시 증거다.
+집중 검사 9건 통과.
 
 ## 28. M2 Emote 실행과 Dash 선점 — 2026-11-12
 
@@ -649,9 +607,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 `Run-RidingIntegrationCompile.ps1 -IncludeEmote`는 게시 전체 UHT와 수정된 제품/유지 검사 CPP를 고정 사본에서 컴파일한다. 전체 게임 DLL 링크/실제 HUD 클릭·물리 입력/GPU·Emote NetDriver 전송/Steam 검증을 대신하지 않는다. 실제 탈것 두 종과 전용 Emote 모션 저작, 보유 API의 Ready 연결은 후속이며 제품 경로의 NotReady/비공개는 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingEmote-20261112/Completion.json`이다. 게시 `965e47ab`+고정 입력의 분리 UHT/48단계 빌드·링크0과 실제 로드한 **`43C60B3D…62052C69`** DLL에서 **native85 Success·검사 오류/경고0·종료0**을 확인했다. Emote7/owner Dash 선점1/시각3 새 검사와 기존 회귀를 포함한다. 게시 전체 UHT/관련 **CPP20** 컴파일 성공 뒤 마지막 시각 구현/fixture 보완은 **CPP2**로 재검사했다. 고유 소스79/러너2/읽기 전용 에셋5 SHA 일치를 확인했으며 기동 자동화 등록 Error15는 검사 구간 오류0과 구분한다. HUD 경로와 유지할 HUD 검사 CPP는 컴파일 근거이며 실제 HUD/물리 키 실행으로 표시하지 않는다.
-
-초기 분리 실행기의 IrisCore 링크 누락, 몽타주 fixture/인스턴스 추적 및 시각 컴파일 보완 과정의 실패는 위 최종과 구분한다. 원본 에셋은 저장하지 않았으며 root-motion 거절 fixture의 메모리 플래그도 검사 범위에서 복구한다. 자기9회 사본/PCH/OBJ/DLL/PDB/runtime/cache **14,911,903,638 bytes(약13.888GiB)**와 Content 읽기 링크4개를 finally 폐기했고 Temp/소유 실행/새 정리 예외0이다. 원본 게임 DLL/Intermediate/에셋·다른 담당 변경과 엔진 공유 진단 trace는 보존했다. 폐기한 DLL 해시는 당시 증거다.
+집중 검사 85건 통과. HUD는 컴파일만 확인했다. 당시 기록 `Saved/BuildChecks/RidingEmote-20261112/Completion.json`.
 
 ## 29. M2 서버 상호작용의 하차와 재검사 — 2026-11-12
 
@@ -667,9 +623,7 @@ ServerOnly 능력/이동과22절의 서버 승인 경계는 유지한다. 클라
 
 NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승인 경계로 이어서 연결한다. 시간형 상호작용의 전체 수명은 31절로 연결한다. 실제 게임 DLL의 획득/조사·HTTP/PG·Iris 런타임과 HUD/물리 키 검증을 분리 모듈 검사/선택 컴파일 성공으로 표시하지 않는다. 제품 보유 snapshot의 NotReady/비공개 경계는 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingInteraction-20261112/Completion.json`이다. 게시 `d77c9f2e`+고정 입력의 분리 UHT/46단계 빌드·링크0과 실제 로드한 **`3E696AB1…3125C6BC`** DLL에서 **native76 Success(신규7/기존69)·검사 오류/경고0·종료0**을 확인했다. 게시 전체 UHT/실제 두 호출자·경계/컴포넌트·유지 검사 **CPP5 컴파일0**, 고유 입력80/러너2 SHA 일치를 확인했다. 첫 검사 환경의 BeginPlay 누락과 후속 액션 검사의 초기2초 보호시간 미충족은 보완본 성공과 구분한다. 엔진 기동 자동화 등록 Error15도 검사 구간 오류0과 구분한다.
-
-자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **8,842,054,000 bytes(약8.235GiB)**를 finally 폐기했고 원본 Content 링크 생성0·Temp/소유 실행/새 정리 예외0이다. 원본 게임 DLL/Intermediate/DDC/에셋과 타 담당 변경·공유 진단 trace는 보존했다. 폐기한 DLL 해시는 당시 증거이며 실제 획득·조사 HTTP/PG/Iris 실행을 대신하지 않는다. 완료 기록은 2026-11-13이다.
+집중 검사 76건 통과. 당시 기록 `Saved/BuildChecks/RidingInteraction-20261112/Completion.json`.
 
 ## 30. M2 NPC·콘텐츠 화면의 하차 승인 — 2026-11-13
 
@@ -685,9 +639,7 @@ NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승
 
 `Run-RidingIntegrationCompile.ps1 -IncludeLocalInteraction`은 게시 전체 UHT와 실제 Controller/NPC/콘텐츠/인터페이스/컴포넌트·유지 검사 CPP6를 독립 사본에서 컴파일한다. 실제 화면 클릭·물리 키/게임 DLL·몽타주/네트워크/HTTP/PG/Steam의 통합 실행을 대신하지 않는다. 제품 보유 NotReady/비공개 경계는 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingLocalInteraction-20261113/Completion.json`이다. 게시 `c30a5698`+고정 입력의 분리 UHT/38단계 빌드·링크0과 실제 로드한 **`9DB6E2A8…6102566`** DLL에서 **native21 Success(신규6/기존15)·검사 오류/경고0·종료0**을 확인했다. 직전 확장37의 기능 판정은 Success였지만 모의 클라이언트 정리 경고로 엄격 gate가 실패했으며, 역할 복원·클라이언트 Pawn 참조 상실 fixture를 보완한 뒤 관련21을 재검사했다. 전체 게시 UHT/실제 경로 **CPP6 컴파일0** 뒤 바뀐 것은 위 fixture의 두 수명 처리뿐이다. 이전 fixture SHA가 해당 두 변경을 되돌린 메모리 사본과 일치함을 확인했고, 제품 CPP5는 동일하며 최종 fixture는 native에서 다시 컴파일/실행했다. 고유 입력75/러너2의 현재 SHA 일치를 확인했다.
-
-초기 UHT 매개변수/멤버 이름 충돌, 명시 APawn 포인터·콘텐츠 DataTable include 보완과 위 fixture 경고는 최종 성공과 구분한다. 엔진 기동 자동화 등록 Error15도 검사 구간 오류0과 구분한다. 자기6회 사본/PCH/OBJ/DLL/PDB/runtime/cache **11,333,074,332 bytes(약10.555GiB)**를 finally 폐기했고 Temp/소유 실행/링크/새 정리 예외0이다. 원본 게임 DLL/Intermediate/DDC/에셋과 타 담당 변경·공유 진단 trace는 보존했다. 폐기한 DLL 해시는 당시 증거다.
+집중 검사 21건 통과. 당시 기록 `Saved/BuildChecks/RidingLocalInteraction-20261113/Completion.json`.
 
 ## 31. M2 시간형 상호작용과 탑승 상호 배제 — 2026-11-13
 
@@ -703,9 +655,7 @@ NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승
 
 `Run-RidingIntegrationCompile.ps1 -IncludeTimedInteraction`은 게시 전체 UHT와 실제 Controller/획득물/공통 Riding·lease/진행 컴포넌트·유지 검사 및 게시 NPC/콘텐츠 CPP8를 고정 사본에서 컴파일한다. 실제 HUD/키·전체 게임 DLL/NetDriver·HTTP/PG 통합은 별도이며 제품 보유 NotReady/비공개를 유지한다.
 
-최종 근거는 `Saved/BuildChecks/RidingTimedInteraction-20261113/Completion.json`이다. 게시 `951f7e25`+고정 입력의 분리 UHT/41단계 빌드·링크0과 실제 로드한 **`1A93FC65…E0C87A09`** DLL에서 **native28 Success(시간형7/기존 로컬6/공통15)·검사 오류/경고0·종료0**을 확인했다. 게시 전체 UHT/실제 **CPP8 컴파일0**, 고유 입력80/러너2의 현재 SHA 일치를 확인했다. 첫 실제 Controller 컴파일의 상속 Pawn 필드/매개변수 이름 충돌을 보완한 최종 호출자로 다시 컴파일했으며 native 입력은 바뀌지 않았다. 기동 자동화 등록 Error15는 검사 구간 오류0과 구분한다.
-
-자기3회 사본/PCH/OBJ/DLL/PDB/runtime/cache **3,123,598,144 bytes(약2.909GiB)**를 finally 폐기했고 Temp/소유 실행/링크/새 정리 예외0이다. 원본 게임 DLL/Intermediate/DDC/에셋과 타 담당 변경·공유 진단 trace는 보존했다. 폐기한 DLL 해시는 당시 증거이며 실제 HUD/물리 입력/NetDriver·HTTP/PG의 통합 실행과 구분한다.
+집중 검사 28건 통과. 당시 기록 `Saved/BuildChecks/RidingTimedInteraction-20261113/Completion.json`.
 
 ## 32. M3a1 백엔드 카탈로그와 등록 계획 — 2026-11-13
 
@@ -737,7 +687,7 @@ NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승
 
 검사는 `Scripts/Tests/Run-RidingDomainTests.ps1 -IncludeMemory`다. 게시 `2132b0b1` Backend+명시8입력의 사설 `Saved/RM/<run8>`에서 실제 Backend/검사 Release **0오류/0경고**, 기존 도메인12+Memory15=**27개/227 assertion·종료0**을 확인했다. 실제 Item V2/캐릭터/던전 생성·거래 예약과 시작 barrier를 사용해 동일 요청16개, 원정대 부캐/다른 탈것, 예약과 등록8회 경합·기존 결과 재생·현재 소유·로비/CAS/만료·자식 충돌·응답 사본을 검사한다. 제재/서비스·미정산 및 고의 영수증 훼손은 저장 상태 fixture이며 운영 명령/보상 worker E2E가 아니다. 취소 검사는 기존 TimeProvider가 공통 소비 내부 예약 검사 시 취소하도록 하여 실제 아이템/자식 저장 후 바깥 롤백과 같은 요청의 정상 재시도를 확인한다. 제품 코드에 검사용 fault hook은 추가하지 않았다.
 
-첫 검사 파일의 JSON using 누락을 수정한 뒤 최종 통과했고 두 시도 모두 자동 정리했다. 자기 임시 **112,109,852 bytes(106.916MiB)** 폐기·Temp/PID/링크/정리 예외0이며 작은 근거는 `Saved/BuildChecks/RidingMemory-20261113/Completion.json`이다. 이후 게시 `069d20e4`는 이번 Backend/검사/러너·Riding 계약 입력을 바꾸지 않았다. 원본 DB/UE/공유 출력과 타 담당 변경은 보존한다. 실제 PostgreSQL 등록·동시 경합/응답 유실/재시작, 인증 HTTP·UE 연결은 다음 범위다.
+당시 기록 `Saved/BuildChecks/RidingMemory-20261113/Completion.json`.
 
 ## 34. M3a3 PostgreSQL 영속 등록 — 2026-11-13
 
@@ -751,7 +701,7 @@ NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승
 
 검사는 [Run-RidingPostgresTests.ps1](../Scripts/Tests/Run-RidingPostgresTests.ps1)이다. 게시 `9929a505` Backend+고정8파일/러너1의 사설 사본·라벨 소유 `postgres:17-alpine`/임의 loopback 포트를 사용한다. PG **13개/85 assertion**, 별도 새 프로세스 복구 **1개/2 assertion**, 기존 도메인/Memory **27개/227 assertion**, 기존 배포 검사 **7개**를 통과했다. 세 Release 빌드는 모두 **0오류/0경고**다. 실제 여러 연결의 동일 요청12개/같은 원정대 부캐·거래 예약 경합5회, NOWAIT lease/미정산, 다른 world, 기존 서비스/계정 제재 저장기, 고의 부모 insert 오류 후 전체 롤백, 소비/해금 미확정 상태에서의 입장 차단, 기존 캐릭터/아이템을 둔 실제 v14→v15 배포/재적용0·readonly 검증을 확인했다. 트리거/수동 정산/다른 world 행은 사설 검사 fixture이며 운영 보상 worker/HTTP E2E는 아니다. 새 프로세스 검사는 저장소 클라이언트 재기동이며 DB 서버 재부팅·실제 HTTP 응답 유실 검사가 아니다.
 
-첫 캐릭터 fixture의 DB 이름 길이 초과와 완료된 검사 제어 트랜잭션의 재정리 오류를 수정했다. 성공한 PG 검사 뒤 기존 catalog 고정 개수 회귀도 v15에 맞추고 최종 전체 검증을 통과했다. 자기4회 **255,907,996 bytes(244.053MiB)** 및 사설 PG 컨테이너4개를 정리했고 Temp/PID/링크/정리 예외0이다. 작은 근거는 `Saved/BuildChecks/RidingPostgres-20261113/Completion.json`이며 폐기한 모듈 hash는 당시 증거다. 원본 DB/게임 DLL/공유 빌드 출력·타 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingPostgres-20261113/Completion.json`.
 
 ## 35. M3a4 인증 HTTP와 저장소 연결 — 2026-11-13
 
@@ -772,7 +722,7 @@ NPC 대화/콘텐츠 화면은 로컬 실행 경로이므로 30절의 전용 승
 
 검사는 [Run-RidingHttpTests.ps1](../Scripts/Tests/Run-RidingHttpTests.ps1)이다. 게시 `976b2d64` Backend+고정8파일/러너1의 사설 사본에서 실제 Kestrel/bearer/공용 저장소를 사용했다. Memory **7개/156 assertion**, PG **7개/156 assertion**, 실제 전체 Program의 별도 기동2회 **2개/10 assertion**, 합계 **16개/322 assertion** 및 Release **0오류/0경고**를 확인했다. 인증/게임 서버·관리자 거절, 원정대/영수증·아이템 격리, strict/chunked/큰 본문, CAS/로비·독립 예산과 재시도, 기본 비활성·확정 결과 복구, int64 문자열/불변 startup catalog를 검사한다. 실제 Program은 Testing/사설 PG와 설정 binding/공통 DI·HTTP 원래 결과 재생을 사용한다. 집중 host는 공통 인증과 Riding 예산을 실행하며 전체 Program 검사에서는 공통 요청 제한만 꺼 기능별 제한과 구분했다. 실제 Steam·운영 DB/배포·설정 쓰기·할당 게임 서버 snapshot/UE 전송/저널/보관함 UI·UE Ready는 미연결이다.
 
-검사 fixture의 init-only AuthOptions 초기화, 같은 계정의 본문 검사와 실제 요청 예산 간섭, 아직 할당되지 않은 검사 서버 자격을 보완한 뒤 통과했다. 아이템 bind enum도 공통 문자열 형식으로 맞췄다. 자기4회 **232,020,548 bytes(221.272MiB)**·사설 컨테이너4개 폐기·Temp/PID/링크/정리 예외0이며 작은 근거는 `Saved/BuildChecks/RidingHttp-20261113/Completion.json`이다. 원본 DB/UE/공유 빌드 출력·다른 담당 변경은 보존했다. 폐기한 검사 assembly hash는 당시 증거다.
+당시 기록 `Saved/BuildChecks/RidingHttp-20261113/Completion.json`.
 
 ## 36. M3a5 개인 탈것 설정 저장 — 2026-11-13
 
@@ -790,7 +740,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 검사는 [Run-RidingPreferencesTests.ps1](../Scripts/Tests/Run-RidingPreferencesTests.ps1)이다. 게시 `24e0a801` Backend 사본+고정16파일/러너1에서 새 설정 Memory **8개/128 assertion**, PG **8개/139 assertion**, 실제 별도 Program2회 **2개/10 assertion**을 통과했다. 기존 HTTP16/322·PG 저장13/86·새 저장소 프로세스1/2·도메인/Memory27/227 및 배포7검사도 통과해 합계 **75개/914 assertion+배포7**이다. Release 빌드4종 **0오류/0경고**, 입력/러너 SHA·문법을 확인했다. 같은 ID8회/새 ID CAS 경합, 순서/문화권 독립 지문, 잘못된 참조/모드·빈 상태/전체 해제·캐릭터 격리, 등록↔설정 ID 충돌·비활성/리스 후 원래 결과, 메모리 취소·PG 부모 insert 오류의 설정/영수증 롤백, v15→16 기존 등록 보존을 확인했다. 사설 trigger/시계는 검사 fixture이며 제품 fault hook은 없다. 실제 Steam/다중 PC·운영 배포·입장용 게임 서버 snapshot·UE 전송/저널/설정 UI·Ready는 후속이다.
 
-설정/기존 회귀가 통과한 첫 실행 뒤 Memory 취소 롤백 검사까지 포함한 최종 실행을 완료했다. 자기2회 **157,816,417 bytes(150.505MiB)**·사설 PG 컨테이너2개를 정리했고 Temp/PID/링크/정리 예외0이다. 작은 근거는 `Saved/BuildChecks/RidingPreferences-20261113/Completion.json`이며 폐기한 모듈 hash는 당시 증거다. 원본 DB/UE/공유 출력·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingPreferences-20261113/Completion.json`.
 
 ## 37. M3a6 게임 서버 입장 snapshot — 2026-11-13
 
@@ -806,7 +756,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 검사는 [Run-RidingSnapshotTests.ps1](../Scripts/Tests/Run-RidingSnapshotTests.ps1)이다. 게시 `bf4dfb1b` Backend+고정8파일/러너1에서 신규 snapshot Memory **8개/141 assertion**·PG **9개/162 assertion**·별도 실제 Program2회 **2개/8 assertion** 및 기존 등록/설정 HTTP **34개/599 assertion**, 합계 **53개/910 assertion**을 통과했다. Release **0오류/0경고**, 입력/러너 SHA·문법을 확인했다. 실제 ticket 발급/소비/확정·generation 교체/끊김, Loading/InProgress·이탈 후 제한 자격·현재 제재, 잘못된 manifest/query·세션/멤버 격리·비활성/미등록·무변경 관측, PG의 다른 session lease/만료, 전체 Program의 GameServer 인증/DI/PG 관측을 확인했다. PG lease 조작은 사설 fixture다. 실제 Steam/UE NetDriver·지연 HTTP callback 적용·입장 통합/Ready·운영 DB 배포는 미실행이다.
 
-첫 성공 뒤 미등록/등록 아이템 보유의 무지급 검사까지 포함해 최종 통과했다. 자기2회 **120,582,822 bytes(114.997MiB)**·사설 PG 컨테이너2개를 정리했고 Temp/PID/링크/정리 예외0이다. 작은 근거는 `Saved/BuildChecks/RidingSnapshot-20261113/Completion.json`이며 폐기한 검사 assembly hash는 당시 증거다. 원본 DB/UE/공유 출력·다른 담당 변경을 보존했다.
+당시 기록 `Saved/BuildChecks/RidingSnapshot-20261113/Completion.json`.
 
 ## 38. M3a7 UE 입장 snapshot 소비 — 2026-11-14
 
@@ -822,7 +772,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 게시 Backend `418d6afa`+고정 공개 wire exporter에서 기존 실제 HTTP/PG **53개/910 assertion**·Release0오류/경고를 통과했다. 게시 UE `83d937b6`+명시 입력의 최소 UHT/39단계 빌드·링크0, 실제 **`F54355C0…27DC9C30`** DLL의 **native22 Success(신규7/기존15)·검사 오류/경고0·종료0**, 전체 UHT/실제 resolver·PlayerState 포함 **CPP7 컴파일0**을 확인했다. 고유 입력77개/실행기3개 SHA·문법을 확인했다. 처음 malformed fixture가 배열 내부 원소를 참조한 채 Add해 assertion/종료3이 난 시도는 원소 복사 보완 후의 최종 성공과 구분하며 제품 결함으로 기록하지 않는다. 엔진 기동 등록 Error15/ACL경고4도 검사 구간과 구분한다.
 
-자기7회 **8,779,845,533 bytes(8.177GiB)**·사설 PG 컨테이너를 폐기했고 Temp/PID/정리 예외0이다. 공개 JSON·작은 결과/실행 명령·소스/모듈 hash만 `Saved/BuildChecks/RidingUEAdmission-20261113/Completion.json`과 인접 proof에 남겼으며 폐기한 DLL hash는 당시 근거다. 원본 Binaries/Intermediate/DDC/에디터·다른 담당 변경은 보존했다. 실제 UE HTTP/입장 맵·운영 배포는 후속이다.
+당시 기록 `Saved/BuildChecks/RidingUEAdmission-20261113/Completion.json`.
 
 ## 39. M3b1 Player 보관함 조회 계층 — 2026-11-14
 
@@ -835,7 +785,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 검사는 [Run-RidingOwnerReadTests.ps1](../Scripts/Tests/Run-RidingOwnerReadTests.ps1)와 [통합 실행기](../Scripts/Tests/Run-RidingIntegrationCompile.ps1)의 `-IncludeCollection`이다. 게시 `f4af5ae3`+명시 입력에서 실제 Memory Kestrel/Player bearer GET의 보유/빈 원정대/등록 비활성·다른 소유자/Admin403·무효 token401·자격/계정/endpoint 교체 응답 차단·취소 뒤 새 읽기를 확인했다. 같은 계정 부캐는 원정대 보유를 공유하면서 캐릭터 설정은 분리된다. 실제 생산 매퍼 JSON의 malformed/type/중복/정수 경계, 모의 transport의 reader 문맥/인증 손실·실패/Retry-After·종료도 검사했다. native **5개 Success/검사 오류·경고0/종료0**, 분리13단계 빌드·링크0/실제 **`419723A2…E1E19ABB`** DLL, 전체 UHT/실제 **CPP6 컴파일0**, Backend Release0오류/경고와 읽기 후 보유/설정 무변경을 확인했다. 첫 검사 latent lambda의 멤버 캡처 컴파일 실패는 값 캡처 수정 후의 최종 성공과 구분하며, 기동 Error15/ACL경고4도 검사 구간과 구분한다. 실제 제품 factory 실행/로비 UI·PG/Steam·전체 게임 링크/설치 DLL 실행을 통과했다고 취급하지 않는다.
 
-취소한 GET의 consumer callback0과 유효 endpoint/account에서 token 없는 전송 거절까지 포함해 최종 통과했다. 고유30입력/러너2 SHA·문법 확인, 자기6회 **528,290,288 bytes(503.817MiB)**·사본/모듈/토큰 fixture/SDK cache/UserDir·host/UE PID를 정리했고 Temp/PID/예외0이다. 작은 근거는 로컬 `Saved/BuildChecks/RidingOwnerRead-20261114/Completion.json`이며 폐기한 모듈 hash는 당시 증거다. 원본 DLL/Intermediate/DDC·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingOwnerRead-20261114/Completion.json`.
 
 ## 40. M3b2 로비 탈것 보관함 조회 화면 — 2026-11-14
 
@@ -851,7 +801,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 게시 `474eb10b`+고정 입력의 최소 UHT/15단계 빌드·링크0, 실제 **`496BA6DA…8FF19BAD`** 모듈의 **native11 Success(화면6/기존조회5)·검사 오류/경고0·종료0**, 전체 UHT/실제 subsystem·부모/메뉴·위젯/reader/검사 **CPP6 컴파일0**을 확인했다. Backend Release0오류/경고, 실제 UMG→Player GET 표시 및 조회 뒤 저장 상태 무변경, 고유38입력/러너2 SHA·문법도 확인했다. 초기 UHT의 반영 함수 인자 이름 누락·상속 Slot 이름 가림 컴파일 실패는 수정 후 성공과 구분한다. 필터 fixture의 프로그램 SetText만으로 입력 이벤트가 발생한다고 가정한 실패는 실제 OnTextChanged 전송으로 보완했으며 제품 필터 기준을 바꾸지 않았다. 추가 보유 행은 필터용 사설 JSON fixture다. 엔진 기동 Error15/ACL경고4도 검사 구간과 구분한다.
 
-자기8회 **913,765,498 bytes(871.435MiB)**·native/통합 사본/모듈/토큰 fixture/SDK cache/UserDir·host/UE PID를 폐기했고 Temp/PID/정리 예외0이다. 작은 결과/명령/해시는 로컬 `Saved/BuildChecks/RidingCollectionScreen-20261114/Completion.json`에 남겼으며 폐기한 모듈 hash는 당시 근거다. 원본 DLL/Intermediate/DDC·다른 담당 변경을 보존했다.
+당시 기록 `Saved/BuildChecks/RidingCollectionScreen-20261114/Completion.json`.
 
 ## 41. M3b3 등록/설정 명령과 영속 의도 저널 — 2026-11-14
 
@@ -867,7 +817,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 게시 `b52132e3`+고정 입력의 최소 UHT/11단계 빌드·링크0, 실제 **`E087063F…15D33BF0`** 모듈에서 writer6/별도 reader1 **native7 Success·검사 오류/경고0·두 UE 종료0**, 전체 UHT/실제 **CPP3 컴파일0**을 확인했다. 실제 백엔드가 수락한 등록/설정 본문과 바이트 일치·writer/reader 원래 요청 동일·잠금/redirect/손상 보존·상호 operation 충돌·계정/endpoint/character 격리·무자격 저장을 통과했다. Backend Release0오류/경고·fixture 저장 상태 무변경·고유25입력/러너2 SHA·문법 일치를 확인했다. 엔진 기동 Error15/ACL경고4는 검사 구간과 구분한다. 선행 `b52132e3` 세션 매니저 분리의 변경 경로와 직접 입력의 독립성을 확인했다. 게시 전 helper EOF 공백을 정리한 최종 파일로 두 UE 프로세스/CPP3을 재검증했으며 최종 고정25입력 SHA가 일치한다.
 
-자기4회 **347,751,944 bytes(331.642MiB)**·사본/모듈/토큰/SDK cache/UserDir·검사 저널/PID와 자기 junction2개를 안전하게 폐기했고 Temp/PID/예외0이다. 작은 결과/명령/소스·모듈 hash는 로컬 `Saved/BuildChecks/RidingIntent-20261114/Completion.json`에 남겼으며 폐기한 모듈 hash는 당시 근거다. 원본 DLL/Intermediate/DDC/실제 사용자 저널·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingIntent-20261114/Completion.json`.
 
 ## 42. M3b4 Player 명령 전송과 영수증 복구 — 2026-11-14
 
@@ -886,7 +836,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 초기 TSharedRef 변환 컴파일 실패와 다른 담당의 미게시 Manager 헤더를 복사한 통합 실패는 수정 후 성공과 구분한다. 공통 Manager/factory는 게시된 불변 사본만 소비했고 타 담당 파일을 수정하지 않았다. 이후 실제 저널 잠금으로 Clear 실패 검사를 보강한 최종 파일을 두 UE 프로세스/CPP5에서 확인했다. 기동 구간의 엔진 오류/ACL 경고와 검사 구간의 오류/경고0은 구분한다.
 
-자기7회 **712,362,862 bytes(679.362MiB)**·사본/모듈/토큰/SDK cache/UserDir·검사 저널/host·UE PID 및 자기 junction2개를 안전하게 폐기했고 Temp/PID/정리 예외0이다. 작은 결과/명령/소스·모듈 hash는 로컬 `Saved/BuildChecks/RidingCommand-20261114/Completion.json`에 남겼으며 폐기한 모듈 hash는 당시 근거다. 원본 DLL/Intermediate/DDC·실제 사용자 저널·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingCommand-20261114/Completion.json`.
 
 ## 43. M3b5 LocalPlayer 명령 수명과 로비 전환 장벽 — 2026-11-14
 
@@ -903,7 +853,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 검증 중 게시된 입장권/포기 전송 분리 `7f2d287b`의 Manager 레이아웃 변경은 본인 수정 파일과 독립이며 기존 Riding factory/API가 유지됨을 대조했다. 후발 거래 카탈로그 `846f9d81`은 Backend/문서만 변경한다. 이 두 게시를 포함한 `846f9d81` 불변 Source 사본에 같은 본인7입력만 덮어 [통합 실행기](../Scripts/Tests/Run-RidingIntegrationCompile.ps1)의 `-IncludeLobbyCommand`로 전체 UHT/본인 **CPP5 컴파일0**을 확인했다. 최신 매니저의 실제 HTTP 실행을 다시 검증한 결과는 아니다. 최종 소스 대조와 두 러너 문법 검사를 통과했다.
 
-자기3사본 **7,253,022,028 bytes(6.755GiB)**·PCH/OBJ/DLL·UserDir/cache·검사 저널과 자기 junction7개를 안전하게 폐기했고 Temp/PID/정리 예외0이다. 작은 결과/명령/소스·모듈 hash와 원래 러너 판정/최종 로그 재평가는 로컬 `Saved/BuildChecks/RidingLobbyCommand-20261114/Completion.json`에 남겼으며 폐기한 DLL hash는 당시 근거다. 원본 Binaries/Intermediate/DDC·콘텐츠·실제 사용자 저널·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingLobbyCommand-20261114/Completion.json`.
 
 ## 44. M3b6 확정 후 최신 보유/인벤토리 조회 — 2026-11-14
 
@@ -921,7 +871,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 게시 `7ea4c163`+고정26입력·게시 Inventory 플러그인 tree의 사설 모듈 UHT/빌드·링크0, 실제 **`D3C96109…CD630AB6`** DLL에서 **native6 Success·검사 오류/경고0·UE 종료0**, 실제 Memory Player 등록1/collection GET1/items GET1과 소비 대상 revision3/quantity0을 확인했다. 전체 Source 사본의 UHT/관련 **CPP6 컴파일0**, Backend Release0오류/경고·입력/두 러너 문법·SHA 대조도 통과했다. 초기 C# 옵션명의 지역 변수 가림 빌드 실패는 이름 변경으로 수정했다. 초기 native 두 기대값은 기본 지급 장비를 빠뜨리고 가방 전체를 1개/0개로 가정한 검사 오류였으며, 소비 대상의 수량과 무관한 장비 보존을 분리한 최종 파일로 native6/CPP6를 다시 확인했다. 기동 구간 진단과 검사 구간의 오류/경고0은 구분한다. 후발 `7ea4c163` 이야기 화면 변경은 본인 입력과 독립이다.
 
-자기5회 **6,037,998,180 bytes(5.623GiB)**·사설 모듈/Inventory 플러그인 빌드/PCH/OBJ·backend 사본/SDK cache/토큰·검사 저널/host·UE PID를 폐기했고 Temp/PID/정리 예외0이다. 작은 결과/실행 명령·소스/모듈 hash는 로컬 `Saved/BuildChecks/RidingFreshAssets-20261114/Completion.json`에 남겼으며 폐기한 DLL hash는 당시 근거다. 원본 Binaries/Intermediate/DDC·콘텐츠·사용자 저널·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingFreshAssets-20261114/Completion.json`.
 
 ## 45. M3b7a 등록 화면용 서버 정의 조회 — 2026-11-14
 
@@ -934,7 +884,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 [Run-RidingRegistrationOptionsTests.ps1](../Scripts/Tests/Run-RidingRegistrationOptionsTests.ps1)은 게시 `d78dae34` Backend 불변 사본+본인4입력으로 실제 Memory Kestrel/인증/저장소를 실행한다. 새 조회 **7개/121 assertion**, 기존 등록 HTTP **7개/156**, 개인 설정 HTTP **8개/128**, 합계 **22개/405 assertion·각 종료0**을 확인했다. 정확한 root/행 형태·정수 문자열·민감정보 배제·활성 정의/정렬/시작 구성 고정, Player/다른 계정/Admin/GameServer·query 차단, 원정대 공유/원래 영수증·인벤토리·설정 무변경, 비활성/lease와 POST 재검사, account 조회 제한/별도 쓰기 예산을 검증했다. Backend/검사 Release **0오류/0경고**, 입력/러너 SHA와 문법을 확인했다. PostgreSQL mode는 제공하지만 이번에는 Docker 엔진 비가동으로 실행하지 않았고 전역 daemon을 시작하지 않았다. UE/실제 UI·PG·Steam·운영 설정/DB 적용은 미수행이다.
 
-자기 사본/bin/obj/SDK cache/Kestrel 프로세스 **60,623,728 bytes(57.815MiB)**를 폐기했고 Temp/PID/정리 예외0·컨테이너 생성0이다. 작은 결과/명령/소스·모듈 해시는 로컬 `Saved/BuildChecks/RidingRegistrationOptions-20261114/Completion.json`에 남겼으며 폐기한 모듈 hash는 당시 근거다. 원본 엔진 소스/정상 빌드 산출물·사용자 데이터·다른 담당 변경은 보존했다. UI 연결 재개 조건은 원본 Source 입력 고정 해제와 최신 호출/조율 재확인이다.
+당시 기록 `Saved/BuildChecks/RidingRegistrationOptions-20261114/Completion.json`.
 
 ## 46. M3b7b 등록 정의의 UE 조회와 수명 — 2026-11-14
 
@@ -948,7 +898,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 `Run-RidingOwnerReadTests.ps1 -Registration`의 사설 모듈 **17단계 빌드/링크0·CF8B9CC2…2DBD3B2F**에서 새 codec/reader/실제 Player HTTP5+기존 보관함 회귀5, **native10 Success·검사 오류/경고0·UE 종료0**을 확인했다. 실제 backend가 만든 최대 길이의 정의512개(약225KiB)를 기존256KiB 범위에서 읽고, 비활성/공유 보유·민감 자격/타 캐릭터 거절·잘못된 payload·문맥/인증 교체·취소/종료·Retry-After/무효화를 검증했다. Memory Kestrel의 준비 이후 클라이언트 쓰기0·보유/설정/소비 대상 아이템 불변이며 Backend Release0오류/0경고다. 전체 프로젝트 사본의 UHT/관련 **CPP5 컴파일0**, 고정25입력·native 러너 SHA/두 러너 문법을 확인했다. 원본 반영한11개 파일의 raw SHA가 사본과 같고 나머지14개 게시 입력의 줄바꿈 차이는 Git blob 동등성으로 확인했다. 최초 중복 fixture의 배열 자기 참조 Add assertion은 원소를 복사하도록 수정한 뒤 최종10개를 다시 통과했다. 기동 구간 진단과 검사 구간0은 구분한다. 실제 LocalPlayer/열린 UMG 결합·등록/설정 UI·정상 게임 DLL 재링크/PG/Steam/GPU는 이번 검증 범위가 아니다.
 
-자기2회 native·전체 Source 검증 사본1회·반영 뒤 Implementation 사본 합계 **363,336,489 bytes(346.505MiB)**를 폐기했다. 자기 Temp/PID/정리 예외0이며 작은 명령/소스·모듈 hash/실패 요약은 로컬 `Saved/BuildChecks/RidingRegistrationClient-20261114/Completion.json`에 남겼다. 폐기한 DLL hash는 당시 근거이며 원본 정상 Binaries/Intermediate/DDC·콘텐츠/DB/사용자 데이터·다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingRegistrationClient-20261114/Completion.json`.
 
 ## 47. M3b8 가방 물품의 명시 등록 UI — 2026-11-14
 
@@ -978,7 +928,7 @@ GET riding은 같은 잠금 안의 보유와 현재 설정을 반환하며 prefe
 
 보유 대상/없음·세 호출 모드·지정 미선택·빈 무작위·전체 해제·32/33 즐겨찾기 경계·중복 확인/원래 저널·닫기/복원·현재 이름/관측 만료·문맥 변경/재조회/비활성/Retry-After를 검사했다. Backend Release0오류/0경고·최종 전체 UHT/실제 **CPP7 컴파일0**·입력/native 러너 SHA·PS3문법을 확인했다. 초기 전체 CPP 성공 후 이름 adapter가 해금 당시 버전 동일성을 요구하지 않도록 보완하고 최종 CPP7을 다시 통과했다. 이 adapter는 최소 native 모듈 입력에 없으며 native23의 고정 입력은 바뀌지 않았다. 실제 LocalPlayer/AssetManager metadata/Equipment sink를 결합한 실행·정상 게임 DLL 재링크·GPU/물리 입력/PG/Steam과 콘텐츠/운영 활성화는 별도다. 적격 문맥/이름/마지막 projection sink는 모의이며 제품 feature flag·원본 콘텐츠/DB는 변경0이다.
 
-다른 담당의 `solo-raid-workbench-20261115` 원본 입력 고정 해제·`12becc78=origin/main`과 담당 경로의 변경 없음을 확인한 뒤 원본14개 파일을 같은 raw SHA로 반영했다. 다른 담당자의 `RPGRidingRegistrationUiTests.cpp` 로컬 이름 보정은 덮어쓰거나 스테이징하지 않았으며 회귀는 게시 사본을 사용했다. 자기 native1/전체 Source2/반영 전 Implementation 사본을 합쳐 **3,308,344,250 bytes(3.081GiB)** 폐기했고 Temp/PID/정리 예외0이다. 작은 결과/실행 명령·소스/모듈 hash는 `Saved/BuildChecks/RidingPreferencesUI-20261115/Completion.json`에 보존했으며 폐기한 DLL hash는 당시 근거다. 원본 정상 Binaries/Intermediate/DDC·사용자 저널·타 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingPreferencesUI-20261115/Completion.json`.
 
 ## 49. M4a UE 저작 카탈로그 내보내기 — 2026-11-16
 
@@ -1010,7 +960,7 @@ authoring spec은 아래 형식이다. 경로와 ID는 예시이며 해당 에�
 
 [Run-RidingManifestExportTests.ps1](../Scripts/Tests/Run-RidingManifestExportTests.ps1)은 게시 `749401a1` Backend와 본인5입력의 고정 사본을 사용한다. 최종 Python **14개**와 생산 config binder/카탈로그·Memory HTTP **20개/332 assertion**(신규5/48·기존 등록7/156·설정8/128), 합계 **34개**가 통과했다. 최소/최대 정책·int32 경계·512개 탈것/등록·정의 버전1/2/10 정렬·float32 bit·비영문 culture의 Python/C# canonical bytes/hash 일치, private fixture에서만 명시 활성화한 실제 등록1개 소비·보유 조회/등록 옵션/hash·설정 저장과 원본 비활성 구성의 등록 차단을 확인했다. Release **0오류/0경고**·고정 소스/러너 SHA·PS 문법을 확인했다. adapter의 모의 검사는 dirty/미저장·클래스/identity·native 오류/경고·혼합 fragment·tag·hash/파일 변경·출력 보존을 검증한다. 실제 UE Editor 에셋 실행·전체 게임 빌드·PG/Steam/cook은 수행하지 않았다.
 
-자기3회 사설 Backend/SDK/fixture/bin/obj 합계 **130,522,126 bytes(124.476MiB)**를 폐기했고 Temp/PID/정리 예외0이다. 중간 정렬 fixture 확장 때 단일 모의 아이템의 예상 hash를 기존3개 매핑으로 계산한 검사 실패는 fixture를 일치시킨 뒤 최종34개로 재검증했다. 작은 결과/명령·소스/모듈 hash는 로컬 `Saved/BuildChecks/RidingManifestExport-20261116/Completion.json`에 남기며 폐기한 바이너리 hash는 당시 근거다. 원본 Source/Config/Plugins·Binaries/Intermediate/DDC·콘텐츠/서버 설정/사용자 데이터와 다른 담당 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingManifestExport-20261116/Completion.json`.
 
 ## 50. M4b Mount PrimaryAsset 검색·cook 규칙 — 2026-11-16
 
@@ -1034,7 +984,7 @@ authoring spec은 아래 형식이다. 경로와 ID는 예시이며 해당 에�
 
 게시 `28476961`과 고정64입력의 사설 모듈 **40단계 빌드/링크0·D196CA01…2302DB8**에서 새 설정6+기존 foundation5/session6/actor4, **native21 Success·검사 오류/경고0·UE 종료0**을 확인했다. Game config selector·정책 검증·목록 전체 설치/중복·null/무효/513개 거절·외형 로드0·실제 Actor BeginPlay/개별 지정 보존·Ready/탑승 주입0을 검사했다. 같은 게시 기반 전체 프로젝트 **UHT/관련 CPP4 컴파일0**, 최종 소스/러너 SHA·PS2문법을 확인했다. 초기 검사 코드의 reflection 함수/AnimInstance include 오류를 보완한 뒤 최종 컴파일과 native를 통과했으며 제품 코드 판정 완화는 없다.
 
-자기 native 사본3회(초기2회는 확인된 검사 컴파일 오류 뒤 자기 UBT tree만 중단), 전체 Source 컴파일 사본3회 합계 **8,424,127,956 bytes(7.846GiB)**를 폐기했다. 자기 Temp/PID/정리 예외0이며 작은 명령/결과·소스/모듈 hash는 로컬 `Saved/BuildChecks/RidingContentSettings-20261116/Completion.json`에 남긴다. 폐기한 모듈 hash는 당시 근거이며 원본 Binaries/Intermediate/DDC·콘텐츠/저널/DB·다른 담당자의 기존 등록 테스트 이름 보정과 후속 Source/도구 변경은 보존했다.
+당시 기록 `Saved/BuildChecks/RidingContentSettings-20261116/Completion.json`.
 
 ## 52. M4d 내보내기와 공통 콘텐츠 설정의 일치 — 2026-11-16
 
