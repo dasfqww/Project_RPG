@@ -30,6 +30,7 @@ public:
 	//~ End UGameplayAbility Interface
 
 	virtual void PlaySkillMontage() override;
+	void GatherComboPresentation(TSet<FSoftObjectPath>& Paths) const;
 	bool SuppressesClassComboGain() const { return bStartedWithClassComboGainSuppressed; }
 
 	UFUNCTION()

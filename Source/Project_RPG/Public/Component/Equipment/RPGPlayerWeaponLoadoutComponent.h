@@ -17,6 +17,8 @@ class UEnhancedPlayerInput;
 class UGameplayAbility;
 class UAnimMontage;
 struct FGameplayEventData;
+struct FRPGSkillAssetLease;
+class URPGPlayerClassLoader;
 
 UENUM(BlueprintType)
 enum class ERPGWeaponCarryState : uint8
@@ -93,6 +95,8 @@ private:
 	void RestoreStartupVisibility();
 	void BindBladeHeat(ARPGPlayerWeapon* Weapon);
 	void OnBerserkChanged(FGameplayTag Tag, int32 Count);
+	void RefreshWeaponAssets(ARPGPlayerWeapon* Weapon, URPGPlayerClassLoader* Loader, bool bLocalPlayer);
+	TArray<TSharedPtr<FRPGSkillAssetLease>> WeaponAssets;
 	void ReleasePresentation();
 	void ApplyInputContext(UEnhancedInputLocalPlayerSubsystem* Subsystem, UInputMappingContext* Context);
 	void ReleaseInputContext();

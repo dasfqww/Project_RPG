@@ -8,6 +8,7 @@
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "AnimNotify/RPGStreamedNiagara.h"
 #include "Component/Combat/PlayerCombatComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Character/RPGBaseCharacter.h"
@@ -108,6 +109,12 @@ void URPGComboSkillAbility::EndAbility(const FGameplayAbilitySpecHandle Handle,
 			TimeToTimerReset,
 			false);
 	}
+}
+
+void URPGComboSkillAbility::GatherComboPresentation(TSet<FSoftObjectPath>& Paths) const
+{
+	GatherRPGMontagePresentation(DefaultAttackSectionData.MontageToPlay, Paths);
+	GatherRPGMontagePresentation(DefaultAttackSectionData_Rage.MontageToPlay, Paths);
 }
 
 void URPGComboSkillAbility::PlaySkillMontage()

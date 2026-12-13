@@ -8,6 +8,9 @@
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 #include "Engine/World.h"
@@ -113,7 +116,39 @@ bool FRPGWeaponAutoStowTest::RunTest(const FString&)
 	ASC->AddLooseGameplayTag(RPGGameplayTags::Shared_Status_Death);
 	Advance(10.1f);
 	TestEqual(TEXT("Death does not start idle animation"), Loadout->Presentation.CarryState, ERPGWeaponCarryState::Drawn);
+	// Exercise the same refresh and release path with an authored attack CDO and
+	// a separate instance cache. The headless timer fixture above has no game instance.
+	TStrongObjectPtr<UGameInstance> Instance(NewObject<UGameInstance>(GEngine));
+	Instance->InitializeForMinimalNetRPC(FName(*FString::Printf(TEXT("/Temp/Stow_%s"),
+		*FGuid::NewGuid().ToString(EGuidFormats::Digits))));
+	ON_SCOPE_EXIT
+	{
+		auto* StreamWorld = Instance->GetWorld();
+		Instance->Shutdown();
+		if (StreamWorld) { GEngine->DestroyWorldContext(StreamWorld); StreamWorld->DestroyWorld(false); }
+	};
+	auto* Loader = Instance->GetSubsystem<URPGPlayerClassLoader>();
+	if (!TestNotNull(TEXT("Weapon stream cache"), Loader)) return false;
+	auto* Sword = World->SpawnActor<ARPGPlayerWeapon>(Params);
+	Attack.AbilityToGrant = LoadClass<URPGComboSkillAbility>(nullptr,
+		TEXT("/Game/Blueprints/Character/Player/Abilities/DefaultAttack/GA_Player_DefaultAttack.GA_Player_DefaultAttack_C"));
+	Sword->PlayerWeaponData.DefaultWeaponAbilities = { Attack };
+	Loadout->RefreshWeaponAssets(Sword, Loader, false);
+	auto Timing = Loader->AcquireSkillAsset(Loadout->StowMontage.ToSoftObjectPath());
+	TestTrue(TEXT("Observers share only the stow timing"), Timing && Loadout->WeaponAssets.Num() == 1
+		&& Loadout->WeaponAssets.Contains(Timing));
+	Loadout->RefreshWeaponAssets(Sword, Loader, true);
+	TestTrue(TEXT("Input owner also prepares basic attack cosmetics"), Loadout->WeaponAssets.Num() > 1
+		&& Loadout->WeaponAssets.Contains(Timing));
+	TWeakPtr<FRPGSkillAssetLease> Previous = Timing;
+	Timing.Reset();
+	Sword->bUseLegacyStowMontage = false;
+	Loadout->RefreshWeaponAssets(Sword, Loader, false);
+	TestTrue(TEXT("Different family drops legacy assets"), Loadout->WeaponAssets.IsEmpty() && !Previous.IsValid());
+	Sword->bUseLegacyStowMontage = true;
+	Loadout->RefreshWeaponAssets(Sword, Loader, false);
 	Loadout->UnregisterComponent();
+	TestTrue(TEXT("Relevancy loss drops all equipment streams"), Loadout->WeaponAssets.IsEmpty());
 	TestFalse(TEXT("Unregister clears owned timer"), World->GetTimerManager().IsTimerActive(Loadout->AutoStowTimer));
 	return true;
 }

@@ -13,6 +13,11 @@
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameInstance.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
+#include "Engine/World.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedPlayerInput.h"
 #include "GameFramework/Character.h"
@@ -352,8 +357,37 @@ void URPGPlayerWeaponLoadoutComponent::ReleaseInputContext()
 	PreviousInputPriority = 0;
 }
 
+void URPGPlayerWeaponLoadoutComponent::RefreshWeaponAssets(
+	ARPGPlayerWeapon* Weapon, URPGPlayerClassLoader* Loader, bool bLocalPlayer)
+{
+	TArray<TSharedPtr<FRPGSkillAssetLease>> Next;
+	if (Weapon && Loader)
+	{
+		TSet<FSoftObjectPath> Paths;
+		// The authority needs the stow event, and peers play the replicated carry state.
+		if (Weapon->bUseLegacyStowMontage && !StowMontage.IsNull())
+		{
+			const auto* Profile = Weapon->GetActionProfile();
+			if (!Profile || !Profile->Stow) Paths.Add(StowMontage.ToSoftObjectPath());
+		}
+		// Only the input owner warms the first swing. Peers use montage playback.
+		if (bLocalPlayer)
+		{
+			for (const auto& Entry : Weapon->PlayerWeaponData.DefaultWeaponAbilities)
+			{
+				if (Entry.AbilityToGrant && Entry.AbilityToGrant->IsChildOf(URPGComboSkillAbility::StaticClass()))
+					Entry.AbilityToGrant->GetDefaultObject<URPGComboSkillAbility>()->GatherComboPresentation(Paths);
+			}
+		}
+		for (const auto& Path : Paths)
+			if (auto Lease = Loader->AcquireSkillAsset(Path)) Next.Add(MoveTemp(Lease));
+	}
+	WeaponAssets = MoveTemp(Next);
+}
+
 void URPGPlayerWeaponLoadoutComponent::ReleasePresentation()
 {
+	WeaponAssets.Reset();
 	BindBladeHeat(nullptr);
 	ReleaseInputContext();
 	if (auto* Mesh = LinkedMesh.Get())
@@ -432,7 +466,7 @@ void URPGPlayerWeaponLoadoutComponent::RefreshPresentation()
 	const auto* Character = Cast<ACharacter>(GetOwner());
 	USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
 	UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
-	const auto* Weapon = IsValid(Presentation.ActiveWeapon) ? Presentation.ActiveWeapon.Get() : nullptr;
+	auto* Weapon = IsValid(Presentation.ActiveWeapon) ? Presentation.ActiveWeapon.Get() : nullptr;
 	const TSubclassOf<URPGPlayerLinkedAnimLayer> Layer = Weapon ? Weapon->PlayerWeaponData.WeaponAnimLayerToLink : nullptr;
 	if (LinkedMesh.Get() != Mesh || LinkedLayer != Layer || LinkedAnimInstance.Get() != AnimInstance)
 	{
@@ -445,6 +479,8 @@ void URPGPlayerWeaponLoadoutComponent::RefreshPresentation()
 	}
 	const auto* Controller = Character ? Cast<APlayerController>(Character->GetController()) : nullptr;
 	ULocalPlayer* Local = Controller && Controller->IsLocalController() ? Controller->GetLocalPlayer() : nullptr;
+	RefreshWeaponAssets(Weapon, UGameInstance::GetSubsystem<URPGPlayerClassLoader>(
+		GetWorld() ? GetWorld()->GetGameInstance() : nullptr), Local != nullptr && GetNetMode() != NM_DedicatedServer);
 	ApplyInputContext(Local ? Local->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr,
 		Weapon ? Weapon->PlayerWeaponData.WeaponInputMappingContext.Get() : nullptr);
 	ApplyCarryPresentation();
@@ -520,6 +556,14 @@ void URPGPlayerWeaponLoadoutComponent::TryAutoStow()
 	}
 	// A different weapon family must not play the legacy sword montage.
 	const auto* Profile = Presentation.ActiveWeapon->GetActionProfile();
+	if (Anim && (!Profile || !Profile->Stow) && Presentation.ActiveWeapon->bUseLegacyStowMontage
+		&& !StowMontage.IsNull() && !StowMontage.IsValid()
+		&& !UAssetManager::GetStreamableManager().IsAsyncLoadComplete(StowMontage.ToSoftObjectPath()))
+	{
+		// Do not skip the authored attach event merely because the stream is still in flight.
+		ScheduleAutoStow(0.25f);
+		return;
+	}
 	Presentation.CarryState = (Profile && Profile->Stow) || Presentation.ActiveWeapon->bUseLegacyStowMontage
 		? ERPGWeaponCarryState::Sheathing : ERPGWeaponCarryState::Stowed;
 	ApplyCarryPresentation();
@@ -544,7 +588,7 @@ void URPGPlayerWeaponLoadoutComponent::ApplyCarryPresentation()
 		Desired = Profile ? Profile->Stow.Get() : nullptr;
 		if (!Desired && Weapon->bUseLegacyStowMontage)
 		{
-			Desired = StowMontage.LoadSynchronous();
+			Desired = StowMontage.Get();
 			bLegacy = true;
 		}
 	}
