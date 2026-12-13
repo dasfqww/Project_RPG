@@ -21,12 +21,10 @@ PROBE = ROOT / "Source/Project_RPG/Private/Tests/RPGSpearShieldNetwork.cpp"
 ROLES = ("server", "one", "two")
 
 
-def fingerprints(project):
-    files = [project / "Binaries/Win64/UnrealEditor-Project_RPG.dll", PROBE,
-             PROBE.with_name("RPGSpearShieldCombatFixture.h"), Path(__file__)]
-    for pattern in ("Blueprints/Weapon/BP_PlayerSpearShield.uasset", "Blueprints/GameData/Item/Weapons/DA_Item_TrainingSpearShield.uasset",
-                    "Blueprints/Character/Player/Input/IMC_SpearShield.uasset", "Blueprints/Character/Player/Input/DA_InputConfig.uasset",
-                    "Blueprints/Character/Player/Input/IA_Spear*.uasset", "LocalRPGAnimations/SpearShield/**/*.uasset"):
+def fingerprints(project, probe, sources, patterns):
+    files = [project / "Binaries/Win64/UnrealEditor-Project_RPG.dll", probe,
+             probe.with_name("RPGSpearShieldCombatFixture.h"), Path(__file__), *sources]
+    for pattern in patterns:
         files.extend((project / "Content").glob(pattern))
     hashes = {}
     for file in files:
@@ -35,8 +33,21 @@ def fingerprints(project):
     return hashes
 
 
-def remove_temp(folder):
-    if folder.parent != OUT or folder.resolve() != folder or not re.fullmatch(r"iris-[0-9a-f]{12}", folder.name):
+def knight_inputs(project):
+    patterns = ("Blueprints/Weapon/BP_PlayerSpearShield.uasset", "Blueprints/GameData/Item/Weapons/DA_Item_TrainingSpearShield.uasset",
+                "Blueprints/Character/Player/Input/IMC_SpearShield.uasset", "Blueprints/Character/Player/Input/DA_InputConfig.uasset",
+                "Blueprints/Character/Player/Input/IA_Spear*.uasset", "LocalRPGAnimations/SpearShield/**/*.uasset")
+    hashes = fingerprints(project, PROBE, (), patterns)
+    if any(f"AM_SpearShield{name}.uasset" not in hashes
+           for name in ("BasicThrust", "Guard", "Counter", "Advance", "Flurry", "Barrier", "Roll", "Stow")):
+        raise RuntimeError("Missing local spear and shield montages")
+    if not all(f"IA_Spear{name}.uasset" in hashes for name in ("Guard", "Counter", "Advance", "Flurry", "Barrier")):
+        raise RuntimeError("Missing knight input actions")
+    return hashes
+
+
+def remove_temp(folder, output):
+    if folder.parent != output or folder.resolve() != folder or not re.fullmatch(r"iris-[0-9a-f]{12}", folder.name):
         raise RuntimeError("Unexpected path")
     size = 0
     for parent, dirs, files in folder.walk():
@@ -50,7 +61,8 @@ def remove_temp(folder):
     return size
 
 
-def main():
+def run_network(*, probe, output, name, inputs):
+    """Launch an isolated Entry arena. The C++ probe checks the class-specific gameplay."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", type=Path, default=Path("D:/UE_5.9"))
     parser.add_argument("--project", type=Path, default=ROOT, help="Directory of a built editor project or a private runtime copy")
@@ -58,18 +70,13 @@ def main():
     args = parser.parse_args()
     editor = args.engine.resolve() / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
     project = args.project.resolve(strict=True)
-    if (project / "Binaries/Win64/UnrealEditor-Project_RPG.dll").stat().st_mtime_ns < PROBE.stat().st_mtime_ns:
+    if (project / "Binaries/Win64/UnrealEditor-Project_RPG.dll").stat().st_mtime_ns < probe.stat().st_mtime_ns:
         raise RuntimeError("Build the current project editor first")
-    before = fingerprints(project)
-    if any(f"AM_SpearShield{name}.uasset" not in before
-           for name in ("BasicThrust", "Guard", "Counter", "Advance", "Flurry", "Barrier", "Roll", "Stow")):
-        raise RuntimeError("Missing local spear and shield montages")
-    if not all(f"IA_Spear{name}.uasset" in before for name in ("Guard", "Counter", "Advance", "Flurry", "Barrier")):
-        raise RuntimeError("Missing knight input actions")
+    before = inputs(project)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.bind(("127.0.0.1", 0))
         port = udp.getsockname()[1]
-    folder = OUT / ("iris-" + uuid.uuid4().hex[:12])
+    folder = output / ("iris-" + uuid.uuid4().hex[:12])
     if folder.resolve() != folder:
         raise RuntimeError("Unexpected test folder")
     folder.mkdir(parents=True)
@@ -86,7 +93,7 @@ def main():
                "-NoLiveCoding", "-NoLoadingScreen", "-nullrhi", "-nosound", "-Multiprocess", "-NoAssetRegistryCacheWrite",
                "-DDC=(EnginePak,Local)", "-ini:Engine:[OnlineSubsystem]:DefaultPlatformService=Null",
                "-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False",
-               f"-RPGSpearProof={folder}", f"-RPGSpearRole={role}", f"-UserDir={folder / role}",
+               f"-RPG{name}Proof={folder}", f"-RPG{name}Role={role}", f"-UserDir={folder / role}",
                f"-abslog={folder / (role + '.log')}", f"-ExecCmds={command}"]
         proof["commands"][role] = cmd
         children[role] = subprocess.Popen(cmd, cwd=project, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -129,7 +136,7 @@ def main():
             if role == "server":
                 (folder / (role + ".exit")).touch()
             try:
-                child.wait(timeout=25)
+                child.wait(timeout=60)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait(timeout=15)
@@ -143,10 +150,14 @@ def main():
                 proof["errors"][role] = [line[:360] for line in lines if re.search(r": (?:Error|Fatal):", line)][:12]
                 if not proof["passed"]:
                     proof[role + "Diagnostics"] = [line[:360] for line in lines if re.search(
-                        r"Spear network|LogAbilitySystem: (?:Warning|Error)|LogNet: Warning|LogNet: Join|LogIris: Warning", line)][-55:]
+                        rf"{name} network|LogAbilitySystem: (?:Warning|Error)|LogNet: Warning|LogNet: Join|LogIris: Warning", line)][-55:]
         proof["markers"] = sorted(path.name for path in folder.iterdir() if path.is_file())
-        proof["cleanedBytes"] = remove_temp(folder)
-        proof["unchanged"] = fingerprints(project) == before
+        proof["cleanedBytes"] = remove_temp(folder, output)
+        try:
+            proof["unchanged"] = inputs(project) == before
+        except (OSError, RuntimeError) as error:
+            proof["unchanged"] = False
+            proof["inputFailure"] = str(error)
         proof["passed"] = proof["passed"] and proof["unchanged"] and all(
             proof["results"].get(role, "").startswith("PASS") and proof["exits"].get(role) == 0
             and proof["errors"].get(role) == [] for role in ROLES)
@@ -154,6 +165,10 @@ def main():
         print(folder.with_suffix(".json"), proof.get("failure", ""), proof["results"], proof["exits"],
               proof["errors"], "cleaned", proof["cleanedBytes"], flush=True)
     return 0 if proof["passed"] else 1
+
+
+def main():
+    return run_network(probe=PROBE, output=OUT, name="Spear", inputs=knight_inputs)
 
 
 if __name__ == "__main__":

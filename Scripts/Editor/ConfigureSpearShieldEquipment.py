@@ -32,8 +32,8 @@ BACK = "WeaponBackSocket"
 BLUE, BRASS, SILVER = (.04, .96), (.78, .96), (.99, .96)
 
 
-def guard(*packages):
-    value = os.environ.get("RPG_KNIGHT_PRIVATE_ROOT")
+def guard(*packages, root_env="RPG_KNIGHT_PRIVATE_ROOT"):
+    value = os.environ.get(root_env)
     root = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())).absolute()
     require(value and Path(value).absolute() == root and root.resolve() == root, "Expected private project")
     for package in packages:
@@ -129,7 +129,7 @@ def import_mesh(root, package, art, mat):
         options.set_editor_property(key, val)
     prop(options, "static_mesh_import_data").set_editor_property("auto_generate_collision", False)
     task = ue.AssetImportTask()
-    for key, val in dict(filename=str(source), destination_path=ART, destination_name=name, automated=True,
+    for key, val in dict(filename=str(source), destination_path=package.rsplit("/", 1)[0], destination_name=name, automated=True,
                          replace_existing=False, save=False, options=options).items():
         task.set_editor_property(key, val)
     ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
