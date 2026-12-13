@@ -143,6 +143,14 @@ def run(editor, binaries, folder, children, players):
                    in log(name) for name in processes)
 
     wait(restored, 165, f"{players} restored owners and private simulated peers observed across Iris clients")
+    observed_hp = {}
+    for name in processes:
+        readings = re.findall(r"FIRST_BOSS_MAX_HEALTH=([0-9]+[.][0-9]+)", log(name))
+        if len(readings) != 1 or float(readings[0]) <= 0:
+            raise RuntimeError(f"Missing or duplicate boss health observation for {name}")
+        observed_hp[name] = float(readings[0])
+    if len(set(observed_hp.values())) != 1:
+        raise RuntimeError(f"Server and owner views disagree on boss health {observed_hp}")
     if api(path, tokens[0])["state"] != "InProgress":
         raise RuntimeError("Unexpected terminal session")
     (folder / "stop-client.ready").touch()
@@ -156,7 +164,7 @@ def run(editor, binaries, folder, children, players):
     if timeouts:
         raise RuntimeError(f"HTTP timeout warnings during party admission: {timeouts}")
     return {"players": players, "clientExits": exits[:-1], "serverExit": exits[-1], "errors": errors, "httpTimeoutWarnings": timeouts,
-            "serverAndOwnersRestored": True,
+            "bossMaxHealth": observed_hp, "serverAndOwnersRestored": True,
             "simulatedPeersWithoutPrivateGrowth": True, "map": BOSS, "scope": "Development/Memory/HTTP/Iris/nullRHI"}
 
 
@@ -173,7 +181,9 @@ def main():
     mode = ROOT / "Source/Project_RPG/Private/GameMode/RPGGameModeBase.cpp"
     if MODULE.stat().st_mtime_ns < max(probe.stat().st_mtime_ns, mode.stat().st_mtime_ns):
         raise RuntimeError("Rebuild Project_RPGEditor with the latest probe and dungeon game mode")
-    inputs = [MODULE, probe, mode, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap", binaries / "ProjectRpg.Backend.dll",
+    inputs = [MODULE, probe, mode, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap",
+              ROOT / "Content/System/Dungeons/Progression/DA_DungeonServer_FirstBoss.uasset",
+              ROOT / "Source/Project_RPG/Private/GameMode/RPGBossBattleGameMode.cpp", binaries / "ProjectRpg.Backend.dll",
               binaries / (TEST + ".dll"), binaries / "DevelopmentProfiles" / (profile + ".json"), Path(__file__)]
     before = {file.name: digest(file) for file in inputs}
     folder = ROOT / "Saved/Tests" / ("Duo-" + uuid.uuid4().hex[:8])

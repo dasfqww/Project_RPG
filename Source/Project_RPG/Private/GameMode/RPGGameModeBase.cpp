@@ -1818,7 +1818,15 @@ bool ARPGGameModeBase::ApplyBackendDungeonConfiguration(const FRPGDungeonSession
 	DungeonMemberCharacterIds.Reset();
 	for (const auto& Member : Session.Members)
 		if (!Member.CharacterId.IsEmpty()) DungeonMemberCharacterIds.Add(Member.CharacterId);
-	if (bFirstConfirmation) OnBackendDungeonDifficultyConfirmed.Broadcast(BackendDifficulty);
+	if (bFirstConfirmation)
+	{
+		// Pin the authenticated starting roster before spawning. Updated membership,
+		// heartbeat responses and retries must not rescale this encounter.
+		if (ConfirmedDungeonDefinition)
+			ConfirmedBossHealthScale = ConfirmedDungeonDefinition->ResolveBossHealthScale(
+				BackendDifficulty, DungeonMemberCharacterIds.Num());
+		OnBackendDungeonDifficultyConfirmed.Broadcast(BackendDifficulty);
+	}
 	// Server BP may travel/end the world while initializing its encounter.
 	const bool bConfigurationReady = IsValid(World) && !World->bIsTearingDown
 		&& World->GetAuthGameMode() == this && bDungeonStartConfirmed;

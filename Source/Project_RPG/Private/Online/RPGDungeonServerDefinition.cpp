@@ -7,6 +7,13 @@
 #include "Misc/DataValidation.h"
 #endif
 
+float URPGDungeonServerDefinition::ResolveBossHealthScale(ERPGGameDifficulty Difficulty, int32 PartySize) const
+{
+	const auto* Rules = BossHealthByDifficulty.Find(Difficulty);
+	const auto* Scale = Rules ? Rules->ByPartySize.Find(PartySize) : nullptr;
+	return Scale ? *Scale : 1.f;
+}
+
 bool URPGDungeonServerDefinition::ValidateDefinition(FString& OutError) const
 {
 	OutError.Reset();
@@ -18,6 +25,14 @@ bool URPGDungeonServerDefinition::ValidateDefinition(FString& OutError) const
 	{ OutError = TEXT("invalid_server_dungeon_map"); return false; }
 	if (ClearRewardsByDifficulty.IsEmpty() || ClearRewardsByDifficulty.Num() > 4)
 	{ OutError = TEXT("invalid_server_dungeon_rewards"); return false; }
+	for (const auto& Rules : BossHealthByDifficulty)
+	{
+		if (!ClearRewardsByDifficulty.Contains(Rules.Key) || Rules.Value.ByPartySize.IsEmpty())
+		{ OutError = TEXT("invalid_boss_health_difficulty"); return false; }
+		for (const auto& Entry : Rules.Value.ByPartySize)
+			if (Entry.Key <= 0 || !FMath::IsFinite(Entry.Value) || Entry.Value <= 0.f)
+			{ OutError = TEXT("invalid_boss_health_scale"); return false; }
+	}
 	for (const auto& Pair : ClearRewardsByDifficulty)
 	{
 		if ((Pair.Key != ERPGGameDifficulty::Easy && Pair.Key != ERPGGameDifficulty::Normal

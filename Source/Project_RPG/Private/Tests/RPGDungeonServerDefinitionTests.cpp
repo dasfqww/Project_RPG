@@ -117,6 +117,55 @@ bool FRPGDungeonServerCatalogTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGDungeonHealthScaleTest, "ProjectRPG.Online.DungeonServerContent.BossHealth",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGDungeonHealthScaleTest::RunTest(const FString&)
+{
+	const auto* First = LoadObject<URPGDungeonServerDefinition>(nullptr,
+		TEXT("/Game/System/Dungeons/Progression/DA_DungeonServer_FirstBoss.DA_DungeonServer_FirstBoss"));
+	if (!TestNotNull(TEXT("First boss server definition"), First)) return false;
+	const auto Normal = ERPGGameDifficulty::Normal;
+	TestEqual(TEXT("Duo baseline"), First->ResolveBossHealthScale(Normal, 2), 1.f);
+	TestEqual(TEXT("Three players"), First->ResolveBossHealthScale(Normal, 3), 1.5f);
+	TestEqual(TEXT("Four players"), First->ResolveBossHealthScale(Normal, 4), 2.f);
+	TestEqual(TEXT("No extrapolation"), First->ResolveBossHealthScale(Normal, 5), 1.f);
+	TestEqual(TEXT("Hard is unchanged"), First->ResolveBossHealthScale(ERPGGameDifficulty::Hard, 4), 1.f);
+
+	FContentWorld F;
+	if (!TestNotNull(TEXT("Native mode"), F.Mode)) return false;
+	auto* Asset = Definition();
+	Asset->DungeonMap = F.World;
+	FString Error;
+	Asset->BossHealthByDifficulty.Add(Normal).ByPartySize.Add(3, 1.5f);
+	TestFalse(TEXT("Cannot scale unsupported difficulty"), Asset->ValidateDefinition(Error));
+	Asset->BossHealthByDifficulty.Reset();
+	auto& BySize = Asset->BossHealthByDifficulty.Add(ERPGGameDifficulty::Hard).ByPartySize;
+	BySize.Add(3, 0.f);
+	TestFalse(TEXT("Zero HP rejected"), Asset->ValidateDefinition(Error));
+	BySize.Add(3, 1.5f);
+	BySize.Add(4, 2.f);
+	FRPGDungeonServerDefinitionTestAccess::Configure(F.Mode, {Asset});
+	FRPGDungeonSession Session;
+	Session.DungeonSessionId = TEXT("content-session");
+	Session.ServerId = TEXT("content-server");
+	Session.DungeonId = Asset->DungeonId;
+	Session.Difficulty = TEXT("Hard");
+	Session.State = TEXT("InProgress");
+	for (const TCHAR* Id : {TEXT("A"), TEXT("B"), TEXT("C"), TEXT("C")})
+		Session.Members.AddDefaulted_GetRef().CharacterId = Id;
+	TestTrue(TEXT("First assignment"), FRPGDungeonServerDefinitionTestAccess::Apply(F.Mode, Session));
+	TestEqual(TEXT("Only distinct assigned characters count"), F.Mode->GetConfirmedBossHealthScale(), 1.5f);
+	Session.Members.SetNum(2);
+	TestTrue(TEXT("Membership refresh"), FRPGDungeonServerDefinitionTestAccess::Apply(F.Mode, Session));
+	TestEqual(TEXT("Membership can shrink"), FRPGDungeonServerDefinitionTestAccess::Members(F.Mode), 2);
+	TestEqual(TEXT("Departures do not reduce boss health"), F.Mode->GetConfirmedBossHealthScale(), 1.5f);
+	Session.Members.AddDefaulted_GetRef().CharacterId = TEXT("C");
+	BySize.Add(3, 2.f);
+	TestTrue(TEXT("Reconnect"), FRPGDungeonServerDefinitionTestAccess::Apply(F.Mode, Session));
+	TestEqual(TEXT("Refresh cannot retune the fight"), F.Mode->GetConfirmedBossHealthScale(), 1.5f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGDungeonServerGameModeTest, "ProjectRPG.Online.DungeonServerContent.GameMode",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FRPGDungeonServerGameModeTest::RunTest(const FString&)

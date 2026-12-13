@@ -35,6 +35,10 @@
 #include "Skill/RPGSkillCatalogSubsystem.h"
 #include "Skill/RPGSkillExecutionTypes.h"
 #include "Tests/RPGCharacterProgressionCombatProbe.h"
+#include "AbilitySystemGlobals.h"
+#include "Attribute/RPGAttributeSet.h"
+#include "Character/RPGBossCharacter.h"
+#include "GameState/RPGBossBattleGameState.h"
 
 namespace
 {
@@ -195,6 +199,13 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 		case EDuoResult::UnexpectedGrowth: return Fail(TEXT("DuoGrowth"));
 		case EDuoResult::PrivateDataOnPeer: return Fail(TEXT("DuoPeerPrivacy"));
 		case EDuoResult::Ready:
+			const auto* Battle = World->GetGameState<ARPGBossBattleGameState>();
+			auto* Boss = Battle ? Battle->GetBattleSnapshot().Boss.Get() : nullptr;
+			const auto* BossASC = IsValid(Boss) ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Boss) : nullptr;
+			const auto MaxHealth = URPGAttributeSet::GetMaxHealthAttribute();
+			if (!BossASC || !BossASC->HasAttributeSetForAttribute(MaxHealth)
+				|| Battle->GetBattleSnapshot().BattleState != EBossBattleState::InProgress) return true;
+			UE_LOG(LogTemp, Display, TEXT("FIRST_BOSS_MAX_HEALTH=%.3f"), BossASC->GetNumericAttribute(MaxHealth));
 			Stage = 4;
 			UE_LOG(LogTemp, Display, TEXT("FIRST_BOSS_%s READY Role=%s Players=%d Iris=1 XP=400 SP=12"),
 				PartySize == 2 ? TEXT("DUO") : TEXT("PARTY"), bServer ? TEXT("Server") : TEXT("Owner"), PartySize);

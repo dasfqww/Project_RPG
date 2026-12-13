@@ -228,6 +228,34 @@ void ARPGBossBattleGameMode::HandleBossStartUpReady()
 	TryStartBattle();
 }
 
+bool ARPGBossBattleGameMode::PrepareBossHealth()
+{
+	if (bPreparingBossHealth) return false;
+	if (HealthPreparedFor.Get() == BossCharacter.Get()) return true;
+	const float Scale = GetConfirmedBossHealthScale();
+	if (Scale == 1.f) return true;
+	auto* Boss = BossCharacter.Get();
+	auto* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Boss);
+	const auto Max = URPGAttributeSet::GetMaxHealthAttribute();
+	const auto Current = URPGAttributeSet::GetCurrentHealthAttribute();
+	if (!ASC || !ASC->HasAttributeSetForAttribute(Max) || !ASC->HasAttributeSetForAttribute(Current)) return false;
+	const float MaxBase = ASC->GetNumericAttributeBase(Max);
+	const float CurrentBase = ASC->GetNumericAttributeBase(Current);
+	const float ScaledMax = MaxBase * Scale;
+	const float ScaledCurrent = CurrentBase * Scale;
+	if (!FMath::IsFinite(ScaledMax) || !FMath::IsFinite(ScaledCurrent) || ScaledMax <= 0.f
+		|| ScaledCurrent <= 0.f || ScaledCurrent > ScaledMax) return false;
+
+	// Apply once to startup bases before AI binds its health-based phase transitions.
+	// A retry replaces the pawn. Repeated waiting ticks must never refill it.
+	TGuardValue<bool> Guard(bPreparingBossHealth, true);
+	HealthPreparedFor = Boss;
+	ASC->SetNumericAttributeBase(Max, ScaledMax);
+	if (!IsValid(Boss) || Boss != BossCharacter || !IsValid(ASC)) return false;
+	ASC->SetNumericAttributeBase(Current, ScaledCurrent);
+	return IsValid(Boss) && Boss == BossCharacter && IsValid(ASC);
+}
+
 void ARPGBossBattleGameMode::TryStartBattle()
 {
 	if (bBossSpawnEndingPlay || (IsOnlineDungeonBattle() && !IsBackendDungeonDifficultyReady())) return;
@@ -237,7 +265,7 @@ void ARPGBossBattleGameMode::TryStartBattle()
 		return;
 	}
 	URPGBossAIComponent* BossAI = BossCharacter->BossAIComponent;
-	if (!IsValid(BossAI))
+	if (!IsValid(BossAI) || !PrepareBossHealth())
 	{
 		return;
 	}

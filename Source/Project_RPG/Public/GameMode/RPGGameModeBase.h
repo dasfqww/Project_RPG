@@ -81,6 +81,7 @@ public:
 	bool IsBackendDungeonDifficultyReady() const { return bDungeonStartConfirmed; }
 	UFUNCTION(BlueprintPure, Category = "Online|Dungeon")
 	FString GetConfirmedDungeonContentId() const { return ConfirmedDungeonContentId; }
+	float GetConfirmedBossHealthScale() const { return ConfirmedBossHealthScale; }
 	/** Server BP can initialize difficulty-dependent encounter content after this one-shot event. */
 	UPROPERTY(BlueprintAssignable, Category = "Online|Dungeon")
 	FRPGBackendDungeonDifficultyConfirmed OnBackendDungeonDifficultyConfirmed;
@@ -319,6 +320,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<const URPGDungeonServerDefinition> ConfirmedDungeonDefinition;
 	UPROPERTY(Transient) TObjectPtr<const URPGDungeonRewardDefinition> ConfirmedDungeonRewardDefinition;
 	FString ConfirmedDungeonContentId;
+	float ConfirmedBossHealthScale = 1.f;
 	FString ConfirmedDungeonRewardVersion;
 	TArray<FRPGCurrencyChange> ConfirmedDungeonCurrencyChanges;
 	TArray<FRPGDungeonItemReward> ConfirmedDungeonItemRewards;

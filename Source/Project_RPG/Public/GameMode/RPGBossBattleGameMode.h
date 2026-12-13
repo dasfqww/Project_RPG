@@ -133,6 +133,9 @@ private:
 	FTimerHandle BackendDifficultySpawnTimer;
 	friend struct FRPGDungeonGameplayRevocationTestAccess;
 	void TryStartBattle();
+	bool PrepareBossHealth();
+	TWeakObjectPtr<ARPGBossCharacter> HealthPreparedFor;
+	bool bPreparingBossHealth = false;
 	void RegisterLivingParticipants();
 	bool HasLivingParticipant() const;
 	void RestoreParticipantMovement();

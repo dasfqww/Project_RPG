@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-13 [첫 보스 일반 체력](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)을 최초 배정 인원으로 고정했다. 2·3·4인 최대 체력 333·499.5·666, 소환 기믹 후 처치와 전원 개인 보상을 확인했다.
+
 - [x] 2026-12-13 [궁수의 기본 사격과 집중 조준](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)에서 동기 로드를 제거했다. 무기 교체 및 고유 능력 회수 시 참조 해제와 활·지팡이 혼합 입력을 확인했다.
 - [x] 2026-12-13 [장비 판정 몽타주](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 비동기 요청을 서버와 입력 소유자로 한정했다. 창방패와 지팡이의 장착, 첫 공격, 상호 관찰 및 자동 수납을 확인했다.
 - [x] 2026-12-13 [수납과 기본 공격](WEAPON_AUTO_STOW.md)의 장비 수명에 맞춰 대검 수납 동기 로드를 없애고 소유자만 기본 콤보 연출을 미리 준비한다. 장비 변경·등록 해제와 원소술사 기존 발도·수납을 검사했다.
@@ -75,6 +77,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| party-hp-1213 | 첫 보스 일반 초기 인원별 체력 | RPGDungeonServerDefinition, RPGGameModeBase, RPGBossBattleGameMode, DA_DungeonServer_FirstBoss, 서버 정의·입장 검사와 성장 계약 | UE5.9 Editor·13건, 2·3·4인 Memory HTTP Iris 처치·개인 보상, 임시 검사 제거 후 2인 입장·복제, PartyHP59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | docs-context-1213 | Markdown 중복·완료 기록 정리 | AGENTS.md, 로드맵·기능 문서, 스킬 재개 요약 | 문서 검토, 임시 파일 없음 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | bow-stream-1213 | 궁수 기본 사격과 집중 조준 스트리밍 | RPGBowBasicShotAbility, RPGBowFocusAimAbility, RPGBowStreamTest와 사격·관통 검사, 클래스 확장 계약 | UE5.9 Editor·자동화 14건, 활과 지팡이 혼합 Iris 2인, BowStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
 | combat-stream-1213 | 창방패·지팡이 판정 몽타주 비동기 준비 | RPGWeaponMontageSource, 세 능력, Loadout, ClassLoader, RPGSpearShieldTestWorld와 클래스 확장 계약 | UE5.9 Editor·자동화 24건, 혼합 장비와 두 직업별 2인 Iris, CombatStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
