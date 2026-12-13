@@ -2,6 +2,8 @@
 
 
 #include "Item/RPGProjectileBase.h"
+#include "Ability/Player/RPGSpearTechniques.h"
+#include "AbilitySystemComponent.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Combat/RPGCombatImmunityTypes.h"
 #include "Components/AudioComponent.h"
@@ -371,6 +373,19 @@ void ARPGProjectileBase::ProcessProjectileImpact(
 	}
 
 	// Guard is resolved before the authoritative damage and hit reaction call.
+	const auto* Warning = FindComponentByClass<URPGJustGuardTelegraphComponent>();
+	APawn* Shooter = GetInstigator();
+	const bool bGuardable = IsValid(Shooter) && Warning && Warning->IsGuardableImpact();
+	if (bGuardable)
+	{
+		const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(HitPawn);
+		auto* Defense = ASC ? Cast<URPGSpearCombatAbility>(ASC->GetAnimatingAbility()) : nullptr;
+		if (Defense && Defense->TryInterceptImpact(*Shooter, *HitPawn, *this))
+		{
+			EndFlight();
+			return;
+		}
+	}
 	if (auto* Guard = HitPawn->FindComponentByClass<URPGJustGuardComponent>())
 	{
 		if (GetInstigator() && Guard->TryConsumeGuard(*GetInstigator(), *this))
@@ -378,6 +393,11 @@ void ARPGProjectileBase::ProcessProjectileImpact(
 			EndFlight();
 			return;
 		}
+	}
+	if (bGuardable && IsValid(Shooter) && URPGSpearBarrierAbility::TryProtectAlly(*Shooter, *HitPawn, this))
+	{
+		EndFlight();
+		return;
 	}
 	FGameplayEventData Data;
 	Data.Instigator = this;

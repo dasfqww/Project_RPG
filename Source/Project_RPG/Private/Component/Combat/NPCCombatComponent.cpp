@@ -5,6 +5,7 @@
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Ability/RPGGameplayAbility.h"
+#include "Ability/Player/RPGSpearTechniques.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "RPGGameplayTags.h"
@@ -38,6 +39,7 @@ void UNPCCombatComponent::OnHitTargetActor(AActor* HitActor)
 		if (Counter && Counter->TryInterceptWeaponHit(*Attacker, *Defender)) return;
 		if (auto* Guard = Defender->FindComponentByClass<URPGJustGuardComponent>())
 			if (Guard->TryConsumeGuard(*Attacker, *Attacker)) return;
+		if (URPGSpearBarrierAbility::TryProtectAlly(*Attacker, *Defender)) return;
 	}
 
 	// A just guard never dispatches this event, so the existing damage and reaction
