@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-13 [대검·공통 몽타주 연출](COOP_ARPG_DESIGN.md) 12종에서 Niagara 17개·사운드 25개 추가 분리. 분노 진입은 직업 정의와 함께 준비하고 관찰자는 재생 중인 몽타주만 참조한다. GAS 경고 2개를 클라이언트가 미리 읽는다. 격리 Iris 2인 입장 후 서버 977→847, 각 클라이언트 1,059→973 패키지.
+
 - [x] 2026-12-13 [원소술사 주문과 지팡이 동작](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md#26-원소술사-주문과-지팡이-동작). 서리 파동·화염 지대·얼음창·원소 융합, 방향 이동·구르기·점프·발도·수납, 공통 타깃 고정 아군 제외. UE 5.9 설치 48/48·미설치 7/7, 원소술사와 창방패 기사 각각 Iris 전용 서버와 두 클라이언트 9단계 통과. 팩·파생 모션 Git 제외.
 
 - [x] 2026-12-13 [원소술사 훈련 지팡이와 좌클릭 화염탄](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md#25-원소술사-지팡이와-화염탄). `DA_Item_TrainingStaff`에 전용 이동 4종·자동 수납과 서버 권위 화염탄을 연결했다. UE 5.9 설치 43/43·미설치 2/2, Iris 전용 서버와 클라이언트 2개의 양방향 입력·비행·각 25 피해 확인. 다음 주문은 서리 파동이다.
@@ -1099,6 +1101,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| streamfx-1213 | 몽타주 Niagara·사운드와 GAS 큐 선택 로드 | 대검·공통 몽타주 12종, 대검 직업 정의, RPGStreamedNiagara, RPGPlayerAnimInstance, 스킬·분노, RPGGameplayCueManager, 설정·회귀·협동 설계 | 3ab58811 격리 UE 5.9 빌드, 24/24, 시점·경로 등 131건 일치, Iris 2인 입력과 소유자·관찰자 해제. 25,985,690,247B 정리 | 완료. main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
 | mage2-lead | 원소술사 입력·레이어·통합과 직업 회귀 | Scripts/Editor/{ConfigureElementalistEquipment,BindElementalistLocomotion}.py, Project_RPGEditorUtilities.cpp, ElementalistEquipment.ini, 공개 입력·레이어·지팡이, PlayerGameplayAbility_TargetLock.cpp·GA_Player_TargetLock, 팩 문서·12절 본인분 | UE 5.9 설치 48/48·미설치 7/7, 원소술사·기사 Iris 각각 9단계 통과. 팀 임시 총 681,066,314B 정리 | 완료. 모션 598dcbc6·타깃 고정 7391451c 원격 확인. 팀 전투 통합만 main index/ref·origin/main 순차 게시 후 원격 일치 시 해제 |
 | mage2-motion | 원소술사 주문과 이동 비교·저작 | Scripts/Editor/ConfigureElementalist{Spells,Actions,Directional}*.py, 제외 LocalRPGAnimations/Elementalist 신규 | 39종 2,101자세 비교, 신규 42개 재로드. 사본 70,768,430B 정리 | 완료·해제 |
 | mage2-combat | 서리 파동·화염 지대·얼음창·융합 | Source/Project_RPG/{Public,Private}/{Ability/Player/RPGElement*,Item/RPGElement*,Ability/Player/RPGFireBoltAbility,Item/RPGFireBoltProjectile} | UE 5.9 자동화 주문 5종·서버 판정 확인 | 완료·해제 |

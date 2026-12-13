@@ -1,7 +1,7 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "HAL/PlatformTime.h"
 #include "Animation/AnimMontage.h"
-#include "AnimNotify/RPGAnimNotify_CustomPlaySound.h"
+#include "AnimNotify/RPGStreamedNiagara.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "PlayerClass/RPGPlayerClassLoader.h"
@@ -524,28 +524,20 @@ void URPGPlayerSkillComponent::RefreshSkillPresentation()
 		{
 			// Local refinement changes can precede server reconciliation.
 			TSet<FSoftObjectPath> Paths;
-			const auto GatherAudio = [&Paths](const UAnimMontage* Montage)
-			{
-				if (!Montage) return;
-				for (const auto& Event : Montage->Notifies)
-				{
-					const auto* Audio = Cast<URPGAnimNotify_CustomPlaySound>(Event.Notify);
-					if (Audio && !Audio->Sound && !Audio->StreamedSound.IsNull())
-						Paths.Add(Audio->StreamedSound.ToSoftObjectPath());
-				}
-			};
+			if (IsClassIdentityUnlocked())
+				GatherRPGMontagePresentation(Definition->IdentityEntryMontage, Paths);
 			for (const auto& Binding : Definition->Skills)
 			{
 				const auto* Skill = Binding.Definition.Get();
 				if (!Skill || !IsSkillAcquired(Skill->SkillTag)) continue;
 				if (!Skill->SkillVFX.IsNull()) Paths.Add(Skill->SkillVFX.ToSoftObjectPath());
-				GatherAudio(Skill->SkillMontage);
-				for (const auto& Mode : Skill->ModeOverrides) GatherAudio(Mode.NewMontage);
+				GatherRPGMontagePresentation(Skill->SkillMontage, Paths);
+				for (const auto& Mode : Skill->ModeOverrides) GatherRPGMontagePresentation(Mode.NewMontage, Paths);
 				for (const auto& Tier : Skill->RefinementTiers)
 				{
 					for (const auto& Option : Tier.Options)
 					{
-						GatherAudio(Option.OverrideMontage);
+						GatherRPGMontagePresentation(Option.OverrideMontage, Paths);
 						if (!Option.OverrideVFX.IsNull()) Paths.Add(Option.OverrideVFX.ToSoftObjectPath());
 					}
 				}

@@ -3,49 +3,26 @@
 #include "GameplayCueManager.h"
 #include "RPGGameplayCueManager.generated.h"
 
-class UGameFeatureData;
-
-/**
- * URPGGameplayCueManager
- * 
- * RPG 프로젝트용 게임플레이 큐 관리자
- * 게임플레이 큐의 로딩과 캐싱을 관리합니다.
- */
-UCLASS()
+/** Index cue tags at startup. Let GAS resolve the cosmetic class on first dispatch. */
+UCLASS(Config = Game)
 class PROJECT_RPG_API URPGGameplayCueManager : public UGameplayCueManager
 {
 	GENERATED_BODY()
 
 public:
-	URPGGameplayCueManager(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
-
 	static URPGGameplayCueManager* Get();
 
-	//~UGameplayCueManager interface
-	virtual void OnCreated() override;
-	virtual bool ShouldAsyncLoadRuntimeObjectLibraries() const override;
-	virtual bool ShouldSyncLoadMissingGameplayCues() const override;
-	virtual bool ShouldAsyncLoadMissingGameplayCues() const override;
-	//~End of UGameplayCueManager interface
-
+	virtual bool ShouldAsyncLoadRuntimeObjectLibraries() const override { return false; }
+	virtual bool ShouldSyncLoadRuntimeObjectLibraries() const override { return false; }
+	virtual bool ShouldSyncLoadMissingGameplayCues() const override { return false; }
+	virtual bool ShouldAsyncLoadMissingGameplayCues() const override { return true; }
 protected:
-	/** 게임플레이 태그가 로드될 때 호출 */
-	void OnGameplayTagLoaded(const FGameplayTag& Tag);
-
-	/** 가비지 컬렉션 후 호출 */
-	void HandlePostGarbageCollect();
-
-	/** 맵 로드 후 호출 */
-	void HandlePostLoadMap(UWorld* NewWorld);
-
-	/** 지연 로드 델리게이트 리스너 업데이트 */
-	void UpdateDelayLoadDelegateListeners();
-
-	/** 게임플레이 큐 지연 로드 여부 반환 */
-	bool ShouldDelayLoadGameplayCues() const;
+	virtual TSharedPtr<FStreamableHandle> InitObjectLibrary(FGameplayCueObjectLibrary& Library) override;
 
 private:
-	/** 캐시된 게임플레이 큐 클래스들 */
-	UPROPERTY(transient)
-	TSet<TObjectPtr<UClass>> CachedGameplayCues;
+	/** Critical combat warnings must not wait for the first attack to start streaming. */
+	UPROPERTY(Config)
+	TArray<FName> WarningCueTags;
+
+	TSharedPtr<FStreamableHandle> WarningCues;
 };

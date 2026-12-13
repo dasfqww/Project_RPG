@@ -14,6 +14,7 @@
 class ARPGPlayer;
 class UBlendSpace;
 class UAnimSequence;
+struct FRPGSkillAssetLease;
 
 /**
  * 
@@ -78,6 +79,13 @@ protected:
 	float IdleElapsedTime = 0.f;
 
 private:
+	UFUNCTION()
+	void PrepareMontagePresentation(UAnimMontage* Montage);
+	UFUNCTION()
+	void ReleaseMontagePresentation(UAnimMontage* Montage, bool bInterrupted);
+
+	TMap<TWeakObjectPtr<UAnimMontage>, TArray<TSharedPtr<FRPGSkillAssetLease>>> MontageLeases;
+
 	friend class FRPGAnimInstanceStateTest;
 	friend class FRPGAnimWeaponPresentationTest;
 	friend class FRPGUnarmedSprintTest;

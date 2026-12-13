@@ -6,6 +6,7 @@
 #include "Type/RPGEnumTypes.h"
 #include "RPGPlayerClassDefinition.generated.h"
 
+class UAnimMontage;
 class URPGSkillDefinition;
 class URPGGameplayAbility_SkillContainer;
 class URPGGameplayAbility;
@@ -59,6 +60,10 @@ public:
 	/** Optional until the class identity is implemented; independent of the eight combat slots. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity")
 	TSubclassOf<URPGGameplayAbility> IdentityAbility;
+
+	/** Optional gameplay timing loaded with the job. Embedded cosmetics are streamed separately. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity")
+	TObjectPtr<UAnimMontage> IdentityEntryMontage;
 
 	/** Optional: event-driven identities do not require a key binding. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identity", meta = (Categories = "InputTag"))

@@ -233,7 +233,8 @@ void URPGGreatSwordResolveAbility::ActivateAbility(FGameplayAbilitySpecHandle Ha
 	}
 	if (bEntered && IsActive())
 	{
-		auto* Montage = LoadObject<UAnimMontage>(nullptr, TEXT("/Game/Blueprints/Character/Player/Anim/Montage/AM_ActivateRage.AM_ActivateRage"));
+		const auto* Definition = Growth->GetPlayerClassDefinition();
+		auto* Montage = Definition ? Definition->IdentityEntryMontage.Get() : nullptr;
 		if (Montage && Info->GetAnimInstance())
 		{
 			auto* Task = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, Montage);

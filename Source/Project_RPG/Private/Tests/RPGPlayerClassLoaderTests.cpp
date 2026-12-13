@@ -5,6 +5,7 @@
 #include "Engine/AssetManager.h"
 #include "Animation/AnimMontage.h"
 #include "AnimNotify/RPGAnimNotify_CustomPlaySound.h"
+#include "AnimNotify/RPGStreamedNiagara.h"
 #include "Engine/Engine.h"
 #include "HAL/PlatformMemory.h"
 #include "NiagaraSystem.h"
@@ -15,6 +16,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Manager/Ability/RPGGameplayCueManager.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace
@@ -63,12 +65,23 @@ public:
 			Loader->Request(Id, FCallback::CreateWeakLambda(Loader, [this, Id](URPGPlayerClassDefinition* Asset)
 			{
 				++CompletedCalls;
+				Test->TestTrue(TEXT("Identity timing is ready with the job before combat"),
+					Asset && Asset->IdentityEntryMontage && Asset->IdentityEntryMontage->GetFName() == TEXT("AM_ActivateRage"));
 				const auto* Binding = Asset ? Asset->FindSkill(FGameplayTag::RequestGameplayTag(
 					TEXT("Player.Ability.Skill.Charge"))) : nullptr;
 				if (Binding && Binding->Definition)
 				{
 					Effect = Binding->Definition->SkillVFX.ToSoftObjectPath();
 					const auto* Montage = Binding->Definition->SkillMontage.Get();
+					TSet<FSoftObjectPath> Presentation;
+					GatherRPGMontagePresentation(Montage, Presentation);
+					Test->TestTrue(TEXT("Charge trail is streamed separately from its timing"), Montage &&
+						Montage->Notifies.ContainsByPredicate([&Presentation](const FAnimNotifyEvent& Event)
+						{
+							const auto* Trail = Cast<URPGStreamedNiagaraTrail>(Event.NotifyStateClass);
+							return Trail && !Trail->Template && !Event.bTriggerOnDedicatedServer && Event.GetDuration() > 0.f
+								&& Presentation.Contains(Trail->StreamedSystem.ToSoftObjectPath());
+						}));
 					Test->TestTrue(TEXT("Charge timing retains its streamed sound notify"), Montage &&
 						Montage->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& Event)
 						{
@@ -144,6 +157,58 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSharedClassLoadTest,
 bool FRPGSharedClassLoadTest::RunTest(const FString&)
 {
 	ADD_LATENT_AUTOMATION_COMMAND(FRPGSharedClassLoadCommand(this));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGMontagePresentationTest,
+	"ProjectRPG.Online.MontagePresentation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGMontagePresentationTest::RunTest(const FString&)
+{
+	// An observer starts with the replicated montage alone. No class or ability lookup.
+	for (const TCHAR* Name : { TEXT("PlayerSkill"), TEXT("AssultBlade_Combo"), TEXT("AssultBlade_Charge"),
+		TEXT("PlayerChargeSkill"), TEXT("PlayerToggleSkill"), TEXT("GreatSword_DefaultAttack"),
+		TEXT("GreatSword_DefaultAttack_Rage"), TEXT("ActivateRage"), TEXT("GreatSword_Equip"),
+		TEXT("Player_Death"), TEXT("Player_HitReaction"), TEXT("Roll") })
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Blueprints/Character/Player/Anim/Montage/AM_%s.AM_%s"), Name, Name);
+		const auto* Montage = LoadObject<UAnimMontage>(nullptr, *Path);
+		if (!TestNotNull(Path, Montage)) continue;
+		TSet<FSoftObjectPath> Paths;
+		GatherRPGMontagePresentation(Montage, Paths);
+		TestFalse(Path + TEXT(" has presentation"), Paths.IsEmpty());
+		for (const auto& Event : Montage->Notifies)
+		{
+			if (const auto* Sound = Cast<URPGAnimNotify_CustomPlaySound>(Event.Notify))
+				TestTrue(Path + TEXT(" soft sound"), !Sound->Sound && Paths.Contains(Sound->StreamedSound.ToSoftObjectPath()));
+			if (Cast<UAnimNotify_PlayNiagaraEffect>(Event.Notify))
+			{
+				const auto* Impact = Cast<URPGStreamedNiagaraImpact>(Event.Notify);
+				TestTrue(Path + TEXT(" soft impact"), Impact && !Impact->Template && !Event.bTriggerOnDedicatedServer
+					&& Paths.Contains(Impact->StreamedSystem.ToSoftObjectPath()));
+			}
+			if (Cast<UAnimNotifyState_TimedNiagaraEffect>(Event.NotifyStateClass))
+			{
+				const auto* Trail = Cast<URPGStreamedNiagaraTrail>(Event.NotifyStateClass);
+				TestTrue(Path + TEXT(" soft trail"), Trail && !Trail->Template && !Event.bTriggerOnDedicatedServer
+					&& Paths.Contains(Trail->StreamedSystem.ToSoftObjectPath()));
+			}
+		}
+		for (const auto& Asset : Paths)
+			TestNotNull(Asset.ToString(), Asset.TryLoad());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGCueLoadingPolicyTest,
+	"ProjectRPG.Online.CueLoadingPolicy", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGCueLoadingPolicyTest::RunTest(const FString&)
+{
+	const auto* Manager = URPGGameplayCueManager::Get();
+	if (!TestNotNull(TEXT("GAS uses the configured project manager"), Manager)) return false;
+	TestFalse(TEXT("Cue registry avoids startup loads"), Manager->ShouldSyncLoadRuntimeObjectLibraries()
+		|| Manager->ShouldAsyncLoadRuntimeObjectLibraries());
+	TestTrue(TEXT("Missing cues use asynchronous dispatch only"), Manager->ShouldAsyncLoadMissingGameplayCues()
+		&& !Manager->ShouldSyncLoadMissingGameplayCues());
 	return true;
 }
 

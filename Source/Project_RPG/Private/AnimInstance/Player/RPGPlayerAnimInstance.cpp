@@ -1,7 +1,12 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "AnimInstance/Player/RPGPlayerAnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
+#include "AnimNotify/RPGStreamedNiagara.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "Animation/BlendSpace.h"
 #include "Animation/BlendSpace1D.h"
 #include "Character/RPGPlayer.h"
@@ -13,6 +18,11 @@
 void URPGPlayerAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
+	if (GetWorld() && GetWorld()->IsGameWorld() && GetWorld()->GetNetMode() != NM_DedicatedServer)
+	{
+		OnMontageStarted.AddUniqueDynamic(this, &ThisClass::PrepareMontagePresentation);
+		OnMontageEnded.AddUniqueDynamic(this, &ThisClass::ReleaseMontagePresentation);
+	}
 
 	OwningPlayerCharacter = Cast<ARPGPlayer>(OwningCharacter);
 	ResetRelaxState();
@@ -353,8 +363,34 @@ void URPGPlayerAnimInstance::ResetRelaxState()
 	bShouldEnterRelaxState = false;
 }
 
+void URPGPlayerAnimInstance::PrepareMontagePresentation(UAnimMontage* Montage)
+{
+	// Replicated playback, equipment and skills share this path. The observer
+	// never needs the owner's class, grants or refinement configuration.
+	auto* World = GetWorld();
+	if (!Montage || !World || World->bIsTearingDown || World->GetNetMode() == NM_DedicatedServer) return;
+	auto* Loader = UGameInstance::GetSubsystem<URPGPlayerClassLoader>(World->GetGameInstance());
+	if (!Loader) return;
+
+	TSet<FSoftObjectPath> Paths;
+	GatherRPGMontagePresentation(Montage, Paths);
+	TArray<TSharedPtr<FRPGSkillAssetLease>> Leases;
+	for (const auto& Path : Paths)
+		if (auto Lease = Loader->AcquireSkillAsset(Path)) Leases.Add(MoveTemp(Lease));
+	if (!Leases.IsEmpty()) MontageLeases.Add(Montage, MoveTemp(Leases));
+}
+
+void URPGPlayerAnimInstance::ReleaseMontagePresentation(UAnimMontage* Montage, bool bInterrupted)
+{
+	// The previous instance can finish blending out after a restart.
+	if (Montage && !Montage_IsActive(Montage)) MontageLeases.Remove(Montage);
+}
+
 void URPGPlayerAnimInstance::NativeUninitializeAnimation()
 {
+	OnMontageStarted.RemoveDynamic(this, &ThisClass::PrepareMontagePresentation);
+	OnMontageEnded.RemoveDynamic(this, &ThisClass::ReleaseMontagePresentation);
+	MontageLeases.Reset();
 	ResetUnarmedTransitions();
 	UnarmedJumpState.Reset();
 	UnarmedJumpClips.Reset();
