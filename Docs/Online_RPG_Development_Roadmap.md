@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-13 [대검 외형](COOP_ARPG_DESIGN.md)에서 직업 스킬 능력 4종 직접 참조 제거. 기본 공격 유지와 소유자 한정 직업 복원을 Iris 전용 서버·두 클라이언트에서 확인.
+
 - [x] 2026-12-13 [직업별 스킬 지속 이펙트](COOP_ARPG_DESIGN.md)를 습득한 스킬 기준으로 공유·해제한다. 전용 서버 0건, 로컬 차지 이펙트 요청 시 패키지 25개 증가 확인.
 
 - [x] 2026-12-13 [창방패 기사 훈련 장비 전투·동작](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md) 방패 자세·받아치기·진격 찌르기·관통 연격·방벽 전개와 타깃 고정 방향 이동·구르기·점프·발도·수납 연결. UE 5.9 설치 40/40·기사 미설치 10/10, Iris 전용 서버와 두 클라이언트 입력·상호 관찰 9단계 통과. 팩·파생 모션 Git 제외. 다음 직업은 원소술사.
@@ -1085,6 +1087,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| job-visual-1213 | 외형 BP에 남은 직업 스킬 중복 참조 제거 및 실제 부여/슬롯 검사 | Content/Blueprints/Weapon/BP_PlayerWeapon.uasset, Scripts/Editor/MigratePlayerGreatSwordLoadout.py, Source/Project_RPG/Private/Tests/{RPGBossPlayerAttackProbe,RPGWeaponLoadoutTests}.cpp, Docs/COOP_ARPG_DESIGN.md·12절 본인분 | job-stream-1213과 같은 C:/UE5/JobStream59 격리 사본·빌드·Iris 검증·정리, Saved/BuildChecks/JobStream59 | UE5.9 자동화 19건 및 BP 재로드·사전 검사 통과, 별도 2인 Iris 입장 정상 종료. 임시 846771B 정리. 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |
 | job-stream-1213 | 직업별 스킬 연출 소프트 참조·공유 수명과 실측 | Source/Project_RPG/{Public,Private}/{Skill/RPGSkillDefinition,Type/RPGStructTypes,Component/Skill/RPGPlayerSkillComponent,PlayerClass/RPGPlayerClassLoader,Tests/RPGPlayerClassLoaderTests,Tests/RPGCharacterProgressionRestoreE2E}.*, Project_RPGEditor/Private/Validation/Project_RPGEditorValidator_SkillDefinition.cpp, Content/Blueprints/GameData/Skill/DA_Skill_ChargeSlash.uasset, Docs/COOP_ARPG_DESIGN.md·12절 본인분 | C:/UE5/JobStream59 별도 Source(0be9dc0b 기반)·UBT 출력·DLL·자동화·Iris·임시 사본 정리, Saved/BuildChecks/JobStream59 요약. 공유 프로젝트 빌드·DLL 미사용 | UE5.9 별도 Editor 빌드·자동화 19건·Iris 2인 실전 처치 및 각 XP500·광석4·증표2 확인. 로컬 미추적 Hitreact 제외, 임시 877156B 정리. 후속 직업 검증이 사용하는 사본은 종료 시 정리. 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |
 | berserker-right-1213 | 버서커 대검 전투 대기 자세를 오른발 앞으로 변경 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 이 표 본인 행 | 오른발 52cm 전방, 골반·척추·무릎·발 IK 조정. UE5.9 재로드 원본·압축 121키에서 양손 그립과 손가락 상대 자세 유지, 발 이동 0.002mm 미만, 161본 루프 일치. Saved/BuildChecks/BerserkerRightLead59에 전신 GIF 80프레임과 요약 보관 | 12/13 완료. 임시 828,658,903바이트 정리, 검증 예약 해제. 두 경로 본인분만 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | throne-world-1213 | 결선 C [무릎 위의 왕좌](THRONE_WORLD_SETTING.md) 설정집과 본편 1판 | Docs/THRONE_WORLD_SETTING.md·Docs/WORLDBUILDING_WEBTOON_STUDY.md 선택 안내 및 본인 행 | 본편 7장·설정 인과·상대 링크 12개·표 7개 확인. 문서 전용, 임시 파일 없음 | 집필 완료. 본인 변경만 main index/ref·origin/main 순차 게시 예약. 원격 일치 시 해제 |

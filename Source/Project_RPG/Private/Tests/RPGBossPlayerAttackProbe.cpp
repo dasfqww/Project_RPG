@@ -37,6 +37,7 @@
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Manager/DataManager.h"
 #include "RPGInputTags.h"
+#include "PlayerClass/RPGPlayerClassComponent.h"
 #include "RPGGameplayTags.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -149,13 +150,22 @@ bool URPGBossMapE2EProbeComponent::PreparePlayerAttackLoadouts()
 			UE_LOG(LogTemp, Display, TEXT("RAIDMAP_E2E_CHARGE_RAGE_FIXTURE Server=1 ReplicatedToOwner=1 RealRageActivation=0 Pawn=%s"), *Player->GetName());
 		}
 		ARPGPlayerWeapon* Weapon = Player->GetPlayerCombatComponent()->GetPlayerCurrentEquippedWeapon();
-		const FGameplayTag InputTag = AttackInputTag(Weapon);
-		if (IsSkillAttack() && Weapon && !InputTag.IsValid()) { Fail(TEXT("SelectedSkillMissingFromAuthoredWeaponLoadout")); return false; }
-		bReady &= Loadout->IsNativeManaged() && Weapon && Spec && Spec->SourceObject.Get() == Weapon &&
-			InputTag.IsValid() && Spec->GetDynamicSpecSourceTags().HasTagExact(InputTag);
-		if (bSummonPlayerKillScenario && Weapon && Spec)
+		bReady &= Loadout->IsNativeManaged() && Weapon && Spec;
+		if (!IsSkillAttack())
 		{
+			const FGameplayTag InputTag = AttackInputTag(Weapon);
+			bReady &= Spec && Spec->SourceObject.Get() == Weapon && InputTag.IsValid()
+				&& Spec->GetDynamicSpecSourceTags().HasTagExact(InputTag);
+			continue;
+		}
+		if (Weapon && Spec)
+		{
+			const auto* ClassOwner = Player->FindComponentByClass<URPGPlayerClassComponent>();
+			if (!ClassOwner || Spec->SourceObject.Get() != Player || !Spec->Ability
+				|| !ClassOwner->OwnsAbilitySpec(Spec->Handle, Spec->Ability->GetClass()))
+			{ Fail(TEXT("PlayerAttackMissingClassGrant")); return false; }
 			UQuickSlotComponent* Slots = Player->GetQuickSlotComponent();
+			if (!Slots || !Slots->HasInitializedSkillSlots()) { bReady = false; continue; }
 			const FGameplayTag SkillTag = RPGBossAttackScenarios::ResolveSkillTag(Player->GetAbilitySystemComponent(), AttackScenario());
 			const UDataAsset_InputConfig* Config = LoadObject<UDataAsset_InputConfig>(nullptr,
 				TEXT("/Game/Blueprints/Character/Player/Input/DA_InputConfig.DA_InputConfig"));
@@ -222,7 +232,8 @@ void URPGBossMapE2EProbeComponent::TickPlayerAttackLocalInput()
 	UAbilitySystemComponent* ASC = Player ? Player->GetAbilitySystemComponent() : nullptr;
 	FGameplayAbilitySpec* Spec = FindDefaultAttack(ASC);
 	ARPGPlayerWeapon* Weapon = Player ? Player->GetPlayerCombatComponent()->GetPlayerCurrentEquippedWeapon() : nullptr;
-	if (!Spec || !Weapon || Spec->SourceObject.Get() != Weapon || ASC->GetAvatarActor() != Player) { return; }
+	if (!Spec || !Weapon || ASC->GetAvatarActor() != Player
+		|| (IsSkillAttack() ? Spec->SourceObject.Get() != Player : Spec->SourceObject.Get() != Weapon)) { return; }
 	if (AttackScenario().PrerequisiteTag.IsValid() && !bPlayerAttackInputComplete &&
 		!ASC->HasMatchingGameplayTag(AttackScenario().PrerequisiteTag)) { return; }
 	if (!PlayerAttackInputSubsystem.IsValid())
@@ -232,10 +243,9 @@ void URPGBossMapE2EProbeComponent::TickPlayerAttackLocalInput()
 		auto* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer());
 		const auto* Input = Cast<UEnhancedInputComponent>(PC->InputComponent);
 		const UInputAction* Move = Config ? Config->FindNativeInputActionByTag(RPGGameplayTags::InputTag_Move) : nullptr;
-		const UInputAction* Action = Config ? Config->FindAbilityInputActionByTag(AttackInputTag(Weapon)) : nullptr;
-		if (bSummonPlayerKillScenario)
+		const UInputAction* Action = Config && !IsSkillAttack() ? Config->FindAbilityInputActionByTag(AttackInputTag(Weapon)) : nullptr;
+		if (Config && IsSkillAttack())
 		{
-			Action = nullptr;
 			const UQuickSlotComponent* Slots = Player->GetQuickSlotComponent();
 			const FGameplayTag SkillTag = RPGBossAttackScenarios::ResolveSkillTag(ASC, AttackScenario());
 			if (!Slots || !SkillTag.IsValid()) { return; }

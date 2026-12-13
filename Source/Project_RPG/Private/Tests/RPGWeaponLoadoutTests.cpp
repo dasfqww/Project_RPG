@@ -17,8 +17,33 @@
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Misc/AutomationTest.h"
 #include "Net/UnrealNetwork.h"
+#include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "RPGGameplayTags.h"
+#include "RPGInputTags.h"
 #include "UObject/UnrealType.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGGreatSwordVisualDependencies,
+	"ProjectRPG.Item.WeaponLoadout.GreatSwordVisualDependencies",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGGreatSwordVisualDependencies::RunTest(const FString&)
+{
+	auto* Weapon = LoadClass<ARPGPlayerWeapon>(nullptr,
+		TEXT("/Game/Blueprints/Weapon/BP_PlayerWeapon.BP_PlayerWeapon_C"));
+	if (!TestNotNull(TEXT("Greatsword presentation class"), Weapon)) return false;
+	const auto& Data = Weapon->GetDefaultObject<ARPGPlayerWeapon>()->PlayerWeaponData;
+	const auto GrantsSkill = [](const FRPGPlayerAbilitySet& Entry)
+	{
+		return Entry.AbilityToGrant && Entry.AbilityToGrant->IsChildOf(URPGGameplayAbility_SkillContainer::StaticClass());
+	};
+	TestFalse(TEXT("No class skills on the weapon"), Data.DefaultWeaponAbilities.ContainsByPredicate(GrantsSkill)
+		|| Data.SpecialWeaponAbilities.ContainsByPredicate(GrantsSkill));
+	TestTrue(TEXT("Weapon retains its light attack"), Data.DefaultWeaponAbilities.ContainsByPredicate(
+		[](const FRPGPlayerAbilitySet& Entry)
+		{
+			return Entry.IsValid() && Entry.InputTag == RPGGameplayTags::InputTag_LightAttack_GreatSword;
+		}));
+	return true;
+}
 
 namespace RPGWeaponLoadoutTests
 {

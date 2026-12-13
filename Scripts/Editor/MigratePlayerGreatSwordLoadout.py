@@ -93,6 +93,7 @@ def preflight():
     weapon_default = unreal.get_default_object(actor_class)
     data = weapon_default.get_editor_property("player_weapon_data")
     seen = set()
+    grants = set()
     for name in ("default_weapon_abilities", "special_weapon_abilities"):
         for entry in data.get_editor_property(name):
             ability = entry.get_editor_property("ability_to_grant")
@@ -103,7 +104,11 @@ def preflight():
             if same_tag(input_tag, tag("InputTag.EquipWeapon")) or input_text in seen:
                 raise RuntimeError("Duplicate/conflicting authored weapon input: " + input_text)
             seen.add(input_text)
-    if len(seen) != 9:
+            grants.add(ability.get_name())
+    # The class definition exclusively supplies learned skills.
+    expected = {"GA_Player_UnequipGreatSword_C", "GA_Player_DefaultAttack_C",
+                "GA_Player_TargetLock_C", "GA_Player_Rage_C"}
+    if len(seen) != len(expected) or grants != expected or data.get_editor_property("special_weapon_abilities"):
         raise RuntimeError("Authored GreatSword ability roster changed; re-audit first")
 
     mesh = default.get_editor_property("mesh")
