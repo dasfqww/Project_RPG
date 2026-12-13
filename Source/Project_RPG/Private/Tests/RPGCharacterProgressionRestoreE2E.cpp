@@ -41,13 +41,14 @@ namespace
 	enum class EDuoResult { Waiting, Ready, WrongIdentity, UnexpectedGrowth, PrivateDataOnPeer };
 
 	EDuoResult ObserveDuo(UWorld* World, const FString& SessionId, const FString& OwnerId,
-		const FString& SteamId, const FString& OtherId)
+		const FString& SteamId, int32 PartySize, const TArray<FString>& Peers)
 	{
 		const bool bServer = World->GetNetMode() == NM_DedicatedServer;
 		if ((!bServer && World->GetNetMode() != NM_Client) || !World->GetNetDriver()
 			|| !World->GetNetDriver()->IsUsingIrisReplication()
 			|| World->GetOutermost()->GetName() != TEXT("/Game/Maps/Progression/L_ChapterOneBoss")) return EDuoResult::Waiting;
 		int32 Count = 0;
+		TSet<FString> Verified;
 		bool bOwnerSeen = false;
 		for (TActorIterator<ARPGPlayer> It(World); It; ++It)
 		{
@@ -71,7 +72,9 @@ namespace
 			if (!State->HasAuthenticatedCharacter()) return EDuoResult::Waiting;
 			const bool bOwner = State->GetBackendCharacterId() == OwnerId;
 			if (State->GetBackendDungeonSessionId() != SessionId || (bOwner && (bOwnerSeen || State->GetAuthenticatedSteamId() != SteamId))
-				|| (!bOwner && (!bServer || State->GetBackendCharacterId() != OtherId))) return EDuoResult::WrongIdentity;
+				|| (!bOwner && (!bServer || !Peers.Contains(State->GetBackendCharacterId())))
+				|| Verified.Contains(State->GetBackendCharacterId())) return EDuoResult::WrongIdentity;
+			Verified.Add(State->GetBackendCharacterId());
 			bOwnerSeen |= bOwner;
 			if (View.State == ERPGProgressionRestoreState::Failed) return EDuoResult::UnexpectedGrowth;
 			if (View.State != ERPGProgressionRestoreState::Ready || Skills->GetSkillLoadState() != ERPGPlayerSkillLoadState::Ready
@@ -84,7 +87,7 @@ namespace
 			if (View.Experience != 400 || View.Level != 5 || View.Milestones != 15 || Skills->GetTotalSP() != 12 || Skills->IsConfigurationMutable()
 				|| Skills->GetPlayerClassDefinition()->ClassId != TEXT("GreatSwordWarrior")) return EDuoResult::UnexpectedGrowth;
 		}
-		return Count == 2 && bOwnerSeen ? EDuoResult::Ready : EDuoResult::Waiting;
+		return Count == PartySize && bOwnerSeen ? EDuoResult::Ready : EDuoResult::Waiting;
 	}
 }
 
@@ -112,7 +115,7 @@ void URPGCharacterProgressionRestoreE2E::Initialize(FSubsystemCollectionBase& Co
 	bCombat = FParse::Param(FCommandLine::Get(), TEXT("RPGProgressionCombatE2E"));
 	FParse::Value(FCommandLine::Get(), TEXT("RPGRestoreChargeChoice="), ChargeChoice);
 	UE_LOG(LogTemp, Display, TEXT("PROGRESSION_RESTORE_E2E START DevelopmentOnly=1"));
-	Deadline = FPlatformTime::Seconds() + (bCombat ? 300.0 : 150.0);
+	Deadline = FPlatformTime::Seconds() + ((bCombat || FParse::Param(FCommandLine::Get(), TEXT("RPGFirstBossDuoE2E"))) ? 300.0 : 150.0);
 	TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &ThisClass::TickProbe), 0.025f);
 }
 
@@ -178,9 +181,14 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 		if (Stage == 4) return true;
 		const auto* Registry = GetGameInstance()->GetSubsystem<URPGSkillCatalogSubsystem>();
 		if (!Registry || Registry->HasRequestedDefinitions()) return Fail(TEXT("UnexpectedGlobalSkillCatalog"));
-		FString OtherId;
-		if (bServer && !FParse::Value(FCommandLine::Get(), TEXT("RPGDuoOther="), OtherId)) return Fail(TEXT("MissingPeer"));
-		switch (ObserveDuo(World, SessionId, CharacterId, SteamId, OtherId))
+		int32 PartySize = 2;
+		FParse::Value(FCommandLine::Get(), TEXT("RPGPartySize="), PartySize);
+		if (PartySize < 2 || PartySize > 4) return Fail(TEXT("InvalidPartySize"));
+		FString PeerIds;
+		TArray<FString> Peers;
+		if (bServer && (!FParse::Value(FCommandLine::Get(), TEXT("RPGDuoOther="), PeerIds)
+			|| PeerIds.ParseIntoArray(Peers, TEXT("+")) != PartySize - 1)) return Fail(TEXT("MissingPeer"));
+		switch (ObserveDuo(World, SessionId, CharacterId, SteamId, PartySize, Peers))
 		{
 		case EDuoResult::Waiting: return true;
 		case EDuoResult::WrongIdentity: return Fail(TEXT("DuoAdmissionIdentity"));
@@ -188,8 +196,8 @@ bool URPGCharacterProgressionRestoreE2E::TickProbe(float)
 		case EDuoResult::PrivateDataOnPeer: return Fail(TEXT("DuoPeerPrivacy"));
 		case EDuoResult::Ready:
 			Stage = 4;
-			UE_LOG(LogTemp, Display, TEXT("FIRST_BOSS_DUO READY Role=%s Players=2 Iris=1 XP=400 SP=12"),
-				bServer ? TEXT("Server") : TEXT("Owner"));
+			UE_LOG(LogTemp, Display, TEXT("FIRST_BOSS_%s READY Role=%s Players=%d Iris=1 XP=400 SP=12"),
+				PartySize == 2 ? TEXT("DUO") : TEXT("PARTY"), bServer ? TEXT("Server") : TEXT("Owner"), PartySize);
 			return true;
 		}
 	}

@@ -24,7 +24,7 @@ public sealed class FirstBossDuoFixture : IHostingStartup
         public async Task StartAsync(CancellationToken ct)
         {
             if (game is not InMemoryGameRepository || !environment.IsDevelopment()
-                || config[DungeonDevelopmentProfiles.Setting] != "FirstBossDuo")
+                || config[DungeonDevelopmentProfiles.Setting] is not ("FirstBossDuo" or "FirstBossParty"))
                 throw new InvalidOperationException("Duo fixture requires an isolated development memory host.");
             const string server = "duo-test-intro";
             var now = DateTimeOffset.UtcNow.AddMinutes(-1);
@@ -55,7 +55,7 @@ public sealed class FirstBossDuoFixture : IHostingStartup
 
 internal static class FirstBossDuoTests
 {
-    internal static readonly string[] Owners = ["76561198000003101", "76561198000003102", "76561198000003103"];
+    internal static readonly string[] Owners = ["76561198000003101", "76561198000003102", "76561198000003103", "76561198000003104", "76561198000003105"];
     private const string Boss = FirstSliceProgression.Boss;
     private const string BossMap = "/Game/Maps/Progression/L_ChapterOneBoss";
 
@@ -77,7 +77,14 @@ internal static class FirstBossDuoTests
         await production.ExpectRejectionAsync("Dungeon development profiles require Development or Testing.");
         Console.WriteLine("PASS FirstBossDuo isolated catalog, unchanged solo ChapterOne and Production rejection");
 
-        using ProfileHost host = new("Development", "FirstBossDuo");
+        await CheckParty("FirstBossDuo", 2);
+        await CheckParty("FirstBossParty", 3);
+        await CheckParty("FirstBossParty", 4);
+    }
+
+    private static async Task CheckParty(string profile, int count)
+    {
+        using ProfileHost host = new("Development", profile);
         using HttpClient http = new() { BaseAddress = await host.StartAsync(), Timeout = TimeSpan.FromSeconds(10) };
         async Task<JsonElement> Send(string path, string? token, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
         {
@@ -126,23 +133,30 @@ internal static class FirstBossDuoTests
         Require(denied.GetProperty("error").GetString() == "progression_prerequisite_not_met", "Locked sibling joined.");
         var party = await Send(path + "/members", ally.Token, new { characterId = ally.Character });
         Require(party.GetProperty("members").GetArrayLength() == 2, "Second player missing.");
-        await Send(path + "/members", players[2].Token, new { characterId = players[2].Character }, HttpStatusCode.Conflict);
+        if (count > 2)
+            await Send(path + "/departure", leader.Token, Departure(party), HttpStatusCode.Conflict);
+        foreach (var player in players.Skip(2).Take(count - 2))
+            party = await Send(path + "/members", player.Token, new { characterId = player.Character });
+        Require(party.GetProperty("members").GetArrayLength() == count, "Wrong party size.");
+        var outsider = players[count];
+        if (count is 2 or 4)
+            await Send(path + "/members", outsider.Token, new { characterId = outsider.Character }, HttpStatusCode.Conflict);
         await Send(path + "/departure", leader.Token, Departure(party));
         var assigned = await Send(sessions + "/claim", host.AdminToken, claim);
         Require(assigned.GetProperty("dungeonSessionId").GetGuid() == id && assigned.GetProperty("difficulty").GetString() == "Normal"
             && assigned.GetProperty("serverMapPackage").GetString() == BossMap, "Wrong duo allocation.");
-        Console.WriteLine("PASS FirstBossDuo HTTP solo/locked member/third member denied, Normal duo assigned");
+        Console.WriteLine($"PASS {profile} HTTP undersized and locked admission denied, Normal assigned for {count}");
         string serverToken = assigned.GetProperty("gameServerAccessToken").GetString()!;
         await Send(path + "/start", serverToken, new { claim.serverId });
-        await Send("join-tickets", players[2].Token, new { dungeonSessionId = id, characterId = players[2].Character }, HttpStatusCode.Conflict);
-        foreach (var player in new[] { leader, ally })
+        await Send("join-tickets", outsider.Token, new { dungeonSessionId = id, characterId = outsider.Character }, HttpStatusCode.Conflict);
+        foreach (var player in players.Take(count))
         {
             var ticket = await Send("join-tickets", player.Token, new { dungeonSessionId = id, characterId = player.Character });
             var member = await Send("join-tickets/consume", serverToken, new { claim.serverId, joinTicket = ticket.GetProperty("joinTicket").GetString() });
             Require(member.GetProperty("characterId").GetGuid() == player.Character
                 && member.GetProperty("dungeonSessionId").GetGuid() == id, "Ticket resolved to wrong character or dungeon.");
         }
-        Console.WriteLine("PASS FirstBossDuo HTTP both tickets consumed by assigned server, outsider denied");
+        Console.WriteLine($"PASS {profile} HTTP {count} tickets consumed by assigned server, outsider denied");
     }
 
     private static void Require(bool value, string message) { if (!value) throw new TestFailure(message); }

@@ -296,6 +296,8 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
+- [x] 2026-12-13 [첫 보스 일반 3~4인](COOP_ARPG_DESIGN.md). FirstBossParty 프로필과 개발 로비, 인원별 입장·티켓·비공개 성장 검사를 연결했다. 기존 ChapterOne과 FirstBossDuo 설정을 유지한다. 격리 Development/Memory/Iris에서 2·3·4인 실제 입력으로 처치와 개인 정산 확인, 인원별 전투 보정은 변경하지 않았다.
+
 - [x] 2026-12-13 [직업 등록과 복원 통합](PLAYER_PROGRESSION_FIRST_SLICE_V01.md). 생성 항목이 직업 ID·계열·장비와 성장 규칙을 연결하며 저장 복원도 같은 규칙을 사용한다. 구형 대검 저장과 직업 생략 요청은 유지한다. 계열 분류만 있는 직업은 노출하지 않는다.
 
 - [x] 2026-12-13 [지역 캐릭터 복원](REGION_TRAVEL.md). 서버 전용 입장 예약에 검증된 캐릭터·성장 기록을 연결하고 포털 이동 시 유지한다. 던전 세션 없이 기존 직업·스킬·슬롯 적용 절차를 공유한다. 새 형식은 백엔드와 호스트를 함께 배포한다.
@@ -1093,6 +1095,7 @@ Iris와 Replication Graph를 처음부터 동시에 깊게 커스터마이징하
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| job-party-1213 | 기존 1·2인 유지, 첫 보스 3~4인 개발 프로필·로비·다인 Iris 연결 | Backend/ProjectRpg.Backend/{ProjectRpg.Backend.csproj,Configuration/DungeonDevelopmentProfiles.cs,DevelopmentProfiles/FirstBossParty.json}, Backend/ProjectRpg.Backend.ContentProfileTests/{FirstBossDuoTests,Program}.cs, Source/Project_RPG/Private/{UI/Lobby/RPGOnlineLobby{DevelopmentProfile.h,DevelopmentProfile.cpp,DungeonSelection.cpp},Tests/{RPGDungeonSelectionTests,RPGCharacterProgressionRestoreE2E}.cpp}, Scripts/Tests/RunFirstBossDuo.py, Docs/COOP_ARPG_DESIGN.md와 12절 본인분 | C:/UE5/JobStream59 사본·별도 빌드·Iris/Memory·자동 정리, Saved/BuildChecks/JobStream59 | UE5.9 빌드·로비 7건·.NET9 Release HTTP 및 전용 서버 3·4인 입장·처치·정산 통과. 사본과 별도 빌드 폐기(콘텐츠 약 17.6GB 및 빌드 출력). 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |
 | berserker-rear-1213 | 버서커 전투 대기에서 대검을 오른쪽 뒤로 낮춰 들도록 변경 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE 5.9 재로드 후 4초 121키에서 검끝은 몸 뒤 95.8~98.6cm, 지면 위 16.5cm 이상. 오른발 52cm 전방, 양손 그립·정면 시선·발 고정·161본 루프 확인. Saved/BuildChecks/BerserkerRear59에 측면·사선 GIF와 요약 보관 | 12/13 검증 완료. 임시 1,234,470,036바이트 정리 및 검증 예약 해제. 본인 두 경로만 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | job-catalog-1213 | 직업 생성·장비·성장 규칙 등록 일원화, 미완 직업은 비노출 유지 | Backend/ProjectRpg.Backend/Domain/{CharacterCreationCatalog,CharacterProgressionProfiles}.cs, Backend/ProjectRpg.Backend.StarterEquipmentTests/Program.cs, Docs/PLAYER_PROGRESSION_FIRST_SLICE_V01.md와 12절 본인분 | C:/UE5/JobStream59/catalog 전용 .NET9 출력 및 사본 정리, Saved/BuildChecks/JobStream59 | Release .NET9 시작 장비·캐릭터 성장·저장 호환·Memory 장비 5개 그룹 통과. 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |
 | job-region-1213 | 마을·필드 입장 예약에 확인된 캐릭터·성장 연결 | Backend/ProjectRpg.Backend/{Api/CharacterProgressionApiEndpoints,Town/TownEndpoints,Town/TownChannelPool}.cs, Source/Project_RPG/Private/{Town/RPGTownChannelHost.cpp,Town/RPGTownCharacterComponent.h,Progression/RPGCharacterProgressionComponent.cpp,PlayerClass/Development/RPGPlayerClassDevelopmentComponent.cpp,Tests/RPGTownCharacterTests.cpp}, Docs/REGION_TRAVEL.md·12절 본인분 | C:/UE5/JobStream59 내 별도 .NET·UE 출력·로컬 채널·Iris 및 사본 정리, Saved/BuildChecks/JobStream59 요약 | UE5.9 격리 빌드·좌석 검사·.NET 9 Release, 타 계정 요청 거부, 개발 Memory/Iris 동일 클라이언트의 마을 트리거→필드·성장·자리 반환 통과. 본인분 main·origin/main 순차 게시, 원격 일치 시 해제 |

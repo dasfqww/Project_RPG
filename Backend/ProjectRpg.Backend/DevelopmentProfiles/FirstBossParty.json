@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "name": "FirstBossParty",
+  "minimumPartySize": 3,
+  "maximumPartySize": 4,
+  "content": {
+    "entries": [
+      {
+        "dungeonId": "Progression.FirstBoss",
+        "mapPackage": "/Game/Maps/Progression/L_ChapterOneBoss",
+        "difficulties": ["Normal"]
+      }
+    ]
+  }
+}

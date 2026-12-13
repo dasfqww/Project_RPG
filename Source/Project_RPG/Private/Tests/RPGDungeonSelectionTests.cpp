@@ -286,7 +286,11 @@ bool FRPGDungeonDevelopmentProfilePolicyTest::RunTest(const FString&)
 		!Resolve(TEXT("-RPGDungeonProfile=Training"), false).Error.IsEmpty());
 	const auto Duo = Resolve(TEXT("-RPGDungeonProfile=FirstBossDuo"), true);
 	TestTrue(TEXT("Duo uses the party menu without tutorial routing"),
-		Duo.bFirstBossDuo && !Duo.bTraining && Duo.Error.IsEmpty() && Duo.EntryDungeonId(15).IsEmpty());
+		Duo.bFirstBossOnly && !Duo.bTraining && Duo.Error.IsEmpty() && Duo.EntryDungeonId(15).IsEmpty());
+	TestTrue(TEXT("Party uses the same Normal-only boss selection"),
+		Resolve(TEXT("-RPGDungeonProfile=FirstBossParty"), true).bFirstBossOnly);
+	TestFalse(TEXT("Party cannot bypass the development gate"),
+		Resolve(TEXT("-RPGDungeonProfile=FirstBossParty"), false).Error.IsEmpty());
 	TestFalse(TEXT("Duo cannot bypass the development gate"), Resolve(TEXT("-RPGDungeonProfile=FirstBossDuo"), false).Error.IsEmpty());
 	return true;
 }

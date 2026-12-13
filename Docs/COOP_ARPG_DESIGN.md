@@ -6,7 +6,7 @@
 
 첫 제작 범위는 **마을 한 곳, 외곽 교역소 한 곳, 첫 보스의 일반·고난도, 대검 전사의 두 가지 전투 방식**이다. 지역을 공유하는 재미와 장비를 바꾸고 다시 도전하는 재미를 같은 여정에서 확인한다. 아래의 신규 플레이 규칙과 인원·시간·성능 목표는 검증용 제안이다.
 
-현재 프로젝트에는 지역 채널과 포털, 로비의 던전 출발, 첫 보스 정산, 대검 두 종류의 적중 효과가 있다. 첫 보스 2인 개발 구성은 2절, 직업별 로딩의 적용 범위는 6절에 기록한다. **공용 필드에서의 협력과 동행 초대, 장비 목표를 보여 주는 결과 화면**은 후속 연결 대상이다. 마을의 건넛손 장부와 교역소 사건은 [여울벌 세계관](WORLD_SETTING.md)에 맞춘 플레이 예시다.
+현재 프로젝트에는 지역 채널과 포털, 로비의 던전 출발, 첫 보스 정산, 대검 두 종류의 적중 효과가 있다. 첫 보스 2~4인 개발 구성은 2절, 직업별 로딩의 적용 범위는 6절에 기록한다. **공용 필드에서의 협력과 동행 초대, 장비 목표를 보여 주는 결과 화면**은 후속 연결 대상이다. 마을의 건넛손 장부와 교역소 사건은 [여울벌 세계관](WORLD_SETTING.md)에 맞춘 플레이 예시다.
 
 ## 1. 플레이어가 경험할 한 번의 원정
 
@@ -42,6 +42,12 @@
 2. 두 로비 클라이언트에서 개발 로그인과 `-RPGDungeonProfile=FirstBossDuo`를 사용한다. 기존 모집·참가 경로를 거쳐 파티장이 출발한다. 백엔드는 생성자와 참가자의 진행 조건을 각각 검사한다. 한 명만 있을 때 출발과 세 번째 참가를 거부한다. 배정 맵은 `/Game/Maps/Progression/L_ChapterOneBoss`다.
 3. [HTTP 회귀 검사](../Backend/ProjectRpg.Backend.ContentProfileTests/FirstBossDuoTests.cs)는 테스트 전용 메모리 저장소에서 입문 정산을 순서대로 처리한다. `ProjectRpg.Backend.ContentProfileTests`의 Release 실행 인자 `--first-boss-duo-only`로 개인별 입장 자격과 티켓, 정원, 운영 환경의 프로필 거부를 검사한다.
 4. UE 5.9 Development Editor 빌드 후 Python 3.12 이상으로 [RunFirstBossDuo.py](../Scripts/Tests/RunFirstBossDuo.py)에 위 테스트의 격리된 Release 출력 디렉터리를 전달한다. 개발 인증과 로컬 HTTP로 파티를 구성한 뒤 전용 서버와 두 클라이언트가 실제 맵에 접속한다. 각 소유자의 레벨 5·SP 12 복원과 상대 캐릭터의 비공개 데이터 미복제를 검사한다. Steam 인증, 영속 저장소 재시작, 실제 조작과 보스 처치·개인 정산은 별도 검증한다.
+
+### 첫 보스 3~4인 개발 구성
+
+[FirstBossParty](../Backend/ProjectRpg.Backend/DevelopmentProfiles/FirstBossParty.json)는 같은 첫 보스 일반 난이도를 3명부터 출발하고 4명까지 참가하도록 연다. 백엔드에 `DungeonContent__DevelopmentProfile=FirstBossParty`, 각 로비에 `-RPGDungeonProfile=FirstBossParty`를 지정한다. 훈련과 입문 조건은 각 계정에 그대로 적용한다. 기존 1인과 2인 설정 및 전투 보정값은 유지한다.
+
+`RunFirstBossDuo.py`에 `--players 3` 또는 `--players 4`를 더하면 해당 인원의 실제 클라이언트로 서버 접속과 소유자별 성장 복원, 다른 캐릭터의 비공개 성장 미복제를 검사한다. 기본값은 2명이다. 이 검사는 전투와 정산 전 단계에서 종료한다.
 
 ## 3. 외곽에서 처음 손을 맞추는 장면
 

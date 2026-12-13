@@ -30,7 +30,11 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def run(editor, binaries, folder, children):
+def run(editor, binaries, folder, children, players):
+    profile = "FirstBossDuo" if players == 2 else "FirstBossParty"
+    marker = "FIRST_BOSS_DUO" if players == 2 else "FIRST_BOSS_PARTY"
+    clients_by_name = "abcd"[:players]
+    processes = "s" + clients_by_name
     port = free_port(socket.SOCK_DGRAM)
     base = f"http://127.0.0.1:{free_port(socket.SOCK_STREAM)}"
     admin = uuid.uuid4().hex
@@ -49,7 +53,7 @@ def run(editor, binaries, folder, children):
     web = spawn(["dotnet", "exec", "--depsfile", binaries / (TEST + ".deps.json"), binaries / "ProjectRpg.Backend.dll"],
                 binaries, ASPNETCORE_ENVIRONMENT="Development", DOTNET_ENVIRONMENT="Development",
                 Storage__Provider="Memory", Kestrel__Endpoints__Http__Url=base, Steam__AllowDevelopmentAuthentication="true",
-                ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=TEST, DungeonContent__DevelopmentProfile="FirstBossDuo",
+                ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=TEST, DungeonContent__DevelopmentProfile=profile,
                 PROJECT_RPG_BACKEND_ADMIN_TOKEN=admin)
 
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -80,7 +84,7 @@ def run(editor, binaries, folder, children):
             return False
 
     wait(ready, 30, "Memory backend ready")
-    owners = ["76561198000003101", "76561198000003102"]
+    owners = [str(76561198000003101 + index) for index in range(players)]
     tokens = [api("/api/auth/steam-ticket", ticket="dev:" + owner)["accessToken"] for owner in owners]
     ids = [api("/api/characters", token)[0]["characterId"] for token in tokens]
     for token, character in zip(tokens, ids):
@@ -89,8 +93,11 @@ def run(editor, binaries, folder, children):
     sessions = "/api/dungeon-sessions"
     sid = api(sessions, tokens[0], characterId=ids[0], dungeonId="Progression.FirstBoss", difficulty="Normal")["dungeonSessionId"]
     path = sessions + "/" + sid
-    duo = api(path + "/members", tokens[1], characterId=ids[1])
-    api(path + "/departure", tokens[0], characterId=ids[0], requestId=str(uuid.uuid4()), expectedLobbyRevision=duo["lobbyRevision"])
+    for token, character in zip(tokens[1:], ids[1:]):
+        party = api(path + "/members", token, characterId=character)
+    if len(party["members"]) != players:
+        raise RuntimeError("Incomplete first boss party")
+    api(path + "/departure", tokens[0], characterId=ids[0], requestId=str(uuid.uuid4()), expectedLobbyRevision=party["lobbyRevision"])
     server_id = "first-boss-duo-" + uuid.uuid4().hex
     claim = api(sessions + "/claim", admin, serverId=server_id, serverAddress=f"127.0.0.1:{port}")
     if claim["serverMapPackage"] != BOSS or claim["dungeonSessionId"] != sid or claim["difficulty"] != "Normal":
@@ -101,7 +108,7 @@ def run(editor, binaries, folder, children):
         return spawn([editor, ROOT / "Project_RPG.uproject", destination, *args, "-UseIrisReplication=1", "-RPGRequireIris",
                       "-unattended", "-nop4", "-nosplash", "-nosound", "-nosteam", "-NoLiveCoding", "-NoLoadingScreen",
                       "-DisablePython", "-DDC=(EnginePak,Local)", "-nullrhi", "-Multiprocess", "-NoAssetRegistryCacheWrite",
-                      "-RPGProgressionRestoreE2E", "-RPGFirstBossDuoE2E", "-RPGDungeonProfile=FirstBossDuo",
+                      "-RPGProgressionRestoreE2E", "-RPGFirstBossDuoE2E", f"-RPGDungeonProfile={profile}", f"-RPGPartySize={players}",
                       "-RPGRestoreCharacter=" + ids[who], "-RPGRestoreSteam=" + owners[who], "-RPGRestoreSession=" + sid,
                       f"-RPGRestoreGates={folder}", f"-UserDir={folder / name}", f"-abslog={folder / name}.log",
                       "-ExecCmds=t.MaxFPS 30",
@@ -110,7 +117,7 @@ def run(editor, binaries, folder, children):
                       f"-ini:Game:[/Script/RPGInventoryRuntime.RPGItemBackendSubsystem]:ApiUrl={base}/api",
                       f"-ini:Game:[/Script/Project_RPG.RPGEconomyBackendSubsystem]:ApiUrl={base}/api"], ROOT, **env)
 
-    server = unreal("s", 0, BOSS, "-server", "-MULTIHOME=127.0.0.1", f"-port={port}", "-RPGDuoOther=" + ids[1],
+    server = unreal("s", 0, BOSS, "-server", "-MULTIHOME=127.0.0.1", f"-port={port}", "-RPGDuoOther=" + "+".join(ids[1:]),
                     "-RPGItemE2EServer", "-RPGItemE2EAllowUnverifiedIdentity",
                     PROJECT_RPG_GAME_SERVER_ID=server_id, PROJECT_RPG_DUNGEON_SESSION_ID=sid,
                     PROJECT_RPG_BACKEND_GAME_SERVER_TOKEN=key)
@@ -129,26 +136,26 @@ def run(editor, binaries, folder, children):
         return "RPG_DUNGEON_SERVER_READY" in log("s") and api(path, tokens[0])["state"] == "InProgress"
 
     wait(started, 130, "Dedicated server started the assigned session")
-    clients = [unreal(name, i, "/Game/Maps/LobbyMap", "-game", "-RPGDevelopmentLogin") for i, name in enumerate(("a", "b"))]
+    clients = [unreal(name, i, "/Game/Maps/LobbyMap", "-game", "-RPGDevelopmentLogin") for i, name in enumerate(clients_by_name)]
 
     def restored():
-        return all(f"FIRST_BOSS_DUO READY Role={role} Players=2 Iris=1 XP=400 SP=12" in log(name)
-                   for name, role in (("s", "Server"), ("a", "Owner"), ("b", "Owner")))
+        return all(f"{marker} READY Role={'Server' if name == 's' else 'Owner'} Players={players} Iris=1 XP=400 SP=12"
+                   in log(name) for name in processes)
 
-    wait(restored, 140, "Two restored owners and two simulated peers observed across Iris clients")
+    wait(restored, 165, f"{players} restored owners and private simulated peers observed across Iris clients")
     if api(path, tokens[0])["state"] != "InProgress":
         raise RuntimeError("Unexpected terminal session")
     (folder / "stop-client.ready").touch()
     exits = [child.wait(timeout=40) for child in clients]
     (folder / "stop.ready").touch()
     exits.append(server.wait(timeout=40))
-    errors = sum(len(re.findall(r": (?:Error|Fatal):", log(name))) for name in "sab")
+    errors = sum(len(re.findall(r": (?:Error|Fatal):", log(name))) for name in processes)
     if any(exits) or errors or not restored():
         raise RuntimeError(f"Exit codes {exits}, log errors {errors}")
-    timeouts = sum(log(name).count("HTTP request timed out") for name in "sab")
+    timeouts = sum(log(name).count("HTTP request timed out") for name in processes)
     if timeouts:
-        raise RuntimeError(f"HTTP timeout warnings during duo admission: {timeouts}")
-    return {"clientExits": exits[:2], "serverExit": exits[2], "errors": errors, "httpTimeoutWarnings": timeouts,
+        raise RuntimeError(f"HTTP timeout warnings during party admission: {timeouts}")
+    return {"players": players, "clientExits": exits[:-1], "serverExit": exits[-1], "errors": errors, "httpTimeoutWarnings": timeouts,
             "serverAndOwnersRestored": True,
             "simulatedPeersWithoutPrivateGrowth": True, "map": BOSS, "scope": "Development/Memory/HTTP/Iris/nullRHI"}
 
@@ -157,7 +164,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binaries", type=Path, help="Isolated Release output directory for ContentProfileTests")
     parser.add_argument("--engine", type=Path, default=Path("D:/UE_5.9"))
+    parser.add_argument("--players", type=int, choices=(2, 3, 4), default=2)
     args = parser.parse_args()
+    profile = "FirstBossDuo" if args.players == 2 else "FirstBossParty"
     binaries = args.binaries.resolve()
     editor = args.engine.resolve() / "Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
     probe = ROOT / "Source/Project_RPG/Private/Tests/RPGCharacterProgressionRestoreE2E.cpp"
@@ -165,7 +174,7 @@ def main():
     if MODULE.stat().st_mtime_ns < max(probe.stat().st_mtime_ns, mode.stat().st_mtime_ns):
         raise RuntimeError("Rebuild Project_RPGEditor with the latest probe and dungeon game mode")
     inputs = [MODULE, probe, mode, ROOT / "Content/Maps/Progression/L_ChapterOneBoss.umap", binaries / "ProjectRpg.Backend.dll",
-              binaries / (TEST + ".dll"), binaries / "DevelopmentProfiles/FirstBossDuo.json", Path(__file__)]
+              binaries / (TEST + ".dll"), binaries / "DevelopmentProfiles" / (profile + ".json"), Path(__file__)]
     before = {file.name: digest(file) for file in inputs}
     folder = ROOT / "Saved/Tests" / ("Duo-" + uuid.uuid4().hex[:8])
     if folder.resolve() != folder:
@@ -173,7 +182,7 @@ def main():
     folder.mkdir(parents=True)
     children = []
     try:
-        result = run(editor, binaries, folder, children)
+        result = run(editor, binaries, folder, children, args.players)
         if before != {file.name: digest(file) for file in inputs}:
             raise RuntimeError("Inputs changed during test")
         print(json.dumps(dict(result, sha256=before)), flush=True)
@@ -193,11 +202,11 @@ def main():
                 if name in files:
                     size += item.stat().st_size
             for name in files:
-                if name in ("a.log", "b.log", "s.log"):
+                if name in ("a.log", "b.log", "c.log", "d.log", "s.log"):
                     # Print only bounded categories and probe failures. Never echo travel URLs or tokens.
                     content = (parent / name).read_text(encoding="utf-8", errors="replace")
                     print(name, re.findall(r"PROGRESSION_RESTORE_E2E FAIL Reason=\w+|Log\w+: Error:", content)[-8:],
-                          "Iris proof", "FIRST_BOSS_DUO READY" in content)
+                          "Iris proof", bool(re.search(r"FIRST_BOSS_(DUO|PARTY) READY", content)))
         shutil.rmtree(folder)
         print("Cleaned bytes", size)
 

@@ -254,7 +254,7 @@ sealed class ProfileHost : IDisposable
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppContext.BaseDirectory
         };
-        if (profile == "FirstBossDuo" && environment == "Development")
+        if (profile is ("FirstBossDuo" or "FirstBossParty") && environment == "Development")
         {
             // Only this test child can load the in-memory campaign fixture. No product seed endpoint.
             var tests = typeof(FirstBossDuoTests).Assembly;
