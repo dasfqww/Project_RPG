@@ -149,8 +149,8 @@ URPGJustGuardComponent::URPGJustGuardComponent()
 {
     SetIsReplicatedByDefault(true);
     SuccessMontage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(TEXT("/Game/Blueprints/Character/Player/Anim/Montage/AM_BlockMontage.AM_BlockMontage")));
-    SuccessEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Assets/Niagara/Impact/NS_BlockImpact.NS_BlockImpact")));
-    SuccessSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Assets/Sounds/Weapons/Block/SC_BlockedMelee.SC_BlockedMelee")));
+    SuccessEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Effects/Niagara/Impact/NS_BlockImpact.NS_BlockImpact")));
+    SuccessSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Weapons/Block/SC_BlockedMelee.SC_BlockedMelee")));
 }
 
 void URPGJustGuardComponent::BeginPlay()
@@ -327,7 +327,7 @@ URPGJustGuardTelegraphComponent::URPGJustGuardTelegraphComponent()
     SetIsReplicatedByDefault(true);
     PrimaryComponentTick.bCanEverTick = true;
     CastEffectMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Effects/JustGuard/M_JustGuardCastRing.M_JustGuardCastRing")));
-    CastSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Assets/Sounds/Weapons/SW_Ding_1.SW_Ding_1")));
+    CastSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(TEXT("/Game/Audio/Weapons/SW_Ding_1.SW_Ding_1")));
 }
 
 void URPGJustGuardTelegraphComponent::BeginPlay()

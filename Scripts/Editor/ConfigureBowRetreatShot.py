@@ -20,7 +20,7 @@ from ConfigureCommonLocomotionPack import (
 )
 from ConfigureBowBasicShot import guard, make_tag
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Attack_Jump/AS_Bow_Attack_Jump_B"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/RetreatShot"
 SEQ = DEST + "/A_BowRetreatShot"

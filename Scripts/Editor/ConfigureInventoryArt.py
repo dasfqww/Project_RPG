@@ -12,7 +12,7 @@ import json
 APPLY = False
 PACKAGE = '/Game/Blueprints/UI/Inventory/Projection/WBP_InventoryProjection'
 BP = {'refPath': PACKAGE + '.WBP_InventoryProjection'}
-ART = '/Game/Assets/GUIParts/Gui_parts/'
+ART = '/Game/UI/GuiParts/Project/Gui_parts/'
 
 
 def widgets():
@@ -127,7 +127,7 @@ def run():
     # This existing UI texture has a transparent center. The GUIParts square
     # has an opaque center and produces seams when tiled as a Slate border.
     slot_brush = brush('Mini_frame0', 64, 64, 'Image', 0, tint=slate(.82, .62, .43))
-    slot_brush['resourceObject'] = {'refPath': '/Game/Assets/Textures/UI/T_UI_Item_Border.T_UI_Item_Border'}
+    slot_brush['resourceObject'] = {'refPath': '/Game/UI/Textures/T_UI_Item_Border.T_UI_Item_Border'}
     configure(slot_template['widget'], dict(brush=slot_brush, visibility='Collapsed'))
     button_template = info.get('InventoryActionButtonStyle') or add('Button', 'InventoryActionButtonStyle', root)
     button_style = properties(button_template['widget'])['widgetStyle']

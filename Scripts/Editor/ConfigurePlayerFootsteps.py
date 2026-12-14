@@ -19,9 +19,9 @@ import unreal as ue
 APPLY = os.environ.get("RPG_FOOTSTEP_APPLY") == "1"
 ASSETS = ue.EditorAssetLibrary
 TOOLS = ue.AssetToolsHelpers.get_asset_tools()
-SOUND_ROOT = "/Game/Assets/Sounds/Character/"
+SOUND_ROOT = "/Game/Audio/Character/"
 AUDIO_ROOT = SOUND_ROOT + "Footsteps/"
-PHYS_ROOT = "/Game/Assets/Physics/Footsteps/"
+PHYS_ROOT = "/Game/Materials/Physical/Footsteps/"
 PLAYER_ROOT = "/Game/Blueprints/Character/Player/"
 TRACK = "Footsteps"
 RATE = 48000
@@ -47,7 +47,7 @@ BLENDS = ("BS_Unarmed", "BS_DefaultLocomotion", "BS_DirectionalLocomotion_GreatS
 SINGLE_MOVEMENT_BLENDS = {"BS_Unarmed", "BS_DefaultLocomotion", "BS_RageLocomotion"}
 
 CRYPT = "/Game/Environment/Packs/RuinedCrypt/"
-ARENA = "/Game/Assets/Arena/Materials/"
+ARENA = "/Game/Environment/Packs/Arena/Materials/"
 MATERIALS = {
     "/Game/Maps/RegionTravel/M_OutskirtsGround": "Grass",
     CRYPT + "Environment/TileGround_01/mi_TileGround_01_01": "Stone",

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from ConfigureCommonLocomotionPack import (ASSETS, PLAYER_SKELETON, load, prop,
     require, retarget_sequences, save)
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Attack_A/AS_Bow_Attack_A_1_All"
 DEST = "/Game/LocalRPGAnimations/Bow/Attack"
 SEQ = DEST + "/A_BowBasicShot"

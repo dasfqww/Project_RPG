@@ -30,7 +30,7 @@ namespace RPGShopUI
 
     UTexture2D* LoadArt(const TCHAR* Name)
     {
-        const FString Package = FString(TEXT("/Game/Assets/GUIParts/Gui_parts/")) + Name;
+        const FString Package = FString(TEXT("/Game/UI/GuiParts/Project/Gui_parts/")) + Name;
         return FPackageName::DoesPackageExist(Package)
             ? LoadObject<UTexture2D>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
     }

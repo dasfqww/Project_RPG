@@ -16,7 +16,7 @@ import ConfigureBowRetreatShot as retreat
 import ConfigureBowRapidShot as rapid
 import ConfigureBowPiercingShot as piercing
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Actions/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Actions/"
 SOURCE = "Item/AS_Item_Get_2"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/SnareTrap"
 SEQ = DEST + "/A_BowSnareTrap"

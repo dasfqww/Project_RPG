@@ -720,7 +720,7 @@ actor는 로드아웃에서 숨긴다.
   1개짜리 non-stackable Record를 계획하고, backend 승인 후 owner Projection에 반영한다.
 - `DA_Item_GreatSword`의 `PickupActorClass`와 `PickupMesh`를 연결했다. 새 픽업 생성에는
   이 Definition의 actor class를 사용한다. 구형 manifest의 풀링 스폰 경로를 확장하지 않았다.
-- 실제 `BP_PlayerWeapon`의 `/Game/Assets/Weapons/LongSword` 메시와 2배 크기를 재사용했다.
+- 실제 `BP_PlayerWeapon`의 `/Game/Items/Weapons/LongSword` 메시와 2배 크기를 재사용했다.
   메시에는 simple collision 1개가 있으며, 픽업은 물리 시뮬레이션 없이 query-only /
   WorldDynamic 충돌을 사용한다. 기존 주변 겹침 검사에서 발견할 수 있고, 이름·획득 안내·
   수량 1은 상호작용 표시 데이터에 설정했다. 별도 아이콘은 아직 선택하지 않았다.

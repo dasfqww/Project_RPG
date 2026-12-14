@@ -17,7 +17,7 @@ SOURCE = "/Game/Blueprints/Character/NPC/Raid/SwordManSummonMechanic"
 BASE = "/Game/Blueprints/Character/NPC/SwordMan"
 VARIANT = "/Game/Blueprints/Character/NPC/Raid/SwordManVariant"
 MODE = "/Game/Blueprints/GameMode/BP_BossBattleGameMode"
-ANIMATIONS = "/Game/Assets/BossyEnemy/Animations/RootMotion/Attacks/"
+ANIMATIONS = "/Game/Characters/Packs/BossyEnemy/Animations/RootMotion/Attacks/"
 # Source hit times for Uppercut/SwingAndSlam match the existing raid presentation.
 # Swing timing is an initial authoring value and needs visual tuning.
 ATTACKS = (("Boss_Attack_Swing_RM", 2.05, 1.2),

@@ -1,3 +1,5 @@
+#include "Misc/Build.h"
+
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 
 #include "Ability/Player/RPGBowBasicShotAbility.h"
@@ -302,7 +304,7 @@ bool FRPGBowBasicShotTest::RunTest(const FString&)
 		auto* Visual = It->FindComponentByClass<UStaticMeshComponent>();
 		if (!TestNotNull(TEXT("Actual projectile presentation"), Visual)) return false;
 		TestTrue(TEXT("Flight uses the authored comet mesh"), Visual->GetStaticMesh() &&
-			Visual->GetStaticMesh()->GetPathName() == TEXT("/Game/Assets/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
+			Visual->GetStaticMesh()->GetPathName() == TEXT("/Game/Items/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
 		TestTrue(TEXT("Projectile glow is the independent Bow material"), Visual->GetMaterial(0) &&
 			Visual->GetMaterial(0)->GetPathName() == TEXT("/Game/Effects/Bow/M_BowShotGlow.M_BowShotGlow"));
 		TestEqual(TEXT("Cosmetic glow has no collision"), Visual->GetCollisionEnabled(), ECollisionEnabled::NoCollision);

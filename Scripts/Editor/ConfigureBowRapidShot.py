@@ -14,7 +14,7 @@ from ConfigureCommonLocomotionPack import ASSETS, PLAYER_SKELETON, load, prop, r
 from ConfigureBowBasicShot import guard, make_tag, slot_name
 import ConfigureBowRetreatShot as retreat
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Skill/InPlace/AS_Bow_Skill_7_InPlace"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/RapidShot"
 SEQ = DEST + "/A_BowRapidShot"

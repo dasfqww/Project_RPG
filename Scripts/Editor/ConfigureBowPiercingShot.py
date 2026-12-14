@@ -15,7 +15,7 @@ from ConfigureBowBasicShot import guard, make_tag, slot_name
 import ConfigureBowRetreatShot as retreat
 import ConfigureBowRapidShot as rapid
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/"
 SOURCE = "Skill/InPlace/AS_Bow_Skill_4_InPlace"
 DEST = "/Game/LocalRPGAnimations/Bow/Skills/PiercingShot"
 SEQ = DEST + "/A_BowPiercingShot"

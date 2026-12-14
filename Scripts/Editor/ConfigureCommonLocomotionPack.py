@@ -17,14 +17,14 @@ import unreal as ue
 
 
 ASSETS = ue.EditorAssetLibrary
-PACK = "/Game/Assets/Animations/RPG_Animations_Pack/"
+PACK = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/"
 BASE = PACK + "Anims/Base_Move/"
 PLAYER = "/Game/Blueprints/Character/Player/"
 SOURCE_SKELETON = PACK + "Model/SKM_Manny_Skeleton"
 PLAYER_SKELETON = "/Game/Characters/Packs/StoneGolem/Demo/Characters/Mannequins/Meshes/SK_Mannequin"
 DEST = "/Game/LocalRPGAnimations/Common"
 PROFILE = DEST + "/BS_UnarmedPack"
-AUDIO = "/Game/Assets/Sounds/Character/Footsteps/DA_PlayerFootstepAudio"
+AUDIO = "/Game/Audio/Character/Footsteps/DA_PlayerFootstepAudio"
 SOURCES = {
     "A_CommonIdle": "Stand_Idle/Idle/AS_Stand_Idle_A_1",
     "A_CommonWalk": "Walk/Base/A/InPlace/AS_Walk_A_F_InPlace",

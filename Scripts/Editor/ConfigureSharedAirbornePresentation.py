@@ -11,9 +11,9 @@ import unreal
 ROOT = '/Game/Blueprints/Combat/Reactions'
 PLAYER = '/Game/Blueprints/Character/Player/BP_Player'
 GUARDIAN = '/Game/Blueprints/Character/NPC/Gruntling/Guardian/BP_Gruntling_Guardian'
-NPC_ANIMS = '/Game/Assets/NPC/Gruntling/Enemy_Gruntling_Guardian/Enemy_Gruntling_Guardian_Animation/'
+NPC_ANIMS = '/Game/Characters/NPC/Gruntling/Enemy_Gruntling_Guardian/Enemy_Gruntling_Guardian_Animation/'
 SOURCES = {
-    'Player': ['/Game/Assets/PlayerAnims/GreatSword/' + n for n in
+    'Player': ['/Game/Characters/Animations/Player/GreatSword/' + n for n in
                ['MM_Fall_Loop', 'Frank_RPG_GreatSword_Hit_Knockdown_Loop', 'Frank_RPG_GreatSword_Getup01']],
     'Guardian': [NPC_ANIMS + n for n in ['ExoGame_Gruntling_Falling', 'ExoGame_Gruntling_React_Stunned_Idle', 'ExoGame_Gruntling_React_Stunned_Exit']],
 }

@@ -11,7 +11,7 @@ from ConfigureBowBasicShot import guard
 from ConfigureBowEquipment import ACTOR
 from ConfigureCommonLocomotionPack import ASSETS, load, prop, require, save, sample_pose, get_position
 
-DEST = "/Game/Assets/Weapons/Bow/"
+DEST = "/Game/Items/Weapons/Bow/"
 BOW = DEST + "SM_AstralCrescent"
 ARROW = DEST + "SM_AstralBolt"
 ALLOY = DEST + "M_AstralCrescent"

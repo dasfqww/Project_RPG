@@ -110,7 +110,7 @@ def main():
         if not is_counter:
             add_retreat_root(follow)
         montage = montage_for(first, follow, paths[2], is_counter, config["strike"])
-        icon = load("/Game/Assets/Textures/UI/Skills/" + config["icon"])
+        icon = load("/Game/UI/Textures/Skills/" + config["icon"])
         settings = {key: config[key] for key in ("label", "cooldown", "radius", "angle", "targets", "parent")}
         definition, ability = build_skill(table, montage, paths[3], paths[4], skill_tag, icon, row=name, **settings)
         reference = next(row for row in previous if row["Name"] == "QuickSlash")

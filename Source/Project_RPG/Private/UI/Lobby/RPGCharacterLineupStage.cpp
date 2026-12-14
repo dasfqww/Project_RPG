@@ -37,12 +37,12 @@ ARPGCharacterLineupStage::ARPGCharacterLineupStage()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("StageRoot"));
 
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Warrior(
-		TEXT("/Game/Assets/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Ram"));
+		TEXT("/Game/Characters/Packs/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Ram"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(
-		TEXT("/Game/Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_Equip_Idle"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sword(TEXT("/Game/Assets/Weapons/LongSword"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Stone(TEXT("/Game/Assets/Arena/Meshes/SM_Floor4m"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Pillar(TEXT("/Game/Assets/Arena/Meshes/SM_Pillar05"));
+		TEXT("/Game/Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Equip_Idle"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sword(TEXT("/Game/Items/Weapons/LongSword"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Stone(TEXT("/Game/Environment/Packs/Arena/Meshes/SM_Floor4m"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Pillar(TEXT("/Game/Environment/Packs/Arena/Meshes/SM_Pillar05"));
 
 	Capture = CreateDefaultSubobject<USceneCaptureComponent2D>(TEXT("LineupCamera"));
 	Capture->SetupAttachment(RootComponent);

@@ -16,7 +16,7 @@ from ConfigureCommonLocomotionPack import (ASSETS, PLAYER_SKELETON, AUDIO, audit
     load, prop, require, retarget_sequences, gait_speed, foot_contacts, add_footsteps,
     save, rebuild_common_profile)
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/Movement/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/Movement/"
 DEST = "/Game/LocalRPGAnimations/Bow"
 PROFILE = DEST + "/BS_BowNormalPack"
 FALLBACK = "/Game/Blueprints/Character/Player/Anim/BlendSpace/BS_Unarmed"

@@ -156,7 +156,7 @@ bool FRPGLootChestTest::RunTest(const FString&)
 
     FFixture GroundFixture;
     auto* GroundChest = GroundFixture.World->SpawnActor<ARPGTreasureChest>();
-    UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Assets/Props/MineSupplyChest/GameAssets/SM_MineSupplyChest_Body.SM_MineSupplyChest_Body"));
+    UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Environment/Props/MineSupplyChest/GameAssets/SM_MineSupplyChest_Body.SM_MineSupplyChest_Body"));
     if (!TestNotNull(TEXT("Production ground-pivot chest mesh"), Body)) return false;
     GroundChest->ChestMesh->SetStaticMesh(Body);
     GroundChest->SetActorScale3D(FVector(1.2));

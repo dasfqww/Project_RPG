@@ -35,7 +35,7 @@
 
 ## 재생성 및 유지
 
-- 원본 `Content/Assets/Animations/RPG_Animations_Pack`과 생성된 `Content/LocalRPGAnimations`는 소유한
+- 원본 `Content/Characters/Animations/Packs/RPG_Animations_Pack`과 생성된 `Content/LocalRPGAnimations`는 소유한
   로컬 에셋으로 보존한다. 공개 저장소에 원본이나 파생 모션을 게시하지 않는다.
 - `Scripts/Editor/ConfigureCommonLocomotionPack.py`는 기본적으로 스켈레톤과 선택된
   시퀀스를 읽기 전용으로 확인한다. 독립 물리 프로젝트를 지정한

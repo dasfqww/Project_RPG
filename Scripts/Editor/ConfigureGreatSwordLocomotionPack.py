@@ -16,7 +16,7 @@ from ConfigureCommonLocomotionPack import (ASSETS, PLAYER_SKELETON, AUDIO, audit
     load, prop, require, retarget_sequences, gait_speed, foot_contacts, add_footsteps,
     save, rebuild_common_profile, sample_pose)
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/TwoHand_Base/Movement/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/TwoHand_Base/Movement/"
 DEST = "/Game/LocalRPGAnimations/GreatSword"
 PROFILE = DEST + "/BS_GreatSwordNormalPack"
 FALLBACK = "/Game/Blueprints/Character/Player/Anim/BlendSpace/BS_DefaultLocomotion"

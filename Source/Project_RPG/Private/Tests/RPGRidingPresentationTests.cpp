@@ -35,7 +35,7 @@ struct FRPGRidingPresentationTestAccess
 namespace
 {
     constexpr auto Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter;
-    const TCHAR* MeshPath = TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.SK_Mannequin");
+    const TCHAR* MeshPath = TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.SK_Mannequin");
     struct FVisualFixture
     {
         UWorld* World;
@@ -185,7 +185,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualEmote, "ProjectRPG.Riding.Presenta
 bool FRidingVisualEmote::RunTest(const FString&)
 {
     FVisualFixture F;F.Complete();
-    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
+    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
     if(!TestNotNull(TEXT("Read-only native animation fixture"),Sequence))return false;
     auto* Montage=UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence,TEXT("DefaultSlot"));
     auto* FixtureModel=FRPGRidingPresentationTestAccess::Mesh(*F.Visual);FixtureModel->InitAnim(true);
@@ -212,7 +212,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualEmoteForeign, "ProjectRPG.Riding.P
 bool FRidingVisualEmoteForeign::RunTest(const FString&)
 {
     FVisualFixture F;F.Complete();
-    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
+    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
     if(!TestNotNull(TEXT("Animation fixture"),Sequence))return false;
     F.Definitions[0]->EmotePresentation=UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence,TEXT("DefaultSlot"));
     FRPGRidingPresentationTestAccess::Mesh(*F.Visual)->InitAnim(true);
@@ -232,7 +232,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualEmoteRootMotion, "ProjectRPG.Ridin
 bool FRidingVisualEmoteRootMotion::RunTest(const FString&)
 {
     FVisualFixture F;F.Complete();
-    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Assets/Animations/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.Greatsword_Combo5_1_rm"));
+    auto* Sequence=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.Greatsword_Combo5_1_rm"));
     if(!TestNotNull(TEXT("Animation fixture"),Sequence))return false;
     // Only this isolated process's loaded fixture changes; the flag is restored and no asset is saved.
     TGuardValue<bool> RootMotion(Sequence->bEnableRootMotion,true);
@@ -248,7 +248,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualDash, "ProjectRPG.Riding.Presentat
 bool FRidingVisualDash::RunTest(const FString&)
 {
     FVisualFixture F; F.Complete();
-    auto* Sequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
+    auto* Sequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
     if (!TestNotNull(TEXT("Read-only animation fixture"), Sequence)) return false;
     auto* Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"));
     Montage->RateScale = 1.5f;
@@ -278,7 +278,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualDashTransitions, "ProjectRPG.Ridin
 bool FRidingVisualDashTransitions::RunTest(const FString&)
 {
     FVisualFixture F; F.Complete();
-    auto* Sequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
+    auto* Sequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
     if (!TestNotNull(TEXT("Animation fixture"), Sequence)) return false;
     auto* Emote = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"));
     auto* Dash = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Sequence, TEXT("DefaultSlot"));
@@ -307,7 +307,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRidingVisualDashRejection, "ProjectRPG.Riding.
 bool FRidingVisualDashRejection::RunTest(const FString&)
 {
     FVisualFixture F; F.Complete();
-    auto* RootSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Assets/Animations/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.Greatsword_Combo5_1_rm"));
+    auto* RootSequence = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.Greatsword_Combo5_1_rm"));
     if (!TestNotNull(TEXT("Root motion fixture"), RootSequence)) return false;
     TGuardValue<bool> RestoreRootFlag(RootSequence->bEnableRootMotion, true);
     auto* Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(RootSequence, TEXT("DefaultSlot"));
@@ -317,7 +317,7 @@ bool FRidingVisualDashRejection::RunTest(const FString&)
     ++F.State.Key.ActionSequence; F.State.Action = ERPGRidingAction::Dash; F.State.ExecutionId = FGuid::NewGuid();
     F.State.ActionDuration = 0.6f; F.State.ActionDirection = FVector::ForwardVector; F.Set();
     TestNull(TEXT("Root-motion Dash visual is rejected"), FRPGRidingPresentationTestAccess::Montage(*F.Visual));
-    auto* Idle = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
+    auto* Idle = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.ThirdPersonIdle"));
     if (!TestNotNull(TEXT("Idle fixture"), Idle)) return false;
     Montage = UAnimMontage::CreateSlotAnimationAsDynamicMontage(Idle, TEXT("DefaultSlot")); Montage->RateScale = 0;
     F.Definitions[0]->DashPresentation = Montage; ++F.State.Key.ActionSequence; F.State.ExecutionId = FGuid::NewGuid(); F.Set();

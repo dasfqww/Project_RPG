@@ -50,7 +50,7 @@ for name, source_name, hit_time in ENTRIES:
     sequence_path = FOLDER + "/A_RaidSwordMan_" + name
     montage_path = FOLDER + "/AM_RaidSwordMan_" + name
     if APPLY and not unreal.EditorAssetLibrary.does_asset_exist(sequence_path):
-        source = require("/Game/Assets/BossyEnemy/Animations/RootMotion/Attacks/" + source_name, unreal.AnimSequence)
+        source = require("/Game/Characters/Packs/BossyEnemy/Animations/RootMotion/Attacks/" + source_name, unreal.AnimSequence)
         sequence = unreal.EditorAssetLibrary.duplicate_asset(source.get_path_name(), sequence_path)
         if not sequence:
             raise RuntimeError("Could not duplicate only the raid attack sequence")
@@ -101,7 +101,7 @@ for name, source_name, hit_time in ENTRIES:
             abs(default.get_editor_property("recovery_seconds") - 0.35) > 0.0001:
         raise RuntimeError("Raid ability presentation defaults differ from configured content")
 
-warning = require("/Game/Assets/Niagara/Warning/NS_UnbloackableWarning", unreal.NiagaraSystem)
+warning = require("/Game/Effects/Niagara/Warning/NS_UnbloackableWarning", unreal.NiagaraSystem)
 if APPLY and not unreal.EditorAssetLibrary.does_asset_exist(CUE):
     factory = unreal.BlueprintFactory()
     factory.set_editor_property("parent_class", unreal.RPGBossAttackWarningCue.static_class())

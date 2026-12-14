@@ -7,14 +7,14 @@ import unreal
 
 
 MAP = "/Game/Maps/Progression/L_ProgressionIntro1"
-SOURCE = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Actions/Chest/InPlace/AS_Chest_Open_1_InPlace"
-SOURCE_MESH = "/Game/Assets/Animations/RPG_Animations_Pack/Model/SKM_Manny"
+SOURCE = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Actions/Chest/InPlace/AS_Chest_Open_1_InPlace"
+SOURCE_MESH = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Model/SKM_Manny"
 PLAYER_MESH = "/Game/Blueprints/Character/Player/Manny/SKM_PlayerManny"
 PLAYER_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_PlayerSkill"
 FOLDER = "/Game/Blueprints/Character/Player/Anim/Interaction"
 SEQUENCE = FOLDER + "/A_SupplyChestOpen"
 MONTAGE = FOLDER + "/AM_SupplyChestOpen"
-PICKUP_SOURCE = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Actions/Carry/AS_Carry_A_PickUp"
+PICKUP_SOURCE = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Actions/Carry/AS_Carry_A_PickUp"
 PICKUP_SEQUENCE = FOLDER + "/A_SupplyPotionPickup"
 PICKUP_MONTAGE = FOLDER + "/AM_SupplyPotionPickup"
 PICKUP_BLUEPRINT = "/Game/Maps/Progression/BP_SupplyChestPotion"

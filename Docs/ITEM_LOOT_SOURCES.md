@@ -36,7 +36,7 @@ Manifest·정의·중첩 수량 계약을 유지한다. 재화의 실제 금액�
 개봉 도중 재입력과 표 변경은 예약된 드롭을 바꾸지 않는다. 상자가 제거되면 남은 연출도
 종료한다. 개봉 몽타주가 없는 상자는 기존 즉시 드롭을 사용한다.
 
-보급 상자 외형은 `/Game/Assets/Props/MineSupplyChest/GameAssets`의 몸체·뚜껑
+보급 상자 외형은 `/Game/Environment/Props/MineSupplyChest/GameAssets`의 몸체·뚜껑
 정적 메시와 PBR 재질을 사용한다. `CreateChapterOneSupplyChest.py`의
 `-rpgcreatechapteronesupplychest` 작성 모드는 기존 큐브 상자를 교체하고 뚜껑
 경첩과 상호작용 충돌을 연결한다. 기존 상자의 드롭 표와 개봉 몽타주를 유지한다.

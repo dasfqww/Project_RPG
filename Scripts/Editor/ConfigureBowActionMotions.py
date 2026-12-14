@@ -10,7 +10,7 @@ from ConfigureCommonLocomotionPack import ASSETS, PLAYER_SKELETON, get_position,
 from ConfigureBowBasicShot import guard, slot_name
 from ConfigureBowRetreatShot import create_asset, data_asset, no_overwrite
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Bow/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Bow/"
 DEST = "/Game/LocalRPGAnimations/Bow/Actions"
 JUMPS = {
     "A_BowJumpStart": "Jump/InPlace/AS_Bow_Jump_Start_InPlace",
@@ -221,7 +221,7 @@ def verify():
     require(str(resolver.get_node_title()).replace(" ", "").startswith("ResolveWeaponRollMontage")
             and resolver.find_input_pin("Fallback").get_pin_value() == load(BASE_MONTAGE).get_path_name(), "Invalid Roll override")
     for bp in (BOW, ROLL_BP, layer.BOW_ROOT, layer.BOW_CHILD):
-        require(not any(p.startswith(("/Game/LocalRPGAnimations","/Game/Assets/Animations/RPG_Animations_Pack"))
+        require(not any(p.startswith(("/Game/LocalRPGAnimations","/Game/Characters/Animations/Packs/RPG_Animations_Pack"))
                         for p in layer.public_dependencies(bp)), "Public BP acquired local pack dependency")
     return dict(summary, roll_bound=True, bow_profile=profile.get_path_name(), bow_jump=True)
 

@@ -54,7 +54,7 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickInterval = .05f;
-	BurnBody = Asset<UNiagaraSystem>(TEXT("/Game/Assets/Niagara/Rage/NS_SampleSKFire.NS_SampleSKFire"));
+	BurnBody = Asset<UNiagaraSystem>(TEXT("/Game/Effects/Niagara/Rage/NS_SampleSKFire.NS_SampleSKFire"));
 	CleanseVisual = Asset<UNiagaraSystem>(TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/Priest/HealBurst/NS_Priest_Heal_Burst.NS_Priest_Heal_Burst"));
 	CleanseMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_CleanseBurst.M_CleanseBurst"));
 	BodyMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));

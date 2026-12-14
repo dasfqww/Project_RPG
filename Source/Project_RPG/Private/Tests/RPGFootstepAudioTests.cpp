@@ -54,7 +54,7 @@ bool FRPGFootstepMinePoolTest::RunTest(const FString& Parameters)
 	UMaterialInterface* Water = LoadObject<UMaterialInterface>(nullptr,
 		TEXT("/Game/Environment/MineWater/M_SeepPool.M_SeepPool"));
 	UPhysicalMaterial* Dirt = LoadObject<UPhysicalMaterial>(nullptr,
-		TEXT("/Game/Assets/Physics/Footsteps/PM_Footstep_Dirt.PM_Footstep_Dirt"));
+		TEXT("/Game/Materials/Physical/Footsteps/PM_Footstep_Dirt.PM_Footstep_Dirt"));
 	if (!TestNotNull(TEXT("Mine water material"), Water) || !TestNotNull(TEXT("Dirt material"), Dirt)) return false;
 
 	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false,
@@ -128,7 +128,7 @@ bool FRPGFootstepFieldWaterTest::RunTest(const FString& Parameters)
 
 		FHitResult Riverbed;
 		UPhysicalMaterial* Wood = LoadObject<UPhysicalMaterial>(nullptr,
-			TEXT("/Game/Assets/Physics/Footsteps/PM_Footstep_Wood.PM_Footstep_Wood"));
+			TEXT("/Game/Materials/Physical/Footsteps/PM_Footstep_Wood.PM_Footstep_Wood"));
 		if (TestNotNull(TEXT("Wood surface"), Wood)
 			&& URPGAnimNotify_Footstep::FindContact(*Character, FVector(53530, -2760, 119), Riverbed))
 		{
@@ -151,7 +151,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGFootstepTerrainContactTest,
 bool FRPGFootstepTerrainContactTest::RunTest(const FString& Parameters)
 {
 	const auto* Data = LoadObject<URPGFootstepAudioData>(nullptr,
-		TEXT("/Game/Assets/Sounds/Character/Footsteps/DA_PlayerFootstepAudio.DA_PlayerFootstepAudio"));
+		TEXT("/Game/Audio/Character/Footsteps/DA_PlayerFootstepAudio.DA_PlayerFootstepAudio"));
 	UStaticMesh* Terrain = LoadObject<UStaticMesh>(nullptr,
 		TEXT("/Game/Maps/RegionTravel/SM_OutskirtsTerrain.SM_OutskirtsTerrain"));
 	if (!TestNotNull(TEXT("Authored audio data"), Data) || !TestNotNull(TEXT("Field terrain"), Terrain))

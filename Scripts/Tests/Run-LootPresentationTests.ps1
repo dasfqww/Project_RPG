@@ -47,7 +47,7 @@ public class Project_RPG : ModuleRules {
 '@
  Put (Join-Path $native 'Source/Project_RPG/Module.cpp') '#include "Modules/ModuleManager.h"
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Project_RPG, "Project_RPG");'
- foreach ($folder in @('Effects/Packs/DrapEffet','Assets/Sounds/Interface_And_Item_Sounds')) {
+ foreach ($folder in @('Effects/Packs/DrapEffet','Audio/Interface_And_Item_Sounds')) {
      $link = Join-Path $native ('Content/'+$folder)
      $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $link))
      $null = New-Item -ItemType Junction -Path $link -Target (Join-Path $workspace ('Content/'+$folder))

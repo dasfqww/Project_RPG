@@ -60,7 +60,7 @@ def main():
         new = not owned and apply
         if new:
             cube = unreal.load_asset("/Engine/BasicShapes/Cube")
-            wood = unreal.load_asset("/Game/Assets/Arena/Materials/MI_WoodAndMetal")
+            wood = unreal.load_asset("/Game/Environment/Packs/Arena/Materials/MI_WoodAndMetal")
             require(cube and wood, "Missing transport record props.")
             for label, (target, name, (x, y, z)) in RECORDS.items():
                 support = spawn(actors, unreal.StaticMeshActor, label + "_Stand", (x, y, 45))

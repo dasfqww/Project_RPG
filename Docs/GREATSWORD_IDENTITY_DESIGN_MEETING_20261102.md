@@ -149,9 +149,9 @@
 기존 파일·참조 조사에서 확인한 후보는 다음과 같다. 모션 길이·동작 적합성·밝기와 화면 가림은 직접 재생해 확인하지 않았다.
 
 - [AM_ActivateRage](../Content/Blueprints/Character/Player/Anim/Montage/AM_ActivateRage.uasset): 진입 포효 후보. 긴 조작 잠금은 별도 검토한다.
-- [Hero_Axe_Shout_Adjusted](../Content/Assets/PlayerAnims/GreatSword/Hero_Axe_Shout_Adjusted.uasset): 기존 진입 몽타주의 참조 후보.
-- [NS_RageActivate](../Content/Assets/Niagara/Rage/NS_RageActivate.uasset): 진입 1회 효과 후보. 지면 효과의 크기·밝기 조정 필요.
-- [NS_RageSlash](../Content/Assets/Niagara/RageSlash/NS_RageSlash.uasset): 강화된 공격 궤적 후보. 추가 피해 판정이나 원거리 공격을 뜻하지 않음.
+- [Hero_Axe_Shout_Adjusted](../Content/Characters/Animations/Player/GreatSword/Hero_Axe_Shout_Adjusted.uasset): 기존 진입 몽타주의 참조 후보.
+- [NS_RageActivate](../Content/Effects/Niagara/Rage/NS_RageActivate.uasset): 진입 1회 효과 후보. 지면 효과의 크기·밝기 조정 필요.
+- [NS_RageSlash](../Content/Effects/Niagara/RageSlash/NS_RageSlash.uasset): 강화된 공격 궤적 후보. 추가 피해 판정이나 원거리 공격을 뜻하지 않음.
 
 폭주를 무기 주변의 낮은 강도 효과로 유지하고, 분노 스킬 사용에 강한 소리와 궤적을 집중한다. 시간 제한 없이 유지할 수 있으므로 지속적인 전체 화면 색조·흔들림·반복 포효를 기본 연출로 넣지 않는다. 보스 예고선과 4인 교전의 시야를 우선 확인한다.
 

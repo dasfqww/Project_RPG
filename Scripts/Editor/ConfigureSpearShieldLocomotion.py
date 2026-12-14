@@ -19,7 +19,7 @@ from ConfigureCommonLocomotionPack import (
     sample_pose, save,
 )
 
-SPEAR = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/Spear/"
+SPEAR = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Spear/"
 MOTION = SPEAR + "Movement/"
 DEST = "/Game/LocalRPGAnimations/SpearShield"
 PROFILE = DEST + "/BS_SpearShieldNormalPack"

@@ -35,7 +35,7 @@ def no_local_dependency(path):
     options.set_editor_property("include_hard_package_references", True)
     options.set_editor_property("include_soft_package_references", True)
     registry = ue.AssetRegistryHelpers.get_asset_registry()
-    return not any(str(p).startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack"))
+    return not any(str(p).startswith(("/Game/LocalRPGAnimations", "/Game/Characters/Animations/Packs/RPG_Animations_Pack"))
                    for p in registry.get_dependencies(path, options))
 
 

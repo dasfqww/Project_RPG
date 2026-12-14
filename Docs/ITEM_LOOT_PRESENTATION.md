@@ -64,7 +64,7 @@
 유니크는 값 5를 사용한다. 유니크는 기존 cook 라벨에 포함된 Niagara를 사용하고 착지음은
 영웅과 공유한다.
 
-사운드는 기존 `Content/Assets/Sounds/Interface_And_Item_Sounds/Cues`를 사용한다. 공통
+사운드는 기존 `Content/Audio/Interface_And_Item_Sounds/Cues`를 사용한다. 공통
 `SC_LootDrops`는 최대 4개 음성과 짧은 재트리거 간격으로 다량 드롭의 소리 중첩을 제한한다.
 기본 획득 Cue는 `Abstract_Pop_01_Cue`다. `DA_LootPresentationAssets`의 명시적
 AlwaysCook 라벨은 코드에서 선택하는 VFX 7개·Cue 6개·공통 concurrency와 그 의존성을 보존한다.

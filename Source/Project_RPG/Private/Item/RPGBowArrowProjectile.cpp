@@ -42,7 +42,7 @@ ARPGBowArrowProjectile::ARPGBowArrowProjectile()
 	ShotVisual->SetupAttachment(GetRootComponent());
 	ShotVisual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ShotVisual->SetGenerateOverlapEvents(false);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Game/Assets/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Game/Items/Weapons/Bow/SM_AstralBolt.SM_AstralBolt"));
 	ShotVisual->SetStaticMesh(Mesh.Object);
 	ShotVisual->SetCastShadow(false);
 	// Independent emissive fantasy presentation. No collision, speed, or hit

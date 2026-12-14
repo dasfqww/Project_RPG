@@ -17,7 +17,7 @@ PICKUPS = ["/Game/Maps/Progression/BP_SupplyChestPotion", "/Game/Blueprints/Item
            "/Game/Blueprints/Item/BP_PickUp_Red"]
 CHEST_LOCATION = (1730, -1700, 0)
 CHEST_SCALE = 1.20
-CHEST_ASSETS = "/Game/Assets/Props/MineSupplyChest/GameAssets"
+CHEST_ASSETS = "/Game/Environment/Props/MineSupplyChest/GameAssets"
 CHEST_BODY = CHEST_ASSETS + "/SM_MineSupplyChest_Body"
 CHEST_LID = CHEST_ASSETS + "/SM_MineSupplyChest_Lid"
 LID_HINGE = (0, -26, 44.9)
@@ -165,7 +165,7 @@ def main():
         new = not owned and apply
         if new:
             cube = unreal.load_asset("/Engine/BasicShapes/Cube")
-            wood = unreal.load_asset("/Game/Assets/Arena/Materials/MI_WoodAndMetal")
+            wood = unreal.load_asset("/Game/Environment/Packs/Arena/Materials/MI_WoodAndMetal")
             require(cube and wood, "Supply alcove materials are missing.")
             for label, (location, scale) in WALLS.items():
                 block = spawn(actors, unreal.StaticMeshActor, label, location)

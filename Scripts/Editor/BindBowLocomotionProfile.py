@@ -156,7 +156,7 @@ def verify():
         require(defaults(bp, (NORMAL,))[NORMAL] == asset(FALLBACK).get_path_name(), "Wrong neutral fallback")
         require(cdo.get_editor_property(PROPERTY) == (PROFILE_PATH if bp == child else ""), "Wrong optional family path")
         deps = public_dependencies(BOW_CHILD if bp == child else BOW_ROOT)
-        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack")) or
+        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Characters/Animations/Packs/RPG_Animations_Pack")) or
                         "GreatSword" in p or "BS_RageLocomotion" in p or "BS_DefaultLocomotion" in p for p in deps),
                 "Bow layer depends on private content or a different weapon family")
     nodes, directional = strip_directional_branch(graph(root))

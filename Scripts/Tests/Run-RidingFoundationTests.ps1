@@ -58,7 +58,7 @@ try {
     $null = [IO.Directory]::CreateDirectory($project)
     if ($IncludePresentation) {
         $proof.AssetInputs = @()
-        foreach ($asset in @('Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/UE4_Mannequin_Skeleton.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin_PhysicsAsset.uasset','Content/Assets/Animations/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.uasset','Content/Assets/Animations/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.uasset')) {
+        foreach ($asset in @('Content/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin.uasset','Content/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Character/Mesh/UE4_Mannequin_Skeleton.uasset','Content/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Character/Mesh/SK_Mannequin_PhysicsAsset.uasset','Content/Characters/Animations/Packs/GreatswordComboPack/Demo/Mannequin/Animations/ThirdPersonIdle.uasset','Content/Characters/Animations/Packs/GreatswordComboPack/Animations/RootMotion/Greatsword_Combo5_1_rm.uasset')) {
             $proof.AssetInputs += @{Path=$asset;SHA256=(Get-FileHash -LiteralPath (Join-Path $workspace $asset)).Hash}
         }
         $null = New-Item -ItemType Junction -Path (Join-Path $project 'Content') -Target (Join-Path $workspace 'Content')
@@ -138,7 +138,7 @@ try {
         Write-Utf8 (Join-Path $project 'Config/DefaultEngine.ini') ("[CoreRedirects]`n$redirect`n")
     }
     if ($IncludeActors) {
-        $cuePath = if ($IncludePresentation) { '/Game/Assets/Animations/GreatswordComboPack' } else { '/Game/' }
+        $cuePath = if ($IncludePresentation) { '/Game/Characters/Animations/Packs/GreatswordComboPack' } else { '/Game/' }
         Write-Utf8 (Join-Path $project 'Config/DefaultGame.ini') ("[/Script/GameplayAbilities.AbilitySystemGlobals]`n+GameplayCueNotifyPaths="+$cuePath+"`n")
     }
     if ($IncludeWorld -or $IncludeAbilities -or $IncludeConsume) {

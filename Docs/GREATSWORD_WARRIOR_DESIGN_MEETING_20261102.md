@@ -139,25 +139,25 @@
 
 ## 6. 보유 에셋 활용
 
-목록 조사 시점에 `Content/Assets` 파일 3,164개, `Content/GreatswordComboPack` 파일 88개를 확인했다. 이 수치는 독립 애니메이션 수가 아니다. 특히 플레이어용 `Assets/PlayerAnims/GreatSword` 96개 파일과 기존 몽타주 참조를 우선 활용한다.
+목록 조사 시점에 `Content/Assets` 파일 3,164개, `Content/GreatswordComboPack` 파일 88개를 확인했다. 이 수치는 독립 애니메이션 수가 아니다. 특히 플레이어용 `Characters/Animations/Player/GreatSword` 96개 파일과 기존 몽타주 참조를 우선 활용한다.
 
 아래는 존재·이름·일부 바이너리 참조 문자열에 근거한 사용 후보다. 이번 회의에서 UE로 모션을 직접 재생하거나 외형을 시각 비교하지 않았으므로, 베기 방향·공격 길이·루트 이동·호환성을 확정하지 않는다. 경로는 `Content/` 기준이다.
 
 | 용도 | 대표 에셋 경로 | 활용과 확인 조건 |
 |---|---|---|
-| 첫 감각 확인용 캐릭터 | `Assets/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Ram.uasset` | BP_Player의 참조 문자열 확인. 기존 플레이어 기준으로 양손 그립·검 크기부터 확인 |
-| 외형 대안 | `Assets/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Warrior.uasset`, `SK_CharM_Barbarous.uasset` | 같은 폴더의 Warrior/Barbarous 후보. 실루엣 비교 후 최종 선택 |
-| Frank 캐릭터 후보 | `Assets/Frank_RPG_GreatSword/Skeletal_Meshes/SK_Frank_RPG_GreatSword.uasset` | 원본 팩 캐릭터. 기존 플레이어와 교체 비용·그립 확인 |
-| 기본 연계 | `Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_Combo01_1.uasset` | 같은 접두사의 _2/_3/_4도 존재. 3단 제안에 맞는 동작을 재생 후 선택 |
-| 차지 준비 | `Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_ChargePrepare.uasset` | ChargePrepareLoop/ChargeAttack과 연결. 준비·유지·방출 경계 확인 |
-| 회전 | `Assets/PlayerAnims/GreatSword/Greatsword_Combo3_start_ip.uasset` | 같은 계열 loop/end 존재. AM_PlayerToggleSkill의 참조 흔적 활용 |
-| 회피 | `Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_Evade_B.uasset` | F/L/R도 존재. 방향별 충돌·거리·자세 접속 확인 |
-| 후퇴 이동 후보 | `Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_Step_B.uasset` | 후퇴 공격 모션의 증거가 아님. 공격에서 후퇴로 이어지는 제작 필요 가능 |
-| 제한 대응 후보 | `Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_Guard.uasset` | 반격 시동 후보이며 상시 가드 기능 보유를 뜻하지 않음 |
+| 첫 감각 확인용 캐릭터 | `Characters/Packs/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Ram.uasset` | BP_Player의 참조 문자열 확인. 기존 플레이어 기준으로 양손 그립·검 크기부터 확인 |
+| 외형 대안 | `Characters/Packs/InfinityBladeWarriors/Character/CompleteCharacters/SK_CharM_Warrior.uasset`, `SK_CharM_Barbarous.uasset` | 같은 폴더의 Warrior/Barbarous 후보. 실루엣 비교 후 최종 선택 |
+| Frank 캐릭터 후보 | `Characters/Animations/Packs/Frank_RPG_GreatSword/Skeletal_Meshes/SK_Frank_RPG_GreatSword.uasset` | 원본 팩 캐릭터. 기존 플레이어와 교체 비용·그립 확인 |
+| 기본 연계 | `Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Combo01_1.uasset` | 같은 접두사의 _2/_3/_4도 존재. 3단 제안에 맞는 동작을 재생 후 선택 |
+| 차지 준비 | `Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_ChargePrepare.uasset` | ChargePrepareLoop/ChargeAttack과 연결. 준비·유지·방출 경계 확인 |
+| 회전 | `Characters/Animations/Player/GreatSword/Greatsword_Combo3_start_ip.uasset` | 같은 계열 loop/end 존재. AM_PlayerToggleSkill의 참조 흔적 활용 |
+| 회피 | `Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Evade_B.uasset` | F/L/R도 존재. 방향별 충돌·거리·자세 접속 확인 |
+| 후퇴 이동 후보 | `Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Step_B.uasset` | 후퇴 공격 모션의 증거가 아님. 공격에서 후퇴로 이어지는 제작 필요 가능 |
+| 제한 대응 후보 | `Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Guard.uasset` | 반격 시동 후보이며 상시 가드 기능 보유를 뜻하지 않음 |
 | 접근 보충 후보 | `GreatswordComboPack/Animations/RootMotion/Dash/Greatsword_DashLeftStab_rm.uasset` | RightStab도 존재. 이름만 보고 전방 돌진 베기로 확정하지 않음 |
-| 검 궤적 | `Assets/Niagara/Trails/NS_Hero_Trail.uasset` | 실제 칼날 적중 구간과 시각 범위 일치 |
-| 지면 강타 | `Assets/Niagara/AxeHeavyAOE/NS_AxeHeavyAOE.uasset` | 대검 스타일·보스 예고선 가림 확인 후 채택 |
-| 휘두름 음향 | `Assets/Sounds/Weapons/Sword/SC_Sword_Swing.uasset` | 기본타·차지·회전의 강약 구분 후보 |
+| 검 궤적 | `Effects/Niagara/Trails/NS_Hero_Trail.uasset` | 실제 칼날 적중 구간과 시각 범위 일치 |
+| 지면 강타 | `Effects/Niagara/AxeHeavyAOE/NS_AxeHeavyAOE.uasset` | 대검 스타일·보스 예고선 가림 확인 후 채택 |
+| 휘두름 음향 | `Audio/Weapons/Sword/SC_Sword_Swing.uasset` | 기본타·차지·회전의 강약 구분 후보 |
 
 플레이어 차지·회전 복사본에는 InfinityBladeWarriors 스켈레톤, ComboPack 원본에는 팩 내부 UE4 스켈레톤, Frank 원본에는 자체 스켈레톤 경로 문자열이 있었다. 동일한 이름이나 UE 마네킹 계열이라는 이유만으로 바로 혼용하지 않는다. 원본 팩을 모두 새로 리타깃하기 전에 기존 플레이어용 사본의 사용 가능 범위를 확인한다.
 

@@ -490,7 +490,7 @@ py "C:/UE5/Project_RPG/Scripts/Editor/VerifySkillWindowPIE.py"
 ### 스킬 퀵슬롯 원형 쿨타임 표시 연결 (2026-10-24)
 
 - 이미 읽고 있던 GAS 쿨타임 잔여 비율을 원형 게이지에 연결했다. ViewModel은 유한한 0~1 비율을 제공하고, 네이티브 위젯은 선택적인 `SkillCooldownImage`의 위젯별 MID에 `ProgressBarFillPercent`를 전달한다. 기존 0.1초 갱신을 사용하며 UI 카운트다운/타이머나 서버 쿨타임을 추가하지 않는다. 만료·등록 해제·스킬 grant 소실·위젯 바인딩 해제 때 게이지를 숨기고 마우스 입력은 가로채지 않는다.
-- MCP의 UMG/Object/MaterialInstance 도구로 `WBP_SkillQuickSlot`에 아이콘 위·숫자와 키 라벨 아래의 게이지 이미지를 추가했다. 기존 `/Game/Assets/Textures/UI/Material/M_CircularProgress`를 부모로 `MI_SkillCooldown`을 만들어 FillPercent=0, AnimatedFill=0, Thickness=0.12, Color=(1,1,1,1)을 설정했다. 이미지의 기본 상태는 Collapsed이며 기존 아이콘과 같은 패딩/정렬을 사용한다. 외형은 WBP/MI가 담당하고 기존 공유 머티리얼과 HUD·아이템 WBP·D1은 수정하지 않는다.
+- MCP의 UMG/Object/MaterialInstance 도구로 `WBP_SkillQuickSlot`에 아이콘 위·숫자와 키 라벨 아래의 게이지 이미지를 추가했다. 기존 `/Game/UI/Textures/Material/M_CircularProgress`를 부모로 `MI_SkillCooldown`을 만들어 FillPercent=0, AnimatedFill=0, Thickness=0.12, Color=(1,1,1,1)을 설정했다. 이미지의 기본 상태는 Collapsed이며 기존 아이콘과 같은 패딩/정렬을 사용한다. 외형은 WBP/MI가 담당하고 기존 공유 머티리얼과 HUD·아이템 WBP·D1은 수정하지 않는다.
 - 편집 전 대상 dirty=false/PIE=false였으며 백업은 `Saved/Backups/SkillCooldownUI-20261024-010324/WBP_SkillQuickSlot.before.uasset`이다. WBP 컴파일 true, WBP/MI 두 에셋만 저장 true, 저장 후 각각 dirty=false를 확인했다. 변경 C++ 3파일은 아직 빌드/실행 반영 전이며 실제 게이지 렌더링·PIE·네트워크 검증은 후순위로 남긴다.
 
 ### 키 해제 시 조준 실패의 명시적 취소 연결 (2026-10-24)

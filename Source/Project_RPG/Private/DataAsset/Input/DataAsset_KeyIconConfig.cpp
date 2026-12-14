@@ -3,6 +3,7 @@
 #include "DataAsset/Input/DataAsset_KeyIconConfig.h"
 
 #if WITH_EDITOR
+#include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
@@ -12,7 +13,7 @@ void UDataAsset_KeyIconConfig::AutoPopulateKeyIcons()
 	KeyIcons.Empty();
 
 	// 아이콘이 있는 폴더 경로 (프로젝트 상황에 맞게 수정 가능)
-	const FString IconFolderPath = TEXT("/Game/Assets/Textures/UI/ControllerIcons/MouseKeyboard");
+	const FString IconFolderPath = TEXT("/Game/UI/Textures/ControllerIcons/MouseKeyboard");
 
 	FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
 	TArray<FAssetData> AssetDataList;

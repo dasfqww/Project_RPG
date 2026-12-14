@@ -9,7 +9,7 @@ TOOLS = unreal.AssetToolsHelpers.get_asset_tools()
 SKILLS = "/Game/Blueprints/GameData/Skill/"
 ABILITIES = "/Game/Blueprints/Character/Player/Abilities/Skill/"
 MONTAGES = "/Game/Blueprints/Character/Player/Anim/Montage/"
-ANIMS = "/Game/Assets/PlayerAnims/GreatSword/Frank_RPG_GreatSword_"
+ANIMS = "/Game/Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_"
 CLASS_PATH = "/Game/Blueprints/GameData/PlayerClass/DA_Class_GreatSwordWarrior"
 PROFILE_PATH = "/Game/Blueprints/GameData/PlayerClass/Development/DA_GreatSword_Development"
 TAG_NAME = "Player.Ability.Skill.QuickSlash"
@@ -149,7 +149,7 @@ def main():
         existing = rows(table) if table_exists else []
         check(all(row["Name"] != ROW for row in existing), "Quick Slash table row already exists")
         reference = next(row for row in rows(source_table) if row["Name"] == "SwordWave")
-        icon = load("/Game/Assets/Textures/UI/Skills/T_RageSlash")
+        icon = load("/Game/UI/Textures/Skills/T_RageSlash")
         if all(loaded):
             sequence, montage, definition, ability = (load(path) for path in targets)
             check(prop(definition, "skill_tag").export_text() == skill_tag.export_text() and

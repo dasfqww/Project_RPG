@@ -73,7 +73,7 @@ URPGLootPresentationComponent::URPGLootPresentationComponent()
 	SoundConcurrency = TSoftObjectPtr<USoundConcurrency>(FSoftObjectPath(
 		TEXT("/Game/Effects/Packs/DrapEffet/Integration/SC_LootDrops.SC_LootDrops")));
 	CollectedSound = TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/Abstract_Pop_01_Cue.Abstract_Pop_01_Cue")));
+		TEXT("/Game/Audio/Interface_And_Item_Sounds/Cues/Abstract_Pop_01_Cue.Abstract_Pop_01_Cue")));
 }
 
 void URPGLootPresentationComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -191,10 +191,10 @@ void URPGLootPresentationComponent::LoadPresentationAssets()
 		FString::Printf(TEXT("/Game/Effects/Packs/DrapEffet/VFX/%s.%s"), *EffectName, *EffectName))) : GroundEffect;
 	const FString Cue = RPGLootPresentation::LandingCue(DropRarity);
 	ResolvedLandingSound = LandingSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
+		FString::Printf(TEXT("/Game/Audio/Interface_And_Item_Sounds/Cues/%s.%s"), *Cue, *Cue))) : LandingSound;
 	const FString StartCue = RPGLootPresentation::LaunchCue(DropRarity);
 	ResolvedLaunchSound = LaunchSound.IsNull() ? TSoftObjectPtr<USoundBase>(FSoftObjectPath(
-		FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
+		FString::Printf(TEXT("/Game/Audio/Interface_And_Item_Sounds/Cues/%s.%s"), *StartCue, *StartCue))) : LaunchSound;
 	TArray<FSoftObjectPath> Paths = {ResolvedEffect.ToSoftObjectPath(), ResolvedLandingSound.ToSoftObjectPath(),
 		ResolvedLaunchSound.ToSoftObjectPath()};
 	if (!CollectedSound.IsNull()) Paths.Add(CollectedSound.ToSoftObjectPath());

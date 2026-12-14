@@ -17,7 +17,7 @@ from ConfigureCommonLocomotionPack import (
     rebuild_common_profile, require, retarget_sequences, sample_pose, save,
 )
 
-ROOT = "/Game/Assets/Animations/RPG_Animations_Pack/Anims/"
+ROOT = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/"
 DEST = "/Game/LocalRPGAnimations/Elementalist"
 PROFILE = DEST + "/BS_ElementalistNormalPack"
 FALLBACK = "/Game/Blueprints/Character/Player/Anim/BlendSpace/BS_Unarmed"

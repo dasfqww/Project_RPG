@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 import unreal as ue
 
-MESH = "/Game/Assets/Weapons/Bow/SM_BowPlaceholder"
+MESH = "/Game/Items/Weapons/Bow/SM_BowPlaceholder"
 ACTOR = "/Game/Blueprints/Weapon/BP_PlayerBow"
 ITEM = "/Game/Blueprints/GameData/Item/Weapons/DA_Item_BowPlaceholder"
 ITEM_TAG = "GameItem.Equipment.Weapon.Bow"
@@ -180,7 +180,7 @@ def verify_equipment():
             and not cdo.get_editor_property("use_legacy_stow_montage"), "Bow carry policy mismatch")
     mesh = cdo.get_editor_property("weapon_mesh").get_editor_property("static_mesh")
     require(mesh and mesh.get_path_name().split(".")[0] in
-            (MESH, "/Game/Assets/Weapons/Bow/SM_AstralCrescent"), "Wrong cosmetic mesh")
+            (MESH, "/Game/Items/Weapons/Bow/SM_AstralCrescent"), "Wrong cosmetic mesh")
     for name in ("weapon_mesh", "weapon_collision_box"):
         require(cdo.get_editor_property(name).get_collision_enabled() == ue.CollisionEnabled.NO_COLLISION, "Cosmetic prop must have no collision")
     data = cdo.get_editor_property("player_weapon_data")
@@ -216,7 +216,7 @@ def verify_equipment():
     opts.set_editor_property("include_soft_package_references", True)
     for package in (ACTOR, ITEM):
         deps = registry.get_dependencies(package, opts)
-        require(deps is not None and not any(str(p).startswith(("/Game/Assets/Animations/RPG_Animations_Pack", "/Game/LocalRPGAnimations")) or
+        require(deps is not None and not any(str(p).startswith(("/Game/Characters/Animations/Packs/RPG_Animations_Pack", "/Game/LocalRPGAnimations")) or
                                             "GreatSword" in str(p) or str(p).endswith("/BP_PlayerWeapon") for p in deps),
                 "Unexpected licensed or sword-family dependency")
     settings = ue.ValidateAssetsSettings()

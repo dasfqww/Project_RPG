@@ -732,8 +732,8 @@ void FMeshyBridge::ImportModel(const FMeshTransfer& Transfer)
     }
     
     // Create import directory
-    FString ImportDir = TEXT("/Game/Assets/Meshes/MeshyImports");
-    FString ContentDir = FPaths::ProjectContentDir() / TEXT("Assets/Meshes/MeshyImports");
+    FString ImportDir = TEXT("/Game/Environment/Meshes/MeshyImports");
+    FString ContentDir = FPaths::ProjectContentDir() / TEXT("Environment/Meshes/MeshyImports");
     
     // Ensure directory exists
     IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();

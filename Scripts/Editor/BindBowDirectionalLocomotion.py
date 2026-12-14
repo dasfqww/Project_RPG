@@ -101,7 +101,7 @@ def verify():
     require(ue.get_default_object(child.generated_class()).get_editor_property(PROPERTY) == PROFILE_PATH and
             not ue.get_default_object(root.generated_class()).get_editor_property(PROPERTY), "Wrong optional directional path settings")
     for path in (BOW_ROOT, BOW_CHILD, ROOT + "ABP_Player", COMMON, SPECIAL):
-        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Assets/Animations/RPG_Animations_Pack")) for p in public_dependencies(path)),
+        require(not any(p.startswith(("/Game/LocalRPGAnimations", "/Game/Characters/Animations/Packs/RPG_Animations_Pack")) for p in public_dependencies(path)),
                 "Public BP acquired local animation dependency")
     result = inspect(root)
     result.update({"profile": PROFILE_PATH, "normal_graph_preserved": True, "public_local_dependency": False})

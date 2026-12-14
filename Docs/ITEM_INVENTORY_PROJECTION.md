@@ -3129,7 +3129,7 @@ defense 담당의 명시적 전체 해제 뒤 정상 Editor 증분 CPP1/라이�
 
 ### GUIParts 가방 아트 적용 (2026-11-13)
 
-사용자가 선택한 두 번째 세트 `Content/Assets/GUIParts/Gui_parts`의 어두운 질감 배경·청동색
+사용자가 선택한 두 번째 세트 `Content/UI/GuiParts/Project/Gui_parts`의 어두운 질감 배경·청동색
 프레임·붉은 버튼과 세 번째 폴더의 투명 `T_UI_Item_Border` 슬롯 테두리를 실제
 `WBP_InventoryProjection`에 적용했다. 가방 크기는
 720×640이며 10열/탭당 80칸, 제목줄 드래그·닫기와 기존 바인딩을 유지한다.

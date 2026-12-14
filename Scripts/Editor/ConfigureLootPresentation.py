@@ -24,7 +24,7 @@ def main():
     apply = "-RPGApplyLootPresentation" in unreal.SystemLibrary.get_command_line()
     assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
     paths = ["/Game/Effects/Packs/DrapEffet/VFX/" + name for name in FX]
-    paths += ["/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/" + name for name in CUES]
+    paths += ["/Game/Audio/Interface_And_Item_Sounds/Cues/" + name for name in CUES]
     loaded = []
     for path in paths:
         asset = assets.load_asset(path)

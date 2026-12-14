@@ -12,7 +12,7 @@ PROBE = ROOT / "Source/Project_RPG/Private/Tests/RPGElementalistNetwork.cpp"
 
 
 def elementalist_inputs(project):
-    required = ("Assets/Weapons/Elementalist/SM_TrainingStaff.uasset",
+    required = ("Items/Weapons/Elementalist/SM_TrainingStaff.uasset",
                 "Blueprints/Weapon/BP_PlayerStaff.uasset",
                 "Blueprints/GameData/Item/Weapons/DA_Item_TrainingStaff.uasset",
                 "Blueprints/Character/Player/Abilities/GA_Player_TargetLock.uasset",

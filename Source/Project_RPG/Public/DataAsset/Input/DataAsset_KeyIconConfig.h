@@ -7,6 +7,8 @@
 #include "InputCoreTypes.h"
 #include "DataAsset_KeyIconConfig.generated.h"
 
+class UTexture2D;
+
 USTRUCT(BlueprintType)
 struct FRPGKeyIconPair
 {

@@ -98,7 +98,7 @@ def main():
     options.set_editor_property("include_hard_package_references", True)
     options.set_editor_property("include_soft_package_references", True)
     deps = [str(x) for x in registry.get_dependencies(base.ABP, options)]
-    require(not any(x.startswith("/Game/LocalRPGAnimations") or x.startswith("/Game/Assets/Animations/RPG_Animations_Pack") for x in deps),
+    require(not any(x.startswith("/Game/LocalRPGAnimations") or x.startswith("/Game/Characters/Animations/Packs/RPG_Animations_Pack") for x in deps),
             "Public ABP must not depend on optional local assets")
     result = {"saved": changed, "compiled": True, "blend": blend, "evaluator": ev, "getters": getters,
               "unarmed_only": True, "local_pack_dependency": False}

@@ -148,7 +148,7 @@ private:
 
 URPGDebuffIconWidget::URPGDebuffIconWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
-	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/Assets/Textures/UI/Debuffs/T_DebuffAtlas.T_DebuffAtlas"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Artwork(TEXT("/Game/UI/Textures/Debuffs/T_DebuffAtlas.T_DebuffAtlas"));
 	Atlas = Artwork.Object;
 }
 void URPGDebuffIconWidget::SetKind(ERPGHUDDebuffKind Value) { Kind = Value; if (Icon) Icon->SetKind(Kind); }

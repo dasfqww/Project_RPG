@@ -110,7 +110,7 @@ bool FRPGLootAuthoredAssetsTest::RunTest(const FString&)
 	for (const TCHAR* Cue : {TEXT("Pop_02_Cue"), TEXT("Abstract_Pop_03_Cue"), TEXT("Special_Musical_01_Cue"),
 		TEXT("Special_Powerup_04_Cue"), TEXT("Special_Powerup_10_Cue")})
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Assets/Sounds/Interface_And_Item_Sounds/Cues/%s.%s"), Cue, Cue);
+		const FString Path = FString::Printf(TEXT("/Game/Audio/Interface_And_Item_Sounds/Cues/%s.%s"), Cue, Cue);
 		TestNotNull(*Path, LoadObject<USoundBase>(nullptr, *Path));
 	}
 	return true;
