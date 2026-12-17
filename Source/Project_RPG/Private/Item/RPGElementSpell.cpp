@@ -8,7 +8,7 @@
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StreamableManager.h"
@@ -73,23 +73,24 @@ bool FRPGElementCast::IsCurrent(APawn* Source) const
 ARPGElementSpell::ARPGElementSpell()
 {
 	bReplicates = true;
-	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = false;
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("SpellOrigin")));
-	Crystals = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("SpellBoundary"));
-	Crystals->SetupAttachment(GetRootComponent());
-	Crystals->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Crystals->SetGenerateOverlapEvents(false);
-	Crystals->SetCanEverAffectNavigation(false);
-	Crystals->SetCastShadow(false);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Surface(
-		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	Crystals->SetStaticMesh(Cone.Object);
-	Crystals->SetMaterial(0, Surface.Object);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Wave(
+		TEXT("/Game/Effects/SkillSignals/M_RimeWave.M_RimeWave"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Zone(
+		TEXT("/Game/Effects/SkillSignals/M_EmberField.M_EmberField"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Lance(
+		TEXT("/Game/Effects/SkillSignals/M_IceLance.M_IceLance"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Fusion(
+		TEXT("/Game/Effects/SkillSignals/M_FusionBurst.M_FusionBurst"));
+	SignalPlane = Plane.Object;
+	WaveMaterial = Wave.Object;
+	ZoneMaterial = Zone.Object;
+	LanceMaterial = Lance.Object;
+	FusionMaterial = Fusion.Object;
 	FireFX = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Effects/Packs/MixedVFX/Particles/Fires/NS_BigFire.NS_BigFire")));
 	FusionFX = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
-		TEXT("/Game/Effects/Packs/MixedVFX/Particles/Explosions/NS_ExplosionGroundMedium.NS_ExplosionGroundMedium")));
+		TEXT("/Game/Effects/Packs/MixedVFX/Particles/Explosions/NS_ExplosionGroundSmall.NS_ExplosionGroundSmall")));
 }
 
 void ARPGElementSpell::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -251,57 +252,67 @@ void ARPGElementSpell::ApplyHit(APawn& Source, const FHitResult& Hit)
 
 void ARPGElementSpell::StartVisuals()
 {
-	const bool bZone = Spell == ERPGElementSpell::FireZone;
-	const bool bFusion = Spell == ERPGElementSpell::Fusion;
-	if (auto* Material = Crystals->CreateDynamicMaterialInstance(0))
+	// Keep the silhouette visible on the release frame while the particles stream.
+	// Each material animates from the local start time, without ticking the actor.
+	auto Signal = [this](UMaterialInterface* Material, FVector Offset, FRotator Rotation, FVector Scale)
 	{
-		Material->SetVectorParameterValue(TEXT("Color"), bZone ? FLinearColor(1.f, .15f, .02f)
-			: bFusion ? FLinearColor(1.f, .32f, .85f) : FLinearColor(.08f, .74f, 1.f));
-	}
+		if (!Material || !SignalPlane) return;
+		auto* Mesh = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		Mesh->SetupAttachment(GetRootComponent());
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+		Mesh->bReceivesDecals = false;
+		Mesh->SetStaticMesh(SignalPlane);
+		Mesh->SetRelativeTransform(FTransform(Rotation, Offset, Scale));
+		if (auto* Surface = Mesh->CreateDynamicMaterialInstance(0, Material))
+			Surface->SetScalarParameterValue(TEXT("Born"), GetWorld()->GetTimeSeconds());
+		Mesh->RegisterComponent();
+	};
+
 	if (Spell == ERPGElementSpell::IceSpear)
 	{
-		Crystals->AddInstance(FTransform(FRotator(-90, 0, 0), FVector(SpearLength * .5f, 0, 0),
-			FVector(.25f, .25f, FMath::Max(.01f, SpearLength / 100.f))));
+		// Two crossed strips meet at the server's obstruction, never beyond it.
+		if (SpearLength <= 0.f) return;
+		const float Start = FMath::Min(55.f, SpearLength * .5f);
+		const FVector Center((SpearLength + Start) * .5f, 0, 0);
+		const FVector Scale((SpearLength - Start) / 100.f, .46f, 1.f);
+		Signal(LanceMaterial, Center, FRotator::ZeroRotator, Scale);
+		Signal(LanceMaterial, Center, FRotator(0, 0, 90), Scale);
+		return;
 	}
-	else
+
+	const bool bZone = Spell == ERPGElementSpell::FireZone;
+	const bool bFusion = Spell == ERPGElementSpell::Fusion;
+	const float Radius = bZone ? ZoneRadius : bFusion ? FusionRadius : WaveRadius;
+	FVector Offset = FVector::ZeroVector;
+	FRotator Tilt = FRotator::ZeroRotator;
 	{
-		const float Radius = bZone ? ZoneRadius : bFusion ? FusionRadius : WaveRadius;
-		for (int32 Index = 0; Index < 32; ++Index)
+		// Fusion may start at a fire pulse, a target, or a mid-air impact.
+		// Ground only the ring. Leave the burst at the actual point of contact.
+		FHitResult Ground;
+		const FVector Center = GetActorLocation();
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(ElementSignalFloor), false, GetInstigator());
+		if (GetWorld()->LineTraceSingleByObjectType(Ground, Center + FVector(0,0,8), Center - FVector(0,0,bZone ? 18 : 180),
+			FCollisionObjectQueryParams(ECC_WorldStatic), Params) && Ground.ImpactNormal.Z > .65f)
 		{
-			const float Angle = Index * 11.25f;
-			const float Height = Index % 2 ? 40.f : 75.f;
-			const FVector Base = FRotator(0, Angle, 0).Vector() * (Radius - 15.f);
-			Crystals->AddInstance(FTransform(FRotator(-22.f, Angle, 0), Base + FVector(0, 0, Height * .45f),
-				FVector(.18f, .27f, Height / 100.f)));
+			Offset.Z = Ground.ImpactPoint.Z + (bFusion ? 6.f : 4.f) - Center.Z;
+			const FVector Normal = GetActorTransform().InverseTransformVectorNoScale(Ground.ImpactNormal);
+			Tilt = FQuat::FindBetweenNormals(FVector::UpVector, Normal).Rotator();
 		}
-		if (Spell == ERPGElementSpell::FrostWave) Crystals->SetRelativeLocation(FVector(0, 0, -82));
 	}
-	if (!bZone)
-	{
-		SetActorTickEnabled(true);
-		Tick(0.f);
-	}
+	// The outer stroke sits at UV radius .45 on a 100 cm plane.
+	Signal(bZone ? ZoneMaterial.Get() : bFusion ? FusionMaterial.Get() : WaveMaterial.Get(),
+		Offset, Tilt, FVector(Radius / 45.f, Radius / 45.f, 1.f));
 	if (!bZone && !bFusion) return;
 	const auto System = bZone ? FireFX : FusionFX;
 	VisualLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(System.ToSoftObjectPath(),
-		FStreamableDelegate::CreateWeakLambda(this, [this, System]()
+		FStreamableDelegate::CreateWeakLambda(this, [this, System, bFusion]()
 		{
 			if (!HasActorBegunPlay() || IsActorBeingDestroyed() || !System.IsValid()) return;
+			if (bFusion && GetGameTimeSinceCreation() > .25f) return;
 			UNiagaraFunctionLibrary::SpawnSystemAttached(System.Get(), GetRootComponent(), NAME_None, FVector::ZeroVector,
 				FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
 		}));
-}
-
-void ARPGElementSpell::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-	const float Elapsed = GetGameTimeSinceCreation();
-	const float Fade = FMath::Clamp((.8f - Elapsed) / .4f, .001f, 1.f);
-	if (Spell == ERPGElementSpell::IceSpear)
-		Crystals->SetRelativeScale3D(FVector(1.f, Fade, Fade));
-	else
-	{
-		const float Radius = FMath::Clamp(Elapsed / .24f, .05f, 1.f);
-		Crystals->SetRelativeScale3D(FVector(Radius, Radius, Fade));
-	}
 }

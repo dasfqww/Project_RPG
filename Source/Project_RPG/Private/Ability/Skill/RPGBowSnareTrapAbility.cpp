@@ -155,8 +155,9 @@ void URPGBowSnareTrapAbility::HandleRelease(FName NotifyName, const FBranchingPo
 	auto Damage = MakeOutgoingGameplayEffectSpec(DamageEffectClass, 1.f);
 	if (!Damage.IsValid()) return;
 	Damage.Data->SetSetByCallerMagnitude(RPGGameplayTags::Shared_SetByCaller_BaseDamage, Amount);
-	const FTransform Transform(FQuat::Identity, Movement->CurrentFloor.HitResult.ImpactPoint + FVector(0,0,3),
-		FVector(1.8f, 1.8f, .035f));
+	const auto& Floor = Movement->CurrentFloor.HitResult;
+	const FTransform Transform(FQuat::FindBetweenNormals(FVector::UpVector, Floor.ImpactNormal),
+		Floor.ImpactPoint + FVector(0,0,3));
 	auto* Trap = Pawn->GetWorld()->SpawnActorDeferred<ARPGBowSnareTrap>(ARPGBowSnareTrap::StaticClass(),
 		Transform, Pawn, Pawn, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Trap) return;

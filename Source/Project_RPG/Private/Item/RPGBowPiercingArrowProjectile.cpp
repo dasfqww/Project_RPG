@@ -2,6 +2,7 @@
 
 #include "Ability/Skill/RPGBowPiercingShotAbility.h"
 #include "Components/BoxComponent.h"
+#include "Item/RPGProjectileStreak.h"
 #include "GameFramework/Pawn.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 
@@ -12,6 +13,11 @@ ARPGBowPiercingArrowProjectile::ARPGBowPiercingArrowProjectile()
 	ProjectileDamagePolicy = EProjectileDamagePolicy::OnBeginOverlap;
 	ProjectileCollisionBox->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
 	ProjectileCollisionBox->SetGenerateOverlapEvents(true);
+
+	// The warm streak stays behind the piercing bolt and ends with its flight.
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Light(
+		TEXT("/Game/Effects/SkillSignals/M_LanceGlint.M_LanceGlint"));
+	RPGProjectileStreak::Create(*this, *GetRootComponent(), Light.Object, 112.f, 34.f, 10.f);
 }
 
 void ARPGBowPiercingArrowProjectile::OnProjectileBeginOverlap(UPrimitiveComponent* OverlappedComponent,

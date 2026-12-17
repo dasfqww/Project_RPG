@@ -16,7 +16,8 @@
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
 #include "GameFramework/Controller.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "RPGGameplayTags.h"
 #include "Skill/RPGClassSkillEligibility.h"
 #include "Skill/RPGSkillDefinition.h"
@@ -25,14 +26,24 @@
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGBowSnareTrap)
 
+namespace
+{
+	constexpr float SnareRadius = 140.f;
+}
+
 ARPGBowSnareTrap::ARPGBowSnareTrap()
 {
 	bReplicates = true;
 	InitialLifeSpan = 6.f;
 	auto* Visual = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GroundRune"));
-	SetRootComponent(Visual);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glow(TEXT("/Game/Effects/Bow/M_BowShotGlow.M_BowShotGlow"));
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("TrapOrigin")));
+	Visual->SetupAttachment(GetRootComponent());
+	// M_AstralSnare draws its rim at UV radius .45 on a 100 cm plane.
+	Visual->SetRelativeScale3D(FVector(SnareRadius / 45.f, SnareRadius / 45.f, 1.f));
+	Visual->SetCanEverAffectNavigation(false);
+	Visual->bReceivesDecals = false;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glow(TEXT("/Game/Effects/SkillSignals/M_AstralSnare.M_AstralSnare"));
 	Visual->SetStaticMesh(Mesh.Object);
 	if (Glow.Succeeded()) Visual->SetMaterial(0, Glow.Object);
 	Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -69,6 +80,12 @@ void ARPGBowSnareTrap::Initialize(URPGBowSnareTrapAbility& Ability, ARPGPlayerWe
 void ARPGBowSnareTrap::BeginPlay()
 {
 	Super::BeginPlay();
+	if (GetNetMode() != NM_DedicatedServer && FApp::CanEverRender())
+	{
+		if (auto* Visual = FindComponentByClass<UStaticMeshComponent>())
+			if (auto* Rune = Visual->CreateDynamicMaterialInstance(0))
+				Rune->SetScalarParameterValue(TEXT("Born"), GetWorld()->GetTimeSeconds());
+	}
 	if (HasAuthority())
 		GetWorldTimerManager().SetTimer(CheckTimer, this, &ThisClass::CheckForOpponent, .1f, true, .4f);
 }
@@ -103,7 +120,7 @@ void ARPGBowSnareTrap::CheckForOpponent()
 	Params.AddIgnoredActor(SourceBow.Get());
 	TArray<FOverlapResult> Overlaps;
 	GetWorld()->OverlapMultiByObjectType(Overlaps, Center, FQuat::Identity,
-		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(140.f), Params);
+		FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(SnareRadius), Params);
 	APawn* Nearest = nullptr;
 	UPrimitiveComponent* NearestComponent = nullptr;
 	double BestDistance = TNumericLimits<double>::Max();

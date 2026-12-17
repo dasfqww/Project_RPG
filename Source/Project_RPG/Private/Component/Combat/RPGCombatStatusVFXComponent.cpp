@@ -4,6 +4,10 @@
 #include "AbilitySystemComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGBaseCharacter.h"
+#include "Character/RPGPlayer.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/App.h"
 #include "Combat/RPGDefenseReductionTypes.h"
 #include "Combat/RPGDamageTakenIncreaseTypes.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
@@ -38,6 +42,11 @@ namespace
 	{
 		return TSoftObjectPtr<T>(FSoftObjectPath(Path));
 	}
+	FGameplayTag BowReadyTag()
+	{
+		static const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(TEXT("Player.Status.Identity.Bow.Aiming.Ready"));
+		return Tag;
+	}
 	float RadiusScale(const ACharacter& Character)
 	{
 		return FMath::Clamp(Character.GetCapsuleComponent()->GetScaledCapsuleRadius() / 42.f, .65f, 2.f);
@@ -59,6 +68,7 @@ URPGCombatStatusVFXComponent::URPGCombatStatusVFXComponent()
 	CleanseMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_CleanseBurst.M_CleanseBurst"));
 	BodyMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	BodyMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatDebuffBody.M_StatDebuffBody"));
+	FocusMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/SkillSignals/M_LanceGlint.M_LanceGlint"));
 	MarkerMesh = Asset<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	MarkerMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_StatusDebuffMark.M_StatusDebuffMark"));
 	AdditionalMaterial = Asset<UMaterialInterface>(TEXT("/Game/Effects/CombatStatusVFX/M_AdditionalDebuff.M_AdditionalDebuff"));
@@ -97,6 +107,7 @@ void URPGCombatStatusVFXComponent::LoadAssets()
 		PoisonAssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
 			FStreamableDelegate::CreateUObject(this, &ThisClass::Refresh));
 	Paths.Reset();
+	if (GetOwner()->IsA<ARPGPlayer>() && FApp::CanEverRender()) Add(FocusMaterial);
 	Add(BurnBody); Add(BodyMesh); Add(BodyMaterial); Add(MarkerMesh); Add(MarkerMaterial); Add(AdditionalMaterial);
 	if (FPackageName::DoesPackageExist(OptionalColdAura.ToSoftObjectPath().GetLongPackageName())) Add(OptionalColdAura);
 	AssetLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths,
@@ -130,6 +141,8 @@ void URPGCombatStatusVFXComponent::InitializeWithAbilitySystem(UAbilitySystemCom
 		VulnerabilityTagHandle = ASC.RegisterGameplayTagEvent(RPGDamageTakenIncrease::StatusTag()).AddUObject(this, &ThisClass::OnTagChanged);
 		for (auto Kind : RPGAdditionalDebuff::Kinds)
 			AdditionalTagHandles.Add(ASC.RegisterGameplayTagEvent(RPGAdditionalDebuff::StatusTag(Kind)).AddUObject(this, &ThisClass::OnTagChanged));
+		if (GetOwner()->IsA<ARPGPlayer>() && FApp::CanEverRender())
+			FocusTagHandle = ASC.RegisterGameplayTagEvent(BowReadyTag()).AddUObject(this, &ThisClass::OnTagChanged);
 		DeathTagHandle = ASC.RegisterGameplayTagEvent(RPGGameplayTags::Shared_Status_Death).AddUObject(this, &ThisClass::OnTagChanged);
 		HealthHandle = ASC.GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).AddUObject(this, &ThisClass::OnHealthChanged);
 	}
@@ -144,9 +157,12 @@ void URPGCombatStatusVFXComponent::UnbindASC()
 		ASC->RegisterGameplayTagEvent(RPGDamageTakenIncrease::StatusTag()).Remove(VulnerabilityTagHandle);
 		for (int32 Index = 0; Index < AdditionalTagHandles.Num(); ++Index)
 			ASC->RegisterGameplayTagEvent(RPGAdditionalDebuff::StatusTag(RPGAdditionalDebuff::Kinds[Index])).Remove(AdditionalTagHandles[Index]);
+		if (FocusTagHandle.IsValid())
+			ASC->RegisterGameplayTagEvent(BowReadyTag()).Remove(FocusTagHandle);
 		ASC->RegisterGameplayTagEvent(RPGGameplayTags::Shared_Status_Death).Remove(DeathTagHandle);
 		ASC->GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).Remove(HealthHandle);
 	}
+	FocusTagHandle.Reset();
 	AdditionalTagHandles.Reset();
 	BoundASC.Reset();
 }
@@ -160,6 +176,7 @@ void URPGCombatStatusVFXComponent::ResetPresentation()
 
 void URPGCombatStatusVFXComponent::ClearEffects()
 {
+	DestroyVisual(FocusLight);
 	DestroyVisual(BurnInstance);
 	DestroyVisual(CleanseInstance);
 	DestroyVisual(CleanseGround);
@@ -263,6 +280,7 @@ void URPGCombatStatusVFXComponent::Refresh()
 	// represent the active stack group; do not spawn one component per GE handle.
 	const bool bDefense = ASC->HasMatchingGameplayTag(RPGDefenseReduction::StatusTag());
 	const bool bVulnerability = ASC->HasMatchingGameplayTag(RPGDamageTakenIncrease::StatusTag());
+	if (FocusTagHandle.IsValid()) SetFocusReady(ASC->HasMatchingGameplayTag(BowReadyTag()));
 	SetSlow(bSlow);
 	SetBurn(bBurn);
 	SetBodyMarker(DefenseMarker, bDefense, EBodyMark::FracturedShield);
@@ -271,6 +289,31 @@ void URPGCombatStatusVFXComponent::Refresh()
 
 	const bool bAdditional = RefreshAdditionalMarks(*ASC, *C);
 	SetComponentTickEnabled(bSlow || bBurn || bDefense || bVulnerability || bAdditional || bCleanse);
+}
+
+void URPGCombatStatusVFXComponent::SetFocusReady(bool bShow)
+{
+	if (!bShow)
+	{
+		DestroyVisual(FocusLight);
+		return;
+	}
+	// Only the replicated ready state lights the grip. Consumption and cancellation
+	// remove the same tag, so there is no second client-side charge timer.
+	if (FocusLight || !FocusMaterial.IsValid()) return;
+	auto* Character = Cast<ACharacter>(GetOwner());
+	auto* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (!Mesh || !Mesh->DoesSocketExist(TEXT("hand_l"))) return;
+	FocusLight = NewObject<UMaterialBillboardComponent>(Character, NAME_None, RF_Transient);
+	FocusLight->SetupAttachment(Mesh, TEXT("hand_l"));
+	FocusLight->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FocusLight->SetCanEverAffectNavigation(false);
+	FocusLight->SetGenerateOverlapEvents(false);
+	FocusLight->SetCastShadow(false);
+	auto* Light = UMaterialInstanceDynamic::Create(FocusMaterial.Get(), FocusLight);
+	Light->SetVectorParameterValue(TEXT("GlintColor"), FLinearColor(.63f, 3.1f, 4.3f));
+	FocusLight->AddElement(Light, nullptr, false, 28.f, 23.f, nullptr);
+	FocusLight->RegisterComponent();
 }
 
 void URPGCombatStatusVFXComponent::PlayCleanseBurst(uint32 Recovery, double ServerTimestamp)

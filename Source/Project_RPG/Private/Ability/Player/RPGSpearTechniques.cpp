@@ -70,7 +70,7 @@ URPGSpearBarrierAbility::URPGSpearBarrierAbility()
 
 bool URPGSpearBarrierAbility::BlockImpact(UAbilitySystemComponent& ASC, float Position)
 {
-	return Position >= 0.f && Position < 2.f;
+	return Position >= 0.f && Position < DurationSeconds;
 }
 
 bool URPGSpearBarrierAbility::TryProtectAlly(APawn& Attacker, APawn& Ally, const AActor* Projectile)
@@ -89,8 +89,8 @@ bool URPGSpearBarrierAbility::TryProtectAlly(APawn& Attacker, APawn& Ally, const
 		auto* Barrier = ASC ? Cast<URPGSpearBarrierAbility>(ASC->GetAnimatingAbility()) : nullptr;
 		if (!Barrier || URPGCombatFunctionLibrary::IsTargetPawnHostile(Knight, &Ally)) continue;
 		const FVector Local = Knight->GetActorTransform().InverseTransformPositionNoScale(Ally.GetActorLocation());
-		if (Local.ContainsNaN() || Local.X > 40.f || Local.X < -240.f
-			|| FMath::Abs(Local.Y) > 150.f || FMath::Abs(Local.Z) > 120.f) continue;
+		if (Local.ContainsNaN() || Local.X > Front || Local.X < Rear
+			|| FMath::Abs(Local.Y) > HalfWidth || FMath::Abs(Local.Z) > 120.f) continue;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(SpearBarrier), false, Knight);
 		Params.AddIgnoredActor(&Ally);
 		if (World->LineTraceTestByChannel(Knight->GetActorLocation(), Ally.GetActorLocation(), ECC_Visibility, Params)) continue;

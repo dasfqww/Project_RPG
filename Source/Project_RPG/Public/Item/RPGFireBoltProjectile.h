@@ -6,8 +6,6 @@
 
 class ARPGPlayerWeapon;
 class UStaticMeshComponent;
-class UNiagaraSystem;
-struct FStreamableHandle;
 
 /** A server-authoritative fire spell with cosmetic hand alignment on rendering peers. */
 UCLASS()
@@ -24,7 +22,6 @@ private:
 		const FGameplayEffectSpecHandle& DamageSpec);
 
 	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ApplyDamageFromImpact(APawn* Target, const FHitResult& ServerHit) override;
 
@@ -33,9 +30,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<USceneComponent> FireOrigin;
-	UPROPERTY()
-	TSoftObjectPtr<UNiagaraSystem> FlameEffect;
-	TSharedPtr<FStreamableHandle> FlameLoad;
 
 	FVector HandOffset = FVector::ZeroVector;
 	float LaunchTime = 0.f;

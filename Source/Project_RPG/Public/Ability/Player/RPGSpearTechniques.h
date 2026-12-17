@@ -28,6 +28,12 @@ class PROJECT_RPG_API URPGSpearBarrierAbility final : public URPGSpearCombatAbil
 public:
 	URPGSpearBarrierAbility();
 	static bool TryProtectAlly(APawn& Attacker, APawn& Ally, const AActor* Projectile = nullptr);
+
+	// Character-local bounds in world centimetres, shared with the visible formation.
+	static constexpr float Front = 40.f;
+	static constexpr float Rear = -240.f;
+	static constexpr float HalfWidth = 150.f;
+	static constexpr float DurationSeconds = 2.f;
 private:
 	virtual bool BlockImpact(UAbilitySystemComponent& ASC, float Position) override;
 };

@@ -9,14 +9,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Engine/AssetManager.h"
-#include "Engine/StreamableManager.h"
 #include "GameFramework/Character.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "NiagaraComponent.h"
-#include "NiagaraSystem.h"
-#include "Engine/StaticMesh.h"
+#include "Item/RPGProjectileStreak.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -54,16 +50,17 @@ ARPGFireBoltProjectile::ARPGFireBoltProjectile()
 	FireCore->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	FireCore->SetGenerateOverlapEvents(false);
 	FireCore->SetCastShadow(false);
-	FireCore->SetRelativeScale3D(FVector(.26f, .18f, .18f));
+	FireCore->SetRelativeScale3D(FVector(.23f, .145f, .145f));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	FireCore->SetStaticMesh(Sphere.Object);
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Surface(
-		TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+		TEXT("/Game/Effects/SkillSignals/M_FireHeart.M_FireHeart"));
 	FireCore->SetMaterial(0, Surface.Object);
 	ProjectileNiagaraComponent->SetupAttachment(FireOrigin);
 	ProjectileNiagaraComponent->SetAutoActivate(false);
-	FlameEffect = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(
-		TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/Mage/Fireball/NS_Mage_Fireball.NS_Mage_Fireball")));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Flame(
+		TEXT("/Game/Effects/SkillSignals/M_FirePlume.M_FirePlume"));
+	RPGProjectileStreak::Create(*this, *FireOrigin, Flame.Object, 76.f, 41.f, 15.f);
 	auto* Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("FireLight"));
 	Light->SetupAttachment(FireOrigin);
 	Light->SetCastShadows(false);
@@ -96,8 +93,6 @@ void ARPGFireBoltProjectile::BeginPlay()
 	Super::BeginPlay();
 	if (GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() || IsActorBeingDestroyed()) return;
 
-	if (auto* Surface = FireCore->CreateDynamicMaterialInstance(0))
-		Surface->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, .25f, .025f));
 	if (const auto* Character = Cast<ACharacter>(GetInstigator()))
 	{
 		const auto* Mesh = Character->GetMesh();
@@ -112,27 +107,6 @@ void ARPGFireBoltProjectile::BeginPlay()
 			}
 		}
 	}
-	// Keep the core visible while the optional effect streams, even on the first shot.
-	FlameLoad = UAssetManager::GetStreamableManager().RequestAsyncLoad(FlameEffect.ToSoftObjectPath(),
-		FStreamableDelegate::CreateWeakLambda(this, [this]()
-		{
-			if (!HasActorBegunPlay() || IsActorBeingDestroyed()) return;
-			if (auto* System = FlameEffect.Get())
-			{
-				ProjectileNiagaraComponent->SetAsset(System);
-				ProjectileNiagaraComponent->Activate(true);
-			}
-		}));
-}
-
-void ARPGFireBoltProjectile::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	if (FlameLoad)
-	{
-		FlameLoad->CancelHandle();
-		FlameLoad.Reset();
-	}
-	Super::EndPlay(EndPlayReason);
 }
 
 void ARPGFireBoltProjectile::Tick(float DeltaSeconds)

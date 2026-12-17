@@ -8,7 +8,8 @@
 
 class ARPGPlayerWeapon;
 class URPGBossThreatComponent;
-class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
 class UNiagaraSystem;
 struct FStreamableHandle;
 
@@ -49,7 +50,6 @@ private:
 		const FTransform& Placement, const FGameplayEffectSpecHandle& DamageSpec);
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
-	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	void Pulse();
@@ -68,7 +68,15 @@ private:
 	bool bFused = false;
 
 	UPROPERTY()
-	TObjectPtr<UInstancedStaticMeshComponent> Crystals;
+	TObjectPtr<UStaticMesh> SignalPlane;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> WaveMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> ZoneMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> LanceMaterial;
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> FusionMaterial;
 	UPROPERTY()
 	TSoftObjectPtr<UNiagaraSystem> FireFX;
 	UPROPERTY()

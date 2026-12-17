@@ -16,6 +16,7 @@ class UParticleSystemComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class UMaterialBillboardComponent;
 struct FOnAttributeChangeData;
 struct FStreamableHandle;
 
@@ -57,6 +58,9 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> BodyMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UStaticMesh> MarkerMesh;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> MarkerMaterial;
+	UPROPERTY() TSoftObjectPtr<UMaterialInterface> FocusMaterial;
+	UPROPERTY(Transient) TObjectPtr<UMaterialBillboardComponent> FocusLight;
+	FDelegateHandle FocusTagHandle;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> AdditionalMaterial;
 	UPROPERTY(EditDefaultsOnly, Category="Combat|Status VFX") TSoftObjectPtr<UMaterialInterface> PoisonCloudMaterial;
 
@@ -108,6 +112,7 @@ private:
 	enum class EBodyMark { FracturedShield, Vulnerability };
 	UStaticMeshComponent* CreateMarker(UStaticMesh& Mesh, UMaterialInterface& Material, FVector Scale, float HeightOffset, bool bAbsoluteRotation);
 	void SetBodyMarker(TObjectPtr<UStaticMeshComponent>& Marker, bool bActive, EBodyMark Kind);
+	void SetFocusReady(bool bShow);
 	void SetSlow(bool bShow);
 	void SetBurn(bool bShow);
 	void SetPoison(bool bShow);
