@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-18 [대검 전사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 일반 검선과 분노 스킬의 밝기·굵기를 구분했다. 폭주 진입과 검의 열기, 착지 균열과 적중 불꽃을 다듬고 검풍이 투사체를 따라가도록 했다.
+
 - [x] 2026-12-18 [직업별 스킬 이펙트](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md) 4직업 27개 기술을 점검했다. 원소 주문과 덫·방벽은 판정 범위에 맞춰 표시하고 화염탄과 관통 사격의 꼬리는 투사체를 따른다. 집중 조준은 준비가 끝나면 손에 빛이 나고, 찌르기와 방패 방어는 동작에 맞춰 빛난다.
 
 - [x] 2026-12-17 대검 일반 공격·차지·회전은 전용 금속 궤적을 사용한다. 이 세 동작과 돌진·도약에서 적중 시 짧은 불꽃을 재생한다. 폭주 궤적과 도약 착지 균열, 타격 시점은 유지했다.
@@ -83,6 +85,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| rage-blade-1218 | 대검 일반·분노 검선과 폭주·강타·검풍 | Content/Effects/GreatSword 재질 9개·Niagara 3개, Player/Anim/Montage 6개, 직업 확장 문서 및 현황 본인분 | UE5.9 격리 D3D11, 몽타주 8개 알림 66개 대조·검풍 4방향·무기 열기 확인. 임시 21,444,920,399B 정리 | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
 | skill-fx-1217 | 3인 점검·팀장 통합 4직업 27기술 | 원소 주문·활·창방패 표시 UE 14경로, Content/Effects/SkillSignals/ 9개, RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md·현황 본인분 | UE5.9 격리 D3D11 비교 12장면·수정 후 51장, 제품본 자동화 29개 통과(경고 동반 6개) | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
 | skill-fx-blade-1217 | 대검 기본·차지·회전 궤적과 5종 적중 효과 | Content/Blueprints/Character/Player/Anim/Montage/AM_{GreatSword_DefaultAttack,PlayerChargeSkill,PlayerToggleSkill} 및 Abilities/DefaultAttack/GA_Player_DefaultAttack, Skill/GA_Player{_JumpSmash,_WhirlWind,_ChargeSlash,Skill_AssultBlade} | UE 5.9 격리 D3D11 동일 자세·고정 적중점 비교, 몽타주·능력 16개 재조회. 수정 8개 해시 일치, 임시 17,819,256,079B 정리 | 완료. 원본·검증 해제, 본인분 main index·ref·커밋 및 origin/main 게시 후 원격 일치 시 Git 해제 |
 | throne-campaign-1217 | [무릎 위의 왕좌 대본](THRONE_CAMPAIGN.md) 본편 7장과 후일담 | Docs/THRONE_CAMPAIGN.md·Docs/THRONE_WORLD_SETTING.md 안내와 본인 행 | 메인 14·선택 7·선행 관계·문서 링크 15개·표 6개 확인. 문서 전용, 임시 파일 없음 | 집필 완료. 위 3경로 본인 변경만 main index·ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 해제 |
