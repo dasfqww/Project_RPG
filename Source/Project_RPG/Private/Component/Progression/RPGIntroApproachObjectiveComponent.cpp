@@ -3,6 +3,7 @@
 #include "Character/RPGPlayer.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Components/BoxComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/TriggerBox.h"
@@ -85,7 +86,7 @@ URPGAbilitySystemComponent* URPGIntroApproachObjectiveComponent::ResolveEligible
 		|| IsDungeonGameplayRevoked(Controller) || !Web || !Web->IsConfiguredForDungeonServer()
 		|| State->GetBackendDungeonSessionId() != Web->GetConfiguredDungeonSessionId()
 		|| !Growth || Growth->GetSkillLoadState() != ERPGPlayerSkillLoadState::Ready || Growth->IsConfigurationMutable()
-		|| !Class || Class->ClassId != FName(TEXT("GreatSwordWarrior"))
+		|| !Class || !FRPGClassTutorial::Find(Class->ClassId)
 		|| Player->FindComponentByClass<URPGIntroApproachObjectiveComponent>() != this
 		|| !ASC || ASC->GetAvatarActor() != Player
 		|| Mode->IsDungeonPartyMemberRevoked(State->GetBackendDungeonSessionId(),
@@ -209,9 +210,10 @@ URPGIntroApproachObjectiveComponent::EGoal URPGIntroApproachObjectiveComponent::
 {
 	const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(&Ability);
 	const auto* Definition = Skill ? Skill->GetSkillDefinition() : nullptr;
-	if (!Definition) return EGoal::None;
-	if (Definition->SkillTag == RPGGameplayTags::Player_Ability_Skill_AssultBlade) return EGoal::Approach;
-	return Definition->SkillTag == RPGGameplayTags::Player_Ability_Skill_WhirlWind ? EGoal::Attack : EGoal::None;
+	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
+	if (!Definition || !Tutorial) return EGoal::None;
+	if (Definition->SkillTag == Tutorial->MovementSkill) return EGoal::Approach;
+	return Definition->SkillTag == Tutorial->AreaPracticeSkill ? EGoal::Attack : EGoal::None;
 }
 
 bool URPGIntroApproachObjectiveComponent::IsCurrentGrant(const UGameplayAbility& Ability, FGameplayAbilitySpecHandle Handle) const
@@ -267,8 +269,9 @@ void URPGIntroApproachObjectiveComponent::ObserveCommitted(UGameplayAbility* Abi
 	if (!Record || Record->bCommitted || !Skill || Record->Handle != Ability->GetCurrentAbilitySpecHandle()
 		|| !IsCurrentGrant(*Ability, Record->Handle)) return;
 	const auto& Spec = Skill->GetActiveSkillSpec();
-	if ((Record->Goal == EGoal::Approach && Spec.SkillTag != RPGGameplayTags::Player_Ability_Skill_AssultBlade)
-		|| (Record->Goal == EGoal::Attack && Spec.SkillTag != RPGGameplayTags::Player_Ability_Skill_WhirlWind)) return;
+	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
+	if (!Tutorial || (Record->Goal == EGoal::Approach && Spec.SkillTag != Tutorial->MovementSkill)
+		|| (Record->Goal == EGoal::Attack && Spec.SkillTag != Tutorial->AreaPracticeSkill)) return;
 	Record->Activation = Skill->GetSkillActivationSerial(); Record->bCommitted = true;
 }
 

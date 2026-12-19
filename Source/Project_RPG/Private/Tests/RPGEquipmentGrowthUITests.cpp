@@ -3,6 +3,8 @@
 #include "UI/Lobby/RPGEquipmentGrowthModel.h"
 #include "UI/Lobby/RPGEquipmentGrowthWidget.h"
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "Item/Definition/RPGItemDefinition.h"
+#include "Item/Definition/RPGItemDefinitionFragments.h"
 #include "Item/Projection/RPGInventoryProjectionMapper.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -21,12 +23,13 @@ namespace RPGEquipmentGrowthTests
 	const FGuid Character(1,2,3,4), Sword(2,0,0,1), Target(2,0,0,2), OreA(3,0,0,1), OreB(3,0,0,2);
 	FRPGItemOwnerRef Owner() { FRPGItemOwnerRef O; O.Type=ERPGItemOwnerType::Character; O.OwnerId=Character.ToString(EGuidFormats::DigitsWithHyphensLower); return O; }
 	FRPGItemRecord Record(const TCHAR* Name, FGuid Id, int32 Slot, int32 Quantity=1, int32 Level=0,
-		int64 Revision=1, bool Explicit=true, bool Locked=false, FDateTime Expires=FDateTime())
+		int64 Revision=1, bool Explicit=true, bool Locked=false, FDateTime Expires=FDateTime(),
+		ERPGItemContainerType Container=ERPGItemContainerType::Inventory)
 	{
 		FRPGEquipmentProgressionState Growth;
 		if (Explicit) { Growth.GrowthBandId=TEXT("FirstSlice"); Growth.RuleVersion=1; Growth.Level=Level; }
 		FRPGItemInstanceState State; FRPGItemInstanceState::TryRestore(Id,0,Quantity,{}, {},State,Growth);
-		FRPGItemLocation Location; Location.ContainerType=ERPGItemContainerType::Inventory; Location.ContainerId=Owner().OwnerId; Location.SlotIndex=Slot;
+		FRPGItemLocation Location; Location.ContainerType=Container; Location.ContainerId=Owner().OwnerId; Location.SlotIndex=Slot;
 		FRPGItemRecordMetadata Metadata; Metadata.BindState=ERPGItemBindState::CharacterBound; Metadata.bLocked=Locked; Metadata.ExpiresAtUtc=Expires;
 		FRPGItemRecord R; FRPGItemRecord::TryRestore(FPrimaryAssetId(TEXT("RPGItemDefinition"),FName(Name)),1,Owner(),Location,State,Revision,ERPGItemLifecycleState::Active,Metadata,R); return R;
 	}
@@ -40,6 +43,41 @@ namespace RPGEquipmentGrowthTests
 		FRPGEquipmentMutationView V; V.CharacterId=Character; V.ItemsLoadState=ERPGInventoryProjectionLoadState::Ready;
 		FRPGInventoryProjectionMapper::BuildInventorySnapshot(Owner(),Records,V.Items); return V;
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGStarterBowGrowthTest, "ProjectRPG.UI.EquipmentGrowth.StarterBow", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGStarterBowGrowthTest::RunTest(const FString&)
+{
+	using namespace RPGEquipmentGrowthTests;
+	const auto* Definition = LoadObject<URPGItemDefinition>(nullptr,
+		TEXT("/Game/Blueprints/GameData/Item/Weapons/DA_Item_BowPlaceholder.DA_Item_BowPlaceholder"));
+	if (!TestNotNull(TEXT("Authored bow"), Definition)) return false;
+	const auto* Fragment = Definition->FindFragmentByClass<URPGItemEquipmentDefinitionFragment>();
+	if (!TestNotNull(TEXT("Bow equipment fragment"), Fragment)) return false;
+	constexpr EEquipmentSlotType Slot = EEquipmentSlotType::Weapon_Primary_R;
+	TestTrue(TEXT("Bow fits the server's primary slot"), Fragment->CanEquipInSlot(Slot));
+	TestEqual(TEXT("Bow grants bow combat"), Fragment->WeaponType, ERPGGladiatorWeaponType::Bow);
+	const FGuid BowId(2,0,0,3);
+	const auto Bow = Record(TEXT("GameItem.Equipment.Weapon.Bow"), BowId, 9, 1, 0, 1, true, false, {}, ERPGItemContainerType::Equipment);
+	TestEqual(TEXT("Saved definition matches the UE asset"), Definition->GetPrimaryAssetId(), Bow.GetDefinitionId());
+	TestEqual(TEXT("Saved version matches the UE asset"), Definition->GetDefinitionVersion(), Bow.GetDefinitionVersion());
+	auto V = View();
+	if (!TestTrue(TEXT("Equipped bow projects into growth"), FRPGInventoryProjectionMapper::BuildInventorySnapshot(Owner(),
+		{Bow, Record(TEXT("GameItem.Material.Progression.Ore"), OreA, 0, 2, 0, 1, false)}, V.Items))) return false;
+	TestEqual(TEXT("Exactly one enhancement candidate"), RPGEquipmentGrowthUI::Choices(V, Now).Num(), 1);
+	const auto Upgrade = RPGEquipmentGrowthUI::Upgrade(V, BowId, Now);
+	TestTrue(TEXT("Bow +1 costs two ore"), Upgrade.bValid && Upgrade.OreCost == 2);
+	TestFalse(TEXT("Starter bow cannot be dismantled"), RPGEquipmentGrowthUI::Dismantle(V, BowId, Now).bValid);
+	auto Growth = Bow.GetState().GetEquipmentProgression();
+	FRPGEquipmentProgressionContribution Stats;
+	for (int32 Level = 0; Level <= 3; ++Level)
+	{
+		Growth.Level = Level;
+		TestTrue(TEXT("Valid growth applies"), RPGEquipmentProgression::TryCalculate(Bow.GetDefinitionId(), 1, Slot, Growth, Stats));
+		TestEqual(TEXT("Starter weapon uses the common attack curve"), Stats.Attack, 3.f * Level);
+	}
+	TestFalse(TEXT("Wrong slot fails"), RPGEquipmentProgression::TryCalculate(Bow.GetDefinitionId(), 1, EEquipmentSlotType::Chest, Growth, Stats));
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGEquipmentGrowthPreviewTest,"ProjectRPG.UI.EquipmentGrowth.PreviewAndStaleConfirmation",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
@@ -105,7 +143,7 @@ bool FRPGEquipmentGrowthWidgetTest::RunTest(const FString&)
 	auto* Viewport=NewObject<UGameViewportClient>(GEngine); Instance->GetWorldContext()->GameViewport=Viewport; Viewport->Init(*Instance->GetWorldContext(),Instance.Get(),false);
 	struct FRelease { UGameInstance* Instance; UGameViewportClient* Viewport; UWorld* World; ~FRelease(){ Instance->Shutdown(); Viewport->DetachViewportClient(); GEngine->DestroyWorldContext(World); World->DestroyWorld(false); } } Release{Instance.Get(),Viewport,World};
 	FString Error; auto* Player=Instance->CreateLocalPlayer(0,Error,false); if (!TestNotNull(TEXT("Local player"),Player)) return false;
-	auto* PC=World->SpawnActor<APlayerController>(); PC->SetPlayer(Player); World->AddController(PC);
+	auto* PC=World->SpawnActor<APlayerController>(); World->AddController(PC); PC->SetPlayer(Player);
 	TStrongObjectPtr<URPGOnlineLobbyWidget> Widget(CreateWidget<URPGOnlineLobbyWidget>(PC)); const auto Slate=Widget->TakeWidget();
 	TestNotNull(TEXT("Actual lobby menu has a growth entry"),Widget->Buttons.FindRef(TEXT("OpenEquipmentMenuButton")).Get());
 	auto* Panel=Widget->GetEquipmentGrowthWidget(); if (!TestNotNull(TEXT("Actual lobby has the native growth panel"),Panel)) return false;
@@ -172,6 +210,7 @@ bool FRPGEquipmentCraftPreviewTest::RunTest(const FString&)
 	const auto P=RPGEquipmentGrowthUI::Craft(V,Targets[0].Key,Now);
 	TestFalse(TEXT("Changing the output is a different intent"),P.HasSameIntent(RPGEquipmentGrowthUI::Craft(V,Targets[1].Key,Now)));
 	TestFalse(TEXT("Starting gear is not a craft target"),RPGEquipmentGrowthUI::Craft(V,TEXT("GameItem.Equipment.Progression.Starter.GreatSword"),Now).bValid);
+	TestFalse(TEXT("Starter bow is not a craft target"),RPGEquipmentGrowthUI::Craft(V,TEXT("GameItem.Equipment.Weapon.Bow"),Now).bValid);
 	TestFalse(TEXT("Seven tokens cannot prepare a craft"),RPGEquipmentGrowthUI::Craft(MakeView(1,false,2),Targets[0].Key,Now).bValid);
 	TestFalse(TEXT("Locked tokens are not usable"),RPGEquipmentGrowthUI::Craft(MakeView(1,true),Targets[0].Key,Now).bValid);
 	TestFalse(TEXT("Expired tokens are not usable"),RPGEquipmentGrowthUI::Craft(MakeView(1,false,3,Now-FTimespan::FromSeconds(1)),Targets[0].Key,Now).bValid);

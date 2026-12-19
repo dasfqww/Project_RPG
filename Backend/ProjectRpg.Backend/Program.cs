@@ -94,6 +94,13 @@ builder.Services.AddHttpClient<ISteamTicketValidator, SteamTicketValidator>(clie
 
 string storageProvider = builder.Configuration["Storage:Provider"]
     ?? throw new InvalidOperationException("Storage:Provider is required.");
+var characterCreation = CharacterCreationCatalog.Standard;
+if (builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalBowArcher"))
+{
+    if (!builder.Environment.IsDevelopment() || !string.Equals(storageProvider, "Memory", StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("Local BowArcher creation requires Development and Memory storage.");
+    characterCreation = CharacterCreationCatalog.LocalDevelopment;
+}
 if (string.Equals(storageProvider, "Postgres", StringComparison.OrdinalIgnoreCase))
 {
     string? configuredConnectionString =
@@ -352,7 +359,7 @@ app.MapGet("/api/character-creation-options", (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-store";
     AuthenticatedPrincipal principal = context.GetProjectRpgPrincipal();
     return principal.Kind == PrincipalKind.Player && principal.SteamId is not null
-        ? Results.Ok(CharacterCreationCatalog.Options) : Results.StatusCode(StatusCodes.Status403Forbidden);
+        ? Results.Ok(characterCreation.Options) : Results.StatusCode(StatusCodes.Status403Forbidden);
 });
 
 app.MapPost(
@@ -370,7 +377,7 @@ app.MapPost(
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        CharacterCreationRecipe? recipe = CharacterCreationCatalog.Resolve(request.ClassId);
+        CharacterCreationRecipe? recipe = characterCreation.Resolve(request.ClassId);
         if (recipe is null)
         {
             return Results.BadRequest(new { error = "unsupported_character_class" });

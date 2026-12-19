@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "Components/Button.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
@@ -341,6 +342,28 @@ bool FRPGOnlineLobbyWidgetTest::RunTest(const FString&)
 		Widget->bLoadingCreationOptions = true;
 		Widget->HandleCreationOptions({}, true);
 		TestTrue(TEXT("A valid empty catalog offers no fallback class"), !Widget->GetSelectedCreationClass());
+
+		FRPGCharacterCreationOption Archer;
+		Archer.ClassId = TEXT("RPGPlayerClassDefinition:BowArcher");
+		Archer.DisplayName = TEXT("궁수");
+		Archer.FamilyId = TEXT("Hunter");
+		Archer.FamilyName = TEXT("헌터");
+		const bool bLocalClass = URPGPlayerClassLoader::IsClassAvailableForCreation(TEXT("BowArcher"));
+		Widget->bLoadingCreationOptions = true;
+		Widget->HandleCreationOptions({Archer, Choice}, true);
+		TestEqual(TEXT("Only locally available server recipes are offered"), CreationClass->GetOptionCount(), bLocalClass ? 2 : 1);
+		if (bLocalClass)
+		{
+			TestFalse(TEXT("Adding a second job needs a deliberate selection"), Widget->GetSelectedCreationClass() != nullptr);
+			CreationClass->SetSelectedIndex(0);
+			TestTrue(TEXT("Hunter selection sends the stable archer ID"), Widget->GetSelectedCreationClass()
+				&& Widget->GetSelectedCreationClass()->ClassId == Archer.ClassId
+				&& CreationClass->GetSelectedOption() == TEXT("헌터 · 궁수"));
+		}
+		Widget->bLoadingCreationOptions = true;
+		Widget->HandleCreationOptions({Choice}, true);
+		TestTrue(TEXT("No local job survives a server withdrawal"), Widget->GetSelectedCreationClass()
+			&& Widget->GetSelectedCreationClass()->ClassId == Choice.ClassId);
 	}
 	for (auto* Action : Actions) TestFalse(TEXT("Teardown removes all click handlers"), Action->OnClicked.IsBound());
 	TestFalse(TEXT("Teardown removes difficulty handler"), DifficultyBox->OnSelectionChanged.IsBound());

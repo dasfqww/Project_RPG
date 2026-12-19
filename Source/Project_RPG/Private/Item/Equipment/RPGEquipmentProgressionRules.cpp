@@ -1,5 +1,27 @@
 #include "Item/Equipment/RPGEquipmentProgressionRules.h"
 
+TConstArrayView<RPGEquipmentProgression::FRecipe> RPGEquipmentProgression::GetRecipes()
+{
+	static constexpr FRecipe Recipes[] = {
+		{TEXT("GameItem.Equipment.Progression.Starter.GreatSword"), TEXT("시작 대검"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Weapon.Bow"), TEXT("시작 활"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Progression.Starter.Chest"), TEXT("시작 상의"), EEquipmentSlotType::Chest, false, 0, 0, 0, 40},
+		{TEXT("GameItem.Equipment.Progression.Starter.Gloves"), TEXT("시작 장갑"), EEquipmentSlotType::Hands, false, 0, 0, 2, 0},
+		{TEXT("GameItem.Equipment.Progression.Target.EnduranceGreatSword"), TEXT("인내 대검"), EEquipmentSlotType::Weapon_Primary_R, true, 10, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Progression.Target.CirculationGreatSword"), TEXT("순환 대검"), EEquipmentSlotType::Weapon_Primary_R, true, 10, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Progression.Target.Chest"), TEXT("목표 상의"), EEquipmentSlotType::Chest, true, 0, 100, 0, 40, 0, 5},
+		{TEXT("GameItem.Equipment.Progression.Target.Gloves"), TEXT("목표 장갑"), EEquipmentSlotType::Hands, true, 4, 0, 2, 0, 5, 0}
+	};
+	return MakeArrayView(Recipes);
+}
+
+const RPGEquipmentProgression::FRecipe* RPGEquipmentProgression::FindRecipe(const FString& DefinitionName)
+{
+	for (const FRecipe& Recipe : GetRecipes())
+		if (DefinitionName.Equals(Recipe.Name, ESearchCase::CaseSensitive)) return &Recipe;
+	return nullptr;
+}
+
 namespace
 {
 bool TryResolveContribution(const FPrimaryAssetId& Definition, const int32 Version,
@@ -10,37 +32,13 @@ bool TryResolveContribution(const FPrimaryAssetId& Definition, const int32 Versi
 	if (!Growth.IsSet()) return true;
 	if (!Growth.IsValid() || Definition.PrimaryAssetType != FPrimaryAssetType(TEXT("RPGItemDefinition"))
 		|| Version != 1) return false;
-	struct FRecipe
-	{
-		const TCHAR* Name;
-		EEquipmentSlotType Slot;
-		float Attack;
-		float Health;
-		float AttackStep;
-		float HealthStep;
-		float CooldownReductionPercent = 0.f;
-		float DamageReductionPercent = 0.f;
-	};
-	static const FRecipe Recipes[] = {
-		{TEXT("GameItem.Equipment.Progression.Starter.GreatSword"), EEquipmentSlotType::Weapon_Primary_R, 0, 0, 3, 0},
-		{TEXT("GameItem.Equipment.Progression.Starter.Chest"), EEquipmentSlotType::Chest, 0, 0, 0, 40},
-		{TEXT("GameItem.Equipment.Progression.Starter.Gloves"), EEquipmentSlotType::Hands, 0, 0, 2, 0},
-		{TEXT("GameItem.Equipment.Progression.Target.EnduranceGreatSword"), EEquipmentSlotType::Weapon_Primary_R, 10, 0, 3, 0},
-		{TEXT("GameItem.Equipment.Progression.Target.CirculationGreatSword"), EEquipmentSlotType::Weapon_Primary_R, 10, 0, 3, 0},
-		{TEXT("GameItem.Equipment.Progression.Target.Chest"), EEquipmentSlotType::Chest, 0, 100, 0, 40, 0, 5},
-		{TEXT("GameItem.Equipment.Progression.Target.Gloves"), EEquipmentSlotType::Hands, 4, 0, 2, 0, 5, 0}
-	};
-	for (const FRecipe& Recipe : Recipes)
-	{
-		if (!Definition.PrimaryAssetName.ToString().Equals(Recipe.Name, ESearchCase::CaseSensitive)) continue;
-		if (Slot.IsSet() && Slot.GetValue() != Recipe.Slot) return false;
-		Out.Attack = Recipe.Attack + Recipe.AttackStep * Growth.Level;
-		Out.MaximumHealth = Recipe.Health + Recipe.HealthStep * Growth.Level;
-		Out.CooldownReductionPercent = Recipe.CooldownReductionPercent;
-		Out.DamageReductionPercent = Recipe.DamageReductionPercent;
-		return true;
-	}
-	return false;
+	const auto* Recipe = RPGEquipmentProgression::FindRecipe(Definition.PrimaryAssetName.ToString());
+	if (!Recipe || (Slot.IsSet() && Slot.GetValue() != Recipe->Slot)) return false;
+	Out.Attack = Recipe->Attack + Recipe->AttackStep * Growth.Level;
+	Out.MaximumHealth = Recipe->Health + Recipe->HealthStep * Growth.Level;
+	Out.CooldownReductionPercent = Recipe->CooldownReductionPercent;
+	Out.DamageReductionPercent = Recipe->DamageReductionPercent;
+	return true;
 }
 }
 

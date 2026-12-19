@@ -3,6 +3,7 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
 #include "Controller/RPGPlayerController.h"
@@ -45,7 +46,7 @@ bool URPGIntroOpportunityObjectiveComponent::Eligible() const
         && IsValid(State) && !State->IsInactive() && State->HasAuthenticatedCharacter() && State->GetBackendConnectionGeneration() > 0
         && IsValid(PC) && PC->GetPawn() == Pawn && PC->PlayerState == State && State->GetOwner() == PC
         && !IsDungeonGameplayRevoked(PC) && Skills && Skills->GetSkillLoadState() == ERPGPlayerSkillLoadState::Ready
-        && !Skills->IsConfigurationMutable() && Class && Class->ClassId == FName(TEXT("GreatSwordWarrior"))
+        && !Skills->IsConfigurationMutable() && Class && FRPGClassTutorial::Find(Class->ClassId)
         && Web && Web->IsConfiguredForDungeonServer() && Web->GetConfiguredDungeonSessionId() == State->GetBackendDungeonSessionId()
         && !Mode->IsDungeonPartyMemberRevoked(State->GetBackendDungeonSessionId(), State->GetBackendCharacterId(), State->GetAuthenticatedSteamId())
         && FRPGApprovedHitContext(GetOwner(), GetOwner()).IsCurrent(GetOwner(), GetOwner());

@@ -94,6 +94,7 @@ void URPGBowBasicShotAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 		EndAbility(Handle, Info, Activation, true, true);
 		return;
 	}
+	bFired = false;
 	bReleaseConsumed = false;
 	auto* Task = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, ActiveMontage, Rate, NAME_None, true, 1.f, 0.f, true);
 	Task->OnCompleted.AddDynamic(this, &ThisClass::HandleCompleted);
@@ -145,6 +146,7 @@ void URPGBowBasicShotAbility::HandleRelease(FName NotifyName, const FBranchingPo
 	auto* Arrow = Pawn->GetWorld()->SpawnActorDeferred<ARPGBowArrowProjectile>(
 		ARPGBowArrowProjectile::StaticClass(), Transform, Pawn, Pawn, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!IsValid(Arrow)) return;
+	bFired = true;
 	Arrow->InitializeShot(*Pawn, *Weapon, CurrentSpecHandle, Spec);
 	Arrow->FinishSpawning(Transform);
 }

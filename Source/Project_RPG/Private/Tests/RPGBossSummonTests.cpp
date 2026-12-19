@@ -358,6 +358,14 @@ private:
 		Advance(.12f);
 		Test->TestFalse(TEXT("Successful cast releases the BT while summons persist"), Ability->IsActive());
 		Test->TestEqual(TEXT("Frozen plan survives authoring changes"), Registry->GetSummons().Num(), 2);
+		for (const auto& Record : Registry->GetSummons())
+		{
+			UAbilitySystemComponent* MemberASC = Record.Pawn->GetAbilitySystemComponent();
+			Test->TestFalse(TEXT("Startup is pending before streaming resumes"), Record.bInitialized);
+			Test->TestEqual(TEXT("In-flight attacks see invincibility during startup"),
+				MemberASC->GetTagCount(RPGGameplayTags::Shared_Status_Invincible), 1);
+			if (Record.Slot == 0) { MemberASC->AddLooseGameplayTag(RPGGameplayTags::Shared_Status_Invincible); }
+		}
 		Ability->SummonClass = ARPGBossStartupTestCharacter::StaticClass();
 		Ability->LocalSpawnOffsets = {FVector(200.f, 0.f, 0.f), FVector(200.f, 200.f, 0.f)};
 		Ability->SummonLifetime = 2.f;
@@ -417,6 +425,11 @@ private:
 			Test->TestTrue(TEXT("Encounter ownership and instigator retained"), Record.Pawn->GetOwner() == Source && Record.Pawn->GetInstigator() == Source);
 			Test->TestEqual(TEXT("Summon inherits source team"), CastChecked<AAIController>(Record.Controller.Get())->GetGenericTeamId().GetId(), SourceAI->GetGenericTeamId().GetId());
 			Test->TestTrue(TEXT("Summon cannot farm death drops"), Record.Pawn->AreDeathItemDropsSuppressed());
+			UAbilitySystemComponent* MemberASC = Record.Pawn->GetAbilitySystemComponent();
+			Test->TestTrue(TEXT("Health listener installed before exposure"), Record.HealthChangedHandle.IsValid());
+			Test->TestEqual(TEXT("Readiness releases only the startup count"),
+				MemberASC->GetTagCount(RPGGameplayTags::Shared_Status_Invincible), Record.Slot == 0 ? 1 : 0);
+			if (Record.Slot == 0) { MemberASC->RemoveLooseGameplayTag(RPGGameplayTags::Shared_Status_Invincible); }
 		}
 		Test->TestFalse(TEXT("Live summons consume shared capacity"), ASC->TryActivateAbility(Handle));
 		Ready[0].Pawn->GetAbilitySystemComponent()->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 0.f);

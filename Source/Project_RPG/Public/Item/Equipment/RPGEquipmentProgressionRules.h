@@ -16,6 +16,24 @@ struct PROJECT_RPG_API FRPGEquipmentProgressionContribution
 
 namespace RPGEquipmentProgression
 {
+	/** Exact FirstSlice identities shared by combat, inventory, settlement and lobby mutations. */
+	struct FRecipe
+	{
+		const TCHAR* Name;
+		const TCHAR* Label;
+		EEquipmentSlotType Slot;
+		bool bTarget;
+		float Attack;
+		float Health;
+		float AttackStep;
+		float HealthStep;
+		float CooldownReductionPercent = 0.f;
+		float DamageReductionPercent = 0.f;
+	};
+
+	PROJECT_RPG_API TConstArrayView<FRecipe> GetRecipes();
+	PROJECT_RPG_API const FRecipe* FindRecipe(const FString& DefinitionName);
+
 	// Missing state contributes zero, including legacy definitions. Explicit but
 	// unsupported definitions/versions/slots fail rather than silently applying.
 	PROJECT_RPG_API bool TryCalculate(const FPrimaryAssetId& Definition, int32 Version,

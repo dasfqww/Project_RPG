@@ -17,6 +17,13 @@ public sealed class CharacterProgressionProfile(
     private readonly int startingCount = skills.Count(skill => skill.RequiredMilestone == 0);
     private int MaxExperience => (skillPoints.Length - 1) * 100;
 
+    internal static CharacterProgressionProfile FirstSlice(string profileId, string classId, string? legacyClassId,
+        int identityMilestone, ImmutableArray<ProgressionSkillRule> skills) => new(
+        profileId, classId, legacyClassId,
+        skillPoints: [0, 3, 6, 9, 12, 14, 15, 16, 17, 18],
+        levelCosts: [0, 1, 2, 3, 5, 7, 9], refinementLevels: [4, 7],
+        identityMilestone: identityMilestone, skills: skills);
+
     internal bool Matches(CharacterProgressionState state, bool allowLegacy) =>
         state.ProfileId == ProfileId && (state.ClassId == ClassId ||
             (allowLegacy && legacyClassId is not null && state.ClassId == legacyClassId));

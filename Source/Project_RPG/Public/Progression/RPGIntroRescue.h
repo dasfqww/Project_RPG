@@ -23,6 +23,11 @@ struct FRPGIntroRescueProgress
     UPROPERTY() bool bContribution=false;
     UPROPERTY() bool bDefense=false;
     UPROPERTY() bool bEscaped=false;
+    float PiercingPracticeStagger(uint32 CurrentAttempt) const
+    {
+        return bActive && Attempt != 0 && Attempt == CurrentAttempt && Phase == ERPGRescuePhase::Contribution
+            && !bContribution ? 20.f : 0.f;
+    }
     bool IsComplete() const {return bActive&&Phase==ERPGRescuePhase::Complete&&bContribution&&bDefense&&bEscaped;}
 };
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRPGRescueChanged,const FRPGIntroRescueProgress&,Progress);
@@ -86,6 +91,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     ARPGIntroRescuePawn* GetSurvivor() const {return Survivor;}
     ARPGIntroRescuePawn* GetContributionTarget() const {return ContributionTarget;}
+    float GetPiercingPracticeStagger(const APawn* Source, const APawn* Target) const;
     ERPGRescuePhase GetPhase() const {return Phase;}
     bool IsCurrentThreat(const ARPGIntroRescuePawn* Pawn) const;
 protected:

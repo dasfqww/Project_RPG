@@ -32,7 +32,7 @@ public static class FirstSliceEquipmentCraftingPlanner
         command = Normalize(command);
         Require(FirstSliceEquipmentDefinitions.TryResolve(FirstSliceEquipmentDefinitions.DefinitionType,
             command.TargetDefinitionName, command.TargetDefinitionVersion, out var definition)
-            && IsTarget(definition.Model), "unsupported_craft_target");
+            && definition.IsTarget, "unsupported_craft_target");
         ItemOwnerRef owner = new(ItemOwnerType.Character, command.CharacterId.ToString("D"));
         List<ItemRecord> stacks = [];
         foreach (var expected in command.TokenStacks)
@@ -70,7 +70,7 @@ public static class FirstSliceEquipmentCraftingPlanner
         ItemOwnerRef owner = new(ItemOwnerType.Character, command.CharacterId.ToString("D"));
         (ItemRecord item, FirstSliceEquipmentDefinition definition) =
             FirstSliceEquipmentCommandPlanner.ReadEquipment(command.Equipment, owner, records, now);
-        Require(IsTarget(definition.Model), "starter_equipment_not_dismantlable");
+        Require(definition.IsTarget, "starter_equipment_not_dismantlable");
         Require(item.State.EquipmentProgression!.Level == 0, "enhanced_equipment_not_dismantlable");
         Require(item.Location.ContainerType == ItemContainerType.Equipment
             || DungeonRewardDeliveryPlanner.IsInventoryRecord(item, owner), "invalid_equipment_location");
@@ -79,9 +79,6 @@ public static class FirstSliceEquipmentCraftingPlanner
         return Deliver(command.RequestId, DismantleOperation, Fingerprint(command), owner, DismantleTokenReturn,
             records, [Mutation(Consume(item))], reward, FirstSliceEquipmentDefinitions.TokenMaximumStackSize);
     }
-
-    private static bool IsTarget(FirstSliceEquipmentModel model) => model is FirstSliceEquipmentModel.EnduranceGreatSword
-        or FirstSliceEquipmentModel.CirculationGreatSword or FirstSliceEquipmentModel.TargetChest or FirstSliceEquipmentModel.TargetGloves;
 
     private static ItemRecord Consume(ItemRecord item) => item with
     {

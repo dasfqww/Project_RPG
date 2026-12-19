@@ -3,16 +3,22 @@ namespace ProjectRpg.Backend.Domain;
 /// <summary>Explicit +0 first-slice creation recipe; never migrates existing items.</summary>
 public static class FirstSliceStarterEquipment
 {
-    public static IReadOnlyList<ItemRecord> Create(Guid characterId)
+    public static IReadOnlyList<ItemRecord> Create(Guid characterId) =>
+        Create(characterId, FirstSliceEquipmentModel.StarterGreatSword);
+
+    public static IReadOnlyList<ItemRecord> CreateBowArcher(Guid characterId) =>
+        Create(characterId, FirstSliceEquipmentModel.StarterBow);
+
+    private static IReadOnlyList<ItemRecord> Create(Guid characterId, FirstSliceEquipmentModel weapon)
     {
         if (characterId == Guid.Empty) throw new ArgumentException("A starter requires a character ID.", nameof(characterId));
         ItemOwnerRef owner = new(ItemOwnerType.Character, characterId.ToString("D"));
-        FirstSliceEquipmentModel[] models = [FirstSliceEquipmentModel.StarterGreatSword,
-            FirstSliceEquipmentModel.StarterChest, FirstSliceEquipmentModel.StarterGloves];
+        FirstSliceEquipmentModel[] models = [weapon, FirstSliceEquipmentModel.StarterChest, FirstSliceEquipmentModel.StarterGloves];
         List<ItemRecord> records = [];
         foreach (FirstSliceEquipmentModel model in models)
         {
-            FirstSliceEquipmentDefinition definition = FirstSliceEquipmentDefinitions.All.Single(entry => entry.Model == model);
+            FirstSliceEquipmentDefinition definition = FirstSliceEquipmentDefinitions.ForModel(model);
+            if (definition.IsTarget) throw new InvalidOperationException("Target gear cannot be granted at creation.");
             ItemRecord item = new(FirstSliceEquipmentDefinitions.DefinitionType, definition.DefinitionName,
                 FirstSliceEquipmentDefinitions.DefinitionVersion, owner,
                 new(ItemContainerType.Equipment, owner.OwnerId, definition.EquipmentSlotIndex),

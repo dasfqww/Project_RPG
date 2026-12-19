@@ -5,6 +5,7 @@
 #include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
 #include "Controller/RPGPlayerController.h"
@@ -44,7 +45,7 @@ bool URPGIntroRescueObjectives::IsReady() const
         &&M&&M->IsBackendDungeonDifficultyReady()&&M->GetConfirmedDungeonContentId()==TEXT("Progression.Intro3")&&M->GetCurrentGameDifficulty()==ERPGGameDifficulty::Normal
         &&IsValid(S)&&!S->IsInactive()&&S->HasAuthenticatedCharacter()&&S->GetBackendConnectionGeneration()>0&&IsValid(PC)&&PC->GetPawn()==P&&PC->PlayerState==S&&S->GetOwner()==PC
         &&M->HasConfirmedDungeonAdmission(S)&&!IsDungeonGameplayRevoked(PC)&&K&&K->GetSkillLoadState()==ERPGPlayerSkillLoadState::Ready&&!K->IsConfigurationMutable()
-        &&C&&C->ClassId==FName(TEXT("GreatSwordWarrior"))&&W&&W->IsConfiguredForDungeonServer()&&W->GetConfiguredDungeonSessionId()==S->GetBackendDungeonSessionId()
+        &&C&&FRPGClassTutorial::Find(C->ClassId)&&W&&W->IsConfiguredForDungeonServer()&&W->GetConfiguredDungeonSessionId()==S->GetBackendDungeonSessionId()
         &&!M->IsDungeonPartyMemberRevoked(S->GetBackendDungeonSessionId(),S->GetBackendCharacterId(),S->GetAuthenticatedSteamId())&&FRPGApprovedHitContext(GetOwner(),GetOwner()).IsCurrent(GetOwner(),GetOwner());
 }
 void URPGIntroRescueObjectives::Update(const FRPGIntroRescueProgress& Value)
@@ -117,6 +118,19 @@ void ARPGIntroRescueGameMode::SpawnWave(int32 Number)
     UE_LOG(LogTemp,Display,TEXT("INTRO3_WAVE Number=%d Attempt=%u"),Number,Attempt);
 }
 bool ARPGIntroRescueGameMode::IsCurrentThreat(const ARPGIntroRescuePawn* P) const{return Threats.Contains(P);}
+float ARPGIntroRescueGameMode::GetPiercingPracticeStagger(const APawn* Source, const APawn* Target) const
+{
+    if (bEnding || !HasAuthority() || Phase != ERPGRescuePhase::Contribution || !IsValid(Source) || !IsValid(Target)
+        || Target != ContributionTarget.Get() || ContributionTarget->GetPracticeRole() != ERPGRescueRole::Contribution
+        || !ContributionTarget->Living()) return 0.f;
+
+    const auto* Participant = Participants.FindByPredicate([Source](const FParticipant& P){ return P.Pawn.Get() == Source; });
+    const auto* Objectives = Participant ? Participant->Objectives.Get() : nullptr;
+    auto* Player = Participant ? Participant->Pawn.Get() : nullptr;
+    if (!Player || !Objectives || !Objectives->IsReady() || Participant->Scope != Scope(*Player)
+        || !Participant->Lifetime.IsCurrent(Player, Player)) return 0.f;
+    return Objectives->GetProgress().PiercingPracticeStagger(Attempt);
+}
 void ARPGIntroRescueGameMode::Tick(float Delta)
 {
     Super::Tick(Delta);if(bEnding||!HasAuthority()||!IsRunningDedicatedServer())return;const double Now=GetWorld()->GetTimeSeconds();
@@ -208,9 +222,11 @@ void URPGIntroRescueGuide::ShowCurrentProgress(const ARPGPlayerController&)
     Goals[0]->SetText(FText::Format(NSLOCTEXT("Intro3","Stagger","{0} 무력화 기여 {1}/100 · 파괴와 별개"),FText::FromString(V.bContribution?TEXT("[완료]"):TEXT("[진행]")),FText::AsNumber(V.Stagger)));
     Goals[1]->SetText(FText::FromString(V.bDefense?TEXT("[완료] 생존자 보호 · 45초/두 웨이브"):V.Phase==ERPGRescuePhase::Defense?TEXT("[진행] 생존자 보호 · 45초/두 웨이브"):TEXT("[대기] 생존자 보호 · 45초/두 웨이브")));
     Goals[2]->SetText(FText::FromString(V.bEscaped?TEXT("[완료] 같은 시도 생존 탈출"):TEXT("[대기] 방어 후 북동쪽 안전지점으로 이동")));
+    const auto* Tutorial=FRPGClassTutorial::ForGuide(P);
     if(V.Phase==ERPGRescuePhase::Failed)Hint->SetText(NSLOCTEXT("Intro3","Failed","보호 대상 또는 참가 상태를 잃었습니다. 같은 시도 묶음을 처음부터 다시 진행합니다."));
     else if(V.Phase==ERPGRescuePhase::Defense||V.Phase==ERPGRescuePhase::Escape)Hint->SetText(FText::Format(NSLOCTEXT("Intro3","Timer","남은 시간 {0}초 · 보호 대상 체력 {1}\n적을 제거한 뒤에도 방어 종료까지 지키세요. 안전지점 선점은 탈출로 인정하지 않습니다."),FText::AsNumber(FMath::CeilToInt(V.Remaining)),FText::AsNumber(V.SurvivorHealth)));
     else if(V.IsComplete())Hint->SetText(NSLOCTEXT("Intro3","Complete","같은 시도의 세 목표를 마쳤습니다. 안전지점에서 서버 정산 확정을 기다려 주세요."));
+    else if(Tutorial&&!Tutorial->ContributionHint.IsEmpty())Hint->SetText(Tutorial->ContributionHint);
     else Hint->SetText(NSLOCTEXT("Intro3","Contribution","앞의 표적에 차지·도약·회전 종료 타격을 적중해 무력화를 누적하세요. 피해량이나 부위 파괴로 대신하지 않습니다."));
     Card->SetVisibility(ESlateVisibility::HitTestInvisible);RefreshCompletionActions(V.IsComplete());
 }

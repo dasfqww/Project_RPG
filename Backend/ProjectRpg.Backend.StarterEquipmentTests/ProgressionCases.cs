@@ -12,13 +12,13 @@ internal static class ProgressionCases
         await game.UpsertAccountAsync(new(steam, steam, false, false), now, default);
         GameCharacter character = await game.CreateCharacterAsync(steam, "ProgressionHero", now, default);
         Guid id = character.CharacterId;
-        async Task<CharacterProgressionState> Read() =>
-            await game.LoadProgressionAsync(id, now, default) ?? throw new Exception("Missing new-character progression.");
+        async Task<CharacterProgressionState> Read(Guid? target = null) =>
+            await game.LoadProgressionAsync(target ?? id, now, default) ?? throw new Exception("Missing new-character progression.");
 
-        async Task<DungeonSession> Start(string dungeon, string difficulty = "Normal")
+        async Task<DungeonSession> Start(string dungeon, string difficulty = "Normal", Guid? target = null)
         {
             now = now.AddSeconds(10);
-            DungeonSession session = await game.CreateDungeonSessionAsync(steam, id, dungeon, difficulty, now, now.AddHours(1), default);
+            DungeonSession session = await game.CreateDungeonSessionAsync(steam, target ?? id, dungeon, difficulty, now, now.AddHours(1), default);
             await game.AssignDungeonServerAsync(session.DungeonSessionId, server, "127.0.0.1:7777", now, now.AddHours(1), default);
             return await game.StartDungeonSessionAsync(session.DungeonSessionId, server, now, now.AddHours(1), default);
         }
@@ -31,9 +31,10 @@ internal static class ProgressionCases
                 ?.DungeonSessionId == session.DungeonSessionId, "Worker must claim the expected settlement.");
         }
 
-        async Task Clear(string dungeon, string difficulty = "Normal", string version = FirstSliceProgression.RewardVersion)
+        async Task Clear(string dungeon, string difficulty = "Normal", string version = FirstSliceProgression.RewardVersion,
+            Guid? target = null)
         {
-            DungeonSession session = await Start(dungeon, difficulty);
+            DungeonSession session = await Start(dungeon, difficulty, target);
             await Queue(session, version);
             await game.CompleteDungeonRewardSettlementAsync(session.DungeonSessionId, worker, now, default);
         }
@@ -204,6 +205,52 @@ internal static class ProgressionCases
         Require(outcomes.Count(success => success) == 1 && (await Read()).Revision == expected + 1,
             "Concurrent updates to one revision must have exactly one winner.");
         Require((await Read()).SkillSlots.SequenceEqual(slots), "All eight skills must survive saving and reloading.");
+
+        var local = CharacterCreationCatalog.LocalDevelopment;
+        var recipe = local.Resolve(BowArcherProgression.ClassId) ?? throw new InvalidOperationException("Missing local archer.");
+        Require(local.Options.Single(option => option.ClassId == recipe.Option.ClassId) is { FamilyId: "Hunter", FamilyName: "헌터" }
+            && local.Resolve(null) == CharacterCreationCatalog.Default && local.Resolve(FirstSliceProgression.LegacyClassId) is null
+            && CharacterCreationCatalog.Standard.Resolve(recipe.Option.ClassId) is null,
+            "Local archer creation must not change the standard menu or legacy default.");
+        Guid bow = (await game.CreateCharacterAsync(steam, "ArcherHero", now, default, recipe)).CharacterId;
+        var archer = await Read(bow);
+        string[] initial = [BowArcherProgression.RetreatShot, BowArcherProgression.RapidShot, "", "", "", "", "", ""];
+        Require(archer.ClassId == BowArcherProgression.ClassId && archer.ProfileId == BowArcherProgression.ProfileId
+            && archer.Skills.Count == 2 && !FirstSliceProgression.IdentityUnlocked(archer)
+            && archer.SkillSlots.SequenceEqual(initial) && FirstSliceProgression.TotalSP(archer) == 0,
+            "An archer must start with only Retreat Shot and Rapid Shot.");
+        await Clear(FirstSliceProgression.Training, target: bow);
+        archer = await Read(bow);
+        Require(FirstSliceProgression.IdentityUnlocked(archer) && FirstSliceProgression.TotalSP(archer) == 3
+            && archer.Skills.Count == 3 && archer.Skills[2].SkillTag == BowArcherProgression.PiercingShot
+            && archer.SkillSlots.SequenceEqual(initial), "Training must unlock Focus Aim and unslotted Piercing Shot.");
+        await Clear(FirstSliceProgression.Intro1, target: bow);
+        archer = await Read(bow);
+        Require(archer.Skills.Count == 4 && archer.Skills[3].SkillTag == BowArcherProgression.SnareTrap
+            && archer.SkillSlots.SequenceEqual(initial), "Intro 1 must unlock unslotted Snare Trap.");
+        var bowCommand = new SkillConfigurationCommand(Guid.NewGuid(), archer.Revision,
+            archer.Skills.Select(skill => skill.SkillTag == BowArcherProgression.PiercingShot ? skill with { Level = 4 } : skill).ToArray(),
+            [.. archer.Skills.Select(skill => skill.SkillTag), "", "", "", ""]);
+        await Reject(() => game.CommitSkillConfigurationAsync(bow, steam, bowCommand with
+        {
+            Skills = [new(FirstSliceProgression.Charge, 1, ["", ""]), .. archer.Skills.Skip(1)]
+        }, now, default), "invalid_acquired_skills");
+        await Reject(() => game.CommitSkillConfigurationAsync(bow, steam, bowCommand with
+        {
+            Skills = [.. archer.Skills.Take(2), new(BowArcherProgression.PiercingShot, 4, ["FullCharge", ""]), archer.Skills[3]]
+        }, now, default), "invalid_tripod_selection");
+        var bowSaved = await game.CommitSkillConfigurationAsync(bow, steam, bowCommand, now, default);
+        foreach (string dungeon in new[] { FirstSliceProgression.Intro2, FirstSliceProgression.Intro3, FirstSliceProgression.Boss })
+        {
+            Require(FirstSliceProgression.CanEnter(archer, dungeon, "Normal"), "Expected archer progression prerequisite.");
+            await Clear(dungeon, target: bow);
+            archer = await Read(bow);
+        }
+        Require(archer.Experience == 500 && archer.Skills.Count == 4 && FirstSliceProgression.UsedSP(archer) == 3
+            && archer.SkillSlots.SequenceEqual(bowCommand.SkillSlots) && archer.Revision == bowSaved.Revision + 3
+            && (await game.GetStoredProgressionSummariesAsync(steam, default))[bow].ClassId == archer.ClassId
+            && (await Read()).SkillSlots.SequenceEqual(slots),
+            "Archer growth must preserve SP and slots through the boss without awarding sword skills or changing a sibling.");
         Console.WriteLine("CharacterProgression: creation, settlement authority/deduplication, unlocks, save ownership, SP/tripods/slots, replay, failure, cap and concurrent revision checks passed.");
     }
 

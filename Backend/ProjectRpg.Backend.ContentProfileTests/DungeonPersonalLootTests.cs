@@ -19,7 +19,7 @@ internal static class DungeonPersonalLootTests
             ItemBindState.CharacterBound, 0, 0, [], [], 999),
         new("RPGItemDefinition", FirstSliceEquipmentDefinitions.TokenDefinitionName, 1, 2,
             ItemBindState.CharacterBound, 0, 0, [], [], 999),
-        .. FirstSliceEquipmentDefinitions.All.Skip(3).Select(entry => new DungeonItemReward(
+        .. FirstSliceEquipmentDefinitions.All.Where(entry => entry.IsTarget).Select(entry => new DungeonItemReward(
             "RPGItemDefinition", entry.DefinitionName, 1, 1, ItemBindState.CharacterBound,
             0, 0, [], [], 1, FirstSliceEquipmentProgression.Create(), weight))
     ];
@@ -220,9 +220,11 @@ internal static class DungeonPersonalLootTests
             new(ItemBindState.CharacterBound, new(0, 0), null, "PersonalLootFixture", false));
         var occupied = (await Records(leader)).Where(record => record.Location.ContainerType == ItemContainerType.Inventory)
             .Select(record => record.Location.SlotIndex).ToHashSet();
-        await Seed(leader, Enumerable.Range(0, 80).Where(slot => !occupied.Contains(slot))
-            .Select(slot => Fixture(leader, "PersonalLoot.Block", slot, 1)));
-        var openSlots = Enumerable.Range(0, 80).Except((await Records(characters[1]))
+        string[] fillers = ["GameItem.Equipment.Block", "GameItem.Consume.Block", "GameItem.Material.Block"];
+        await Seed(leader, Enumerable.Range(0, InventoryBagLayout.TotalSlots).Where(slot => !occupied.Contains(slot))
+            .Select(slot => Fixture(leader, fillers[slot / InventoryBagLayout.SlotsPerTab], slot, 1)));
+        int materialStart = InventoryBagLayout.Tab(FirstSliceEquipmentDefinitions.OreDefinitionName) * InventoryBagLayout.SlotsPerTab;
+        var openSlots = Enumerable.Range(materialStart, InventoryBagLayout.SlotsPerTab).Except((await Records(characters[1]))
             .Where(record => record.Location.ContainerType == ItemContainerType.Inventory).Select(record => record.Location.SlotIndex)).Take(2).ToArray();
         await Seed(characters[1], [Fixture(characters[1], FirstSliceEquipmentDefinitions.OreDefinitionName, openSlots[0], 996),
             Fixture(characters[1], FirstSliceEquipmentDefinitions.TokenDefinitionName, openSlots[1], 998)]);

@@ -3,16 +3,7 @@
 #define LOCTEXT_NAMESPACE "RPGEquipmentGrowth"
 namespace
 {
-	struct FRecipe { const TCHAR* Name; const TCHAR* Label; EEquipmentSlotType Slot; };
-	const FRecipe Recipes[] = {
-		{TEXT("Starter.GreatSword"), TEXT("시작 대검"), EEquipmentSlotType::Weapon_Primary_R},
-		{TEXT("Starter.Chest"), TEXT("시작 상의"), EEquipmentSlotType::Chest},
-		{TEXT("Starter.Gloves"), TEXT("시작 장갑"), EEquipmentSlotType::Hands},
-		{TEXT("Target.EnduranceGreatSword"), TEXT("인내 대검"), EEquipmentSlotType::Weapon_Primary_R},
-		{TEXT("Target.CirculationGreatSword"), TEXT("순환 대검"), EEquipmentSlotType::Weapon_Primary_R},
-		{TEXT("Target.Chest"), TEXT("목표 상의"), EEquipmentSlotType::Chest},
-		{TEXT("Target.Gloves"), TEXT("목표 장갑"), EEquipmentSlotType::Hands}
-	};
+	using RPGEquipmentProgression::FRecipe;
 	bool Active(const FRPGInventoryProjectionEntry& Item, FDateTime Now)
 	{
 		return Item.GetItemId().IsValid() && Item.GetRevision() > 0 && Item.GetQuantity() > 0
@@ -24,10 +15,9 @@ namespace
 		if (!Active(Item, Now) || Item.GetQuantity() != 1 || Item.GetDefinitionVersion() != 1
 			|| Item.GetDefinitionId().PrimaryAssetType != FPrimaryAssetType(TEXT("RPGItemDefinition"))
 			|| !Item.GetEquipmentProgression().IsSet() || !Item.GetEquipmentProgression().IsValid()) return nullptr;
-		for (const auto& Row : Recipes)
-			if (Item.GetDefinitionId().PrimaryAssetName.ToString().Equals(FString(TEXT("GameItem.Equipment.Progression.")) + Row.Name, ESearchCase::CaseSensitive)
-				&& (Item.GetContainerType() == ERPGItemContainerType::Inventory
-					|| (Item.GetContainerType() == ERPGItemContainerType::Equipment && Item.GetSlotIndex() == static_cast<int32>(Row.Slot)))) return &Row;
+		const auto* Row = RPGEquipmentProgression::FindRecipe(Item.GetDefinitionId().PrimaryAssetName.ToString());
+		if (Row && (Item.GetContainerType() == ERPGItemContainerType::Inventory
+			|| (Item.GetContainerType() == ERPGItemContainerType::Equipment && Item.GetSlotIndex() == static_cast<int32>(Row->Slot)))) return Row;
 		return nullptr;
 	}
 	bool Unique(const FRPGEquipmentMutationView& View)
@@ -133,9 +123,9 @@ FRPGEquipmentGrowthPreview RPGEquipmentGrowthUI::Transfer(const FRPGEquipmentMut
 TArray<TPair<FString,FText>> RPGEquipmentGrowthUI::CraftTargets()
 {
 	TArray<TPair<FString,FText>> Result;
-	for (const auto& Row : Recipes)
-		if (FString(Row.Name).StartsWith(TEXT("Target."),ESearchCase::CaseSensitive))
-			Result.Emplace(FString(TEXT("GameItem.Equipment.Progression."))+Row.Name,FText::FromString(Row.Label));
+	for (const auto& Row : RPGEquipmentProgression::GetRecipes())
+		if (Row.bTarget)
+			Result.Emplace(FString(Row.Name),FText::FromString(Row.Label));
 	return Result;
 }
 
@@ -169,7 +159,7 @@ FRPGEquipmentGrowthPreview RPGEquipmentGrowthUI::Dismantle(const FRPGEquipmentMu
 {
 	if (!CanStartNew(View) || !Unique(View)) return Invalid(LOCTEXT("ReadFirst","최신 장비를 읽고 이전 작업의 결과를 확인하세요."));
 	const auto* Item=Find(View,Id); const auto* Row=Item ? Recipe(*Item,Now) : nullptr;
-	if (!Row || !FString(Row->Name).StartsWith(TEXT("Target."),ESearchCase::CaseSensitive) || Item->GetEquipmentProgression().Level!=0)
+	if (!Row || !Row->bTarget || Item->GetEquipmentProgression().Level!=0)
 		return Invalid(LOCTEXT("DismantleTarget","분해할 +0 목표 장비를 선택하세요. 시작 장비와 강화된 장비는 분해할 수 없습니다."));
 	FRPGEquipmentGrowthPreview Result; Result.bValid=true; Result.Operation=ERPGEquipmentMutationOperation::Dismantle; Result.Source=Expect(*Item);
 	Result.Text=FText::Format(LOCTEXT("DismantlePreview","{0} +0 장비 1개 소모 → 증표 1개 획득\n분해한 장비와 고유 효과는 사라지며 되돌릴 수 없습니다.\n{1}\n증표는 가방 우선 지급, 가방이 가득 차면 우편 지급합니다."),

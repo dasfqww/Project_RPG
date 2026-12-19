@@ -14,14 +14,15 @@ internal static class FirstSliceStarterCases
         [4] = "GameItem.Equipment.Progression.Starter.Gloves"
     };
 
-    internal static void Verify(IReadOnlyList<ItemRecord> records, Guid character)
+    internal static void Verify(IReadOnlyList<ItemRecord> records, Guid character, string? weapon = null)
     {
         Require(records.Count == 3 && records.Select(x => x.ItemId).Distinct().Count() == 3
             && records.Select(x => x.Location.SlotIndex).Distinct().Count() == 3, "Three independent starter items required.");
         string owner = character.ToString("D");
         foreach (ItemRecord item in records)
         {
-            Require(Expected.TryGetValue(item.Location.SlotIndex, out string? name) && item.DefinitionName == name
+            Require(Expected.TryGetValue(item.Location.SlotIndex, out string? name)
+                && item.DefinitionName == (item.Location.SlotIndex == 9 ? weapon ?? name : name)
                 && item.DefinitionType == "RPGItemDefinition" && item.DefinitionVersion == 1
                 && item.Owner == new ItemOwnerRef(ItemOwnerType.Character, owner)
                 && item.Location.ContainerType == ItemContainerType.Equipment && item.Location.ContainerId == owner
@@ -216,6 +217,20 @@ internal static class FirstSliceStarterCases
         Require(customGrowth is not null && customGrowth.SkillSlots.SequenceEqual(Enumerable.Repeat("", 8)) && customItems.Count == 0,
             "The repository must use the selected recipe for both skill slots and equipment.");
         groups.Add("selected_recipe_controls_progression_and_equipment_in_both_providers");
+
+        var archerRecipe = CharacterCreationCatalog.LocalDevelopment.Resolve(BowArcherProgression.ClassId)
+            ?? throw new InvalidOperationException("Missing local archer recipe.");
+        var archer = await game.CreateCharacterAsync(steam, "Archer" + suffix, now, default, archerRecipe);
+        var archerOwner = new ItemOwnerRef(ItemOwnerType.Character, archer.CharacterId.ToString("D"));
+        var archerItems = await items.FindByOwnerAsync(archerOwner, false, 100, default);
+        Verify(archerItems, archer.CharacterId, "GameItem.Equipment.Weapon.Bow");
+        Require((await growth.LoadProgressionAsync(archer.CharacterId, now, default))?.ClassId == BowArcherProgression.ClassId,
+            "Bow equipment and the character's progression must belong to the same job.");
+        foreach (var item in archerItems)
+            Require(JsonSerializer.Serialize(await items.FindAsync(item.ItemId, default)) == JsonSerializer.Serialize(item),
+                "Restoring archer growth changed or re-granted a starter.");
+        Verify(await items.FindByOwnerAsync(new(ItemOwnerType.Character, second.CharacterId.ToString("D")), false, 100, default), second.CharacterId);
+        groups.Add("archer_equipped_bow_common_armor_and_sibling_greatsword_isolation");
     }
 
     private static void Require(bool condition, string message)

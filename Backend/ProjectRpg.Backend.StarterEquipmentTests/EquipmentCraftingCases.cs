@@ -10,6 +10,7 @@ internal static class EquipmentCraftingCases
     internal sealed record CraftFixture(string Steam, GameCharacter Character, ItemOwnerRef Owner, ItemRecord Token);
     internal const string Target = "GameItem.Equipment.Progression.Target.Chest";
     internal static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+    private static readonly int TokenStart = InventoryBagLayout.Tab(FirstSliceEquipmentDefinitions.TokenDefinitionName) * InventoryBagLayout.SlotsPerTab;
 
     public static async Task RunAsync(bool postgres)
     {
@@ -49,7 +50,9 @@ internal static class EquipmentCraftingCases
 
     private static async Task StoreCases(IGameRepository game, IItemRepository items, IEquipmentProgressionRepository equipment, List<string> groups)
     {
-        foreach (string target in FirstSliceEquipmentDefinitions.All.Skip(3).Select(x => x.DefinitionName))
+        var targets = FirstSliceEquipmentDefinitions.All.Where(x => x.IsTarget).ToArray();
+        Require(targets.Length == 4, "Only the original four targets are craftable.");
+        foreach (string target in targets.Select(x => x.DefinitionName))
         {
             CraftFixture f = await NewFixture(game, items);
             var craft = Craft(f) with { TargetDefinitionName = target };
@@ -66,7 +69,7 @@ internal static class EquipmentCraftingCases
             ItemRecord token = removed.Records.Single(x => x.LifecycleState == ItemLifecycleState.Active);
             Require(removed.Status == ItemRepositoryCommitStatus.Committed && removed.AffectedQuantity == 1
                 && token.DefinitionName == FirstSliceEquipmentDefinitions.TokenDefinitionName && token.State.Quantity == 1
-                && token.State.EquipmentProgression is null && token.Location.SlotIndex == 0
+                && token.State.EquipmentProgression is null && token.Location == new ItemLocation(ItemContainerType.Inventory, f.Owner.OwnerId, TokenStart)
                 && (await items.FindAsync(gear.ItemId, default))!.LifecycleState == ItemLifecycleState.Consumed, "Dismantle did not consume gear and return one token.");
             Require((await equipment.DismantleEquipmentAsync(f.Steam, dismantle, Now, default)).Status == ItemRepositoryCommitStatus.AlreadyCommitted, "Dismantle replay charged again.");
             await game.CreateDungeonSessionAsync(f.Steam, f.Character.CharacterId, "CraftFixture", "Normal", Now, Now.AddHours(1), default);
@@ -78,7 +81,7 @@ internal static class EquipmentCraftingCases
         groups.Add("four_exact_targets_atomic_craft_dismantle_and_receipt_before_current_state_lease");
 
         CraftFixture multi = await NewFixture(game, items, 4);
-        ItemRecord second = (await Seed(items, multi.Owner, [Make(multi.Owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, 1, 4)]))[0];
+        ItemRecord second = (await Seed(items, multi.Owner, [Make(multi.Owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, TokenStart + 1, 4)]))[0];
         var multiCommand = Craft(multi) with { TokenStacks = [new(second.ItemId, second.Revision), new(multi.Token.ItemId, multi.Token.Revision)] };
         Require((await equipment.CraftEquipmentAsync(multi.Steam, multiCommand, Now, default)).Status == ItemRepositoryCommitStatus.Committed, "Split token cost failed.");
         Require((await equipment.CraftEquipmentAsync(multi.Steam, multiCommand with { TokenStacks = multiCommand.TokenStacks.Reverse().ToArray() }, Now, default)).Status == ItemRepositoryCommitStatus.AlreadyCommitted, "Token ordering changed idempotency.");
@@ -96,20 +99,23 @@ internal static class EquipmentCraftingCases
             && await items.TryGetCommitResultAsync(winners[0] ? b.RequestId : a.RequestId, default) is null, "Concurrent craft duplicated output or stored losing receipt.");
         groups.Add("concurrent_same_tokens_exactly_one_output_and_no_loser_receipt");
 
+        foreach (bool legacyTokenSlot in new[] { false, true })
         foreach (int count in new[] { 8, 9 })
         {
-            CraftFixture full = await NewFixture(game, items, count);
-            await Fill(items, full, 1);
+            CraftFixture full = await NewFixture(game, items, count, legacyTokenSlot);
+            await FillTab(items, full, "GameItem.Equipment.CraftFixture");
             var output = (await equipment.CraftEquipmentAsync(full.Steam, Craft(full), Now, default)).Records.Single(x => x.DefinitionName == Target);
-            Require(output.Location.ContainerType == (count == 8 ? ItemContainerType.Inventory : ItemContainerType.Mail)
-                && (count != 8 || output.Location.SlotIndex == 0), "Delivery ignored consumed-token free slot/full bag.");
+            // Only consumption of a legacy stack in the equipment tab frees an equipment slot.
+            Require(legacyTokenSlot && count == 8
+                ? output.Location == new ItemLocation(ItemContainerType.Inventory, full.Owner.OwnerId, 0)
+                : output.Location.ContainerType == ItemContainerType.Mail, "Delivery ignored consumed-token free slot/full bag.");
         }
         groups.Add("full_inventory_reuses_consumed_stack_slot_or_falls_back_to_mail");
 
         foreach (int tokenCount in new[] { 998, 999 })
         {
             CraftFixture full = await NewFixture(game, items, tokenCount);
-            await Fill(items, full, 1);
+            await FillTab(items, full, "GameItem.Material.CraftFixture");
             ItemRecord gear = Make(full.Owner, Target, 1, 1, true) with { Location = new(ItemContainerType.Equipment, full.Owner.OwnerId, 1) };
             // Creation now equips a starter chest. Preserve it in fixture mail before
             // placing the target used by this equipped-dismantle regression.
@@ -142,7 +148,7 @@ internal static class EquipmentCraftingCases
     private static void DomainRejections(List<string> groups)
     {
         Guid character = Guid.NewGuid(); ItemOwnerRef owner = new(ItemOwnerType.Character, character.ToString("D"));
-        ItemRecord token = Make(owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, 0, 8) with { Revision = 1 };
+        ItemRecord token = Make(owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, TokenStart, 8) with { Revision = 1 };
         var craft = new FirstSliceEquipmentCraftCommand(Guid.NewGuid(), character, 1, Target, 1, [new(token.ItemId, 1)]);
         void RefuseCraft(ItemRecord record, string code, FirstSliceEquipmentCraftCommand? command = null) => Refuse(() => FirstSliceEquipmentCraftingPlanner.PlanCraft(command ?? craft, new Dictionary<Guid, ItemRecord> { [record.ItemId] = record }, Guid.NewGuid(), Now), code);
         RefuseCraft(token with { Metadata = token.Metadata with { IsLocked = true } }, "item_locked");
@@ -151,15 +157,17 @@ internal static class EquipmentCraftingCases
         RefuseCraft(token with { Revision = 2 }, "item_revision_conflict");
         RefuseCraft(token with { Location = token.Location with { ContainerType = ItemContainerType.Mail } }, "invalid_token_stack");
         RefuseCraft(token with { Location = token.Location with { ContainerType = ItemContainerType.CharacterStorage } }, "invalid_token_stack");
-        RefuseCraft(token with { Location = token.Location with { SlotIndex = 80 } }, "invalid_token_stack");
+        RefuseCraft(token with { Location = token.Location with { SlotIndex = InventoryBagLayout.TotalSlots } }, "invalid_token_stack");
         RefuseCraft(token with { DefinitionName = FirstSliceEquipmentDefinitions.OreDefinitionName }, "unsupported_token_definition");
         RefuseCraft(token, "unsupported_craft_target", craft with { TargetDefinitionName = FirstSliceEquipmentDefinitions.All[0].DefinitionName });
+        RefuseCraft(token, "unsupported_craft_target", craft with { TargetDefinitionName = "GameItem.Equipment.Weapon.Bow" });
         RefuseCraft(token, "unsupported_craft_target", craft with { TargetDefinitionVersion = 2 });
         RefuseCraft(token, "duplicate_item_id", craft with { TokenStacks = [new(token.ItemId, 1), new(token.ItemId, 1)] });
         ItemRecord gear = Make(owner, Target, 3, 1, true) with { Revision = 1 };
         void RefuseGear(ItemRecord record, string code, int level = 0) => Refuse(() => FirstSliceEquipmentCraftingPlanner.PlanDismantle(
             new(Guid.NewGuid(), character, 1, new(record.ItemId, 1, level)), new Dictionary<Guid, ItemRecord> { [record.ItemId] = record }, Guid.NewGuid(), Now), code);
         RefuseGear(gear with { DefinitionName = FirstSliceEquipmentDefinitions.All[1].DefinitionName }, "starter_equipment_not_dismantlable");
+        RefuseGear(gear with { DefinitionName = "GameItem.Equipment.Weapon.Bow" }, "starter_equipment_not_dismantlable");
         RefuseGear(gear with { State = gear.State with { EquipmentProgression = FirstSliceEquipmentProgression.Create() with { Level = 1 } } }, "enhanced_equipment_not_dismantlable", 1);
         RefuseGear(gear with { State = gear.State with { EquipmentProgression = null } }, "equipment_not_initialized");
         RefuseGear(gear with { DefinitionName = StarterEquipment.DefinitionName }, "unsupported_equipment_definition");
@@ -197,13 +205,13 @@ internal static class EquipmentCraftingCases
         groups.Add("postgres_receipt_failure_rolls_back_tokens_output_and_retries_atomically");
     }
 
-    internal static async Task<CraftFixture> NewFixture(IGameRepository game, IItemRepository items, int tokens = 8)
+    internal static async Task<CraftFixture> NewFixture(IGameRepository game, IItemRepository items, int tokens = 8, bool legacyTokenSlot = false)
     {
         string suffix = Guid.NewGuid().ToString("N")[..10]; string steam = "craft-" + suffix;
         await game.UpsertAccountAsync(new(steam, steam, false, false), Now, default);
         GameCharacter character = await game.CreateCharacterAsync(steam, "Craft" + suffix, Now, default);
         ItemOwnerRef owner = new(ItemOwnerType.Character, character.CharacterId.ToString("D"));
-        ItemRecord token = (await Seed(items, owner, [Make(owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, 0, tokens)]))[0];
+        ItemRecord token = (await Seed(items, owner, [Make(owner, FirstSliceEquipmentDefinitions.TokenDefinitionName, legacyTokenSlot ? 0 : TokenStart, tokens)]))[0];
         return new(steam, character, owner, token);
     }
     internal static ItemRecord Make(ItemOwnerRef owner, string name, int slot, int count, bool gear = false) => new("RPGItemDefinition", name, 1, owner,
@@ -217,10 +225,11 @@ internal static class EquipmentCraftingCases
         var result = await items.CommitAsync(new(Guid.NewGuid(), "CraftFixture", "owned-server-fixture", owner, 0, records.Select(x => new ItemRecordMutation(0, x)).ToArray()), Now, default);
         Require(result.Status == ItemRepositoryCommitStatus.Committed, "Craft fixture seed failed: " + result.Status); return result.Records;
     }
-    private static async Task Fill(IItemRepository items, CraftFixture f, int start)
+    private static async Task FillTab(IItemRepository items, CraftFixture f, string definitionName)
     {
-        foreach (int[] slots in Enumerable.Range(start, 80 - start).Chunk(16))
-            await Seed(items, f.Owner, slots.Select(slot => Make(f.Owner, "GameItem.CraftFixture.Filler", slot, 1)).ToArray());
+        int start = InventoryBagLayout.Tab(definitionName) * InventoryBagLayout.SlotsPerTab;
+        foreach (int[] slots in Enumerable.Range(start, InventoryBagLayout.SlotsPerTab).Where(i => i != f.Token.Location.SlotIndex).Chunk(16))
+            await Seed(items, f.Owner, slots.Select(slot => Make(f.Owner, definitionName, slot, 1)).ToArray());
     }
     private static void Refuse(Action action, string code)
     {

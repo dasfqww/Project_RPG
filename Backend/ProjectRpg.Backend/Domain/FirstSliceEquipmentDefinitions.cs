@@ -1,7 +1,16 @@
 namespace ProjectRpg.Backend.Domain;
 
 public sealed record FirstSliceEquipmentDefinition(
-    string DefinitionName, FirstSliceEquipmentModel Model, int EquipmentSlotIndex);
+    string DefinitionName, FirstSliceEquipmentModel Model, FirstSliceEquipmentSlot Slot, bool IsTarget = false)
+{
+    public int EquipmentSlotIndex => Slot switch
+    {
+        FirstSliceEquipmentSlot.Weapon => 9,
+        FirstSliceEquipmentSlot.Chest => 1,
+        FirstSliceEquipmentSlot.Gloves => 4,
+        _ => throw new InvalidOperationException("Unsupported equipment slot.")
+    };
+}
 
 /// <summary>Exact authored identities, not prefix/category inference or legacy migration.</summary>
 public static class FirstSliceEquipmentDefinitions
@@ -16,14 +25,22 @@ public static class FirstSliceEquipmentDefinitions
     public static IReadOnlyList<FirstSliceEquipmentDefinition> All { get; } = Array.AsReadOnly(
         new FirstSliceEquipmentDefinition[]
         {
-            new("GameItem.Equipment.Progression.Starter.GreatSword", FirstSliceEquipmentModel.StarterGreatSword, 9),
-            new("GameItem.Equipment.Progression.Starter.Chest", FirstSliceEquipmentModel.StarterChest, 1),
-            new("GameItem.Equipment.Progression.Starter.Gloves", FirstSliceEquipmentModel.StarterGloves, 4),
-            new("GameItem.Equipment.Progression.Target.EnduranceGreatSword", FirstSliceEquipmentModel.EnduranceGreatSword, 9),
-            new("GameItem.Equipment.Progression.Target.CirculationGreatSword", FirstSliceEquipmentModel.CirculationGreatSword, 9),
-            new("GameItem.Equipment.Progression.Target.Chest", FirstSliceEquipmentModel.TargetChest, 1),
-            new("GameItem.Equipment.Progression.Target.Gloves", FirstSliceEquipmentModel.TargetGloves, 4)
+            new("GameItem.Equipment.Progression.Starter.GreatSword", FirstSliceEquipmentModel.StarterGreatSword, FirstSliceEquipmentSlot.Weapon),
+            new("GameItem.Equipment.Progression.Starter.Chest", FirstSliceEquipmentModel.StarterChest, FirstSliceEquipmentSlot.Chest),
+            new("GameItem.Equipment.Progression.Starter.Gloves", FirstSliceEquipmentModel.StarterGloves, FirstSliceEquipmentSlot.Gloves),
+            new("GameItem.Equipment.Weapon.Bow", FirstSliceEquipmentModel.StarterBow, FirstSliceEquipmentSlot.Weapon),
+            new("GameItem.Equipment.Progression.Target.EnduranceGreatSword", FirstSliceEquipmentModel.EnduranceGreatSword, FirstSliceEquipmentSlot.Weapon, IsTarget: true),
+            new("GameItem.Equipment.Progression.Target.CirculationGreatSword", FirstSliceEquipmentModel.CirculationGreatSword, FirstSliceEquipmentSlot.Weapon, IsTarget: true),
+            new("GameItem.Equipment.Progression.Target.Chest", FirstSliceEquipmentModel.TargetChest, FirstSliceEquipmentSlot.Chest, IsTarget: true),
+            new("GameItem.Equipment.Progression.Target.Gloves", FirstSliceEquipmentModel.TargetGloves, FirstSliceEquipmentSlot.Gloves, IsTarget: true)
         });
+
+    private static readonly Dictionary<FirstSliceEquipmentModel, FirstSliceEquipmentDefinition> ByModel =
+        All.ToDictionary(entry => entry.Model);
+
+    public static FirstSliceEquipmentDefinition ForModel(FirstSliceEquipmentModel model) =>
+        ByModel.TryGetValue(model, out var definition) ? definition
+            : throw new EquipmentProgressionRuleException("unsupported_equipment_model");
 
     public static bool TryResolve(string definitionType, string definitionName, int definitionVersion,
         out FirstSliceEquipmentDefinition definition)

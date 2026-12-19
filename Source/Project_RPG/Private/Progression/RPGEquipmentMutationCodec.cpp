@@ -1,4 +1,5 @@
 #include "Progression/RPGEquipmentMutationCodec.h"
+#include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Item/Policy/RPGItemInventoryPolicy.h"
 
 #include "Dom/JsonObject.h"
@@ -20,14 +21,16 @@ namespace RPGEquipmentMutation
 	{ return Value.ItemId.IsValid() && Revision(Value.ExpectedRevision) && Value.ExpectedLevel >= 0 && Value.ExpectedLevel <= 3; }
 	bool Unset(const FRPGEquipmentItemExpectation& Value)
 	{ return !Value.ItemId.IsValid() && Value.ExpectedRevision == 0 && Value.ExpectedLevel == -1; }
-	const TCHAR* const EquipmentNames[] = {
-		TEXT("GameItem.Equipment.Progression.Starter.GreatSword"), TEXT("GameItem.Equipment.Progression.Starter.Chest"),
-		TEXT("GameItem.Equipment.Progression.Starter.Gloves"), TEXT("GameItem.Equipment.Progression.Target.EnduranceGreatSword"),
-		TEXT("GameItem.Equipment.Progression.Target.CirculationGreatSword"), TEXT("GameItem.Equipment.Progression.Target.Chest"),
-		TEXT("GameItem.Equipment.Progression.Target.Gloves") };
-	int32 Model(const FString& Name)
-	{ for (int32 Index = 0; Index < UE_ARRAY_COUNT(EquipmentNames); ++Index) if (Name.Equals(EquipmentNames[Index], ESearchCase::CaseSensitive)) return Index; return INDEX_NONE; }
-	int32 Slot(int32 Index) { return Index == 0 || Index == 3 || Index == 4 ? 9 : Index == 1 || Index == 5 ? 1 : 4; }
+	bool IsTarget(const FString& Name)
+	{
+		const auto* Recipe = RPGEquipmentProgression::FindRecipe(Name);
+		return Recipe && Recipe->bTarget;
+	}
+	int32 Slot(const FRPGItemRecord& Record)
+	{
+		const auto* Recipe = RPGEquipmentProgression::FindRecipe(Record.GetDefinitionId().PrimaryAssetName.ToString());
+		return Recipe ? static_cast<int32>(Recipe->Slot) : INDEX_NONE;
+	}
 	bool Json(const TSharedRef<FJsonObject>& Object, FString& Out)
 	{ Out.Reset(); return FJsonSerializer::Serialize(Object, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Out)); }
 	void SetRevision(const TSharedRef<FJsonObject>& Object, const TCHAR* Name, int64 Value, bool bDomain)
@@ -63,7 +66,7 @@ namespace RPGEquipmentMutation
 		if (bCosts ? In.Costs.IsEmpty() || In.Costs.Num() > 15 : !In.Costs.IsEmpty()) return false;
 		if (Op == ERPGEquipmentMutationOperation::Craft)
 		{
-			if (!Unset(In.Equipment) || !Unset(In.Target) || Model(In.TargetDefinitionName) < 3) return false;
+			if (!Unset(In.Equipment) || !Unset(In.Target) || !IsTarget(In.TargetDefinitionName)) return false;
 		}
 		else
 		{
@@ -261,13 +264,13 @@ namespace RPGEquipmentMutation
 		if (!Where.ContainerId.Equals(Record.GetOwner().OwnerId, ESearchCase::CaseSensitive)) return false;
 		if (Where.ContainerType == ERPGItemContainerType::Inventory) return Where.SlotIndex >= 0 && Where.SlotIndex < RPGItemInventoryPolicy::SlotCapacity;
 		if (bGrant) return false; // New grants never auto-equip.
-		const int32 Index = Model(Record.GetDefinitionId().PrimaryAssetName.ToString());
-		return Index != INDEX_NONE && Where.ContainerType == ERPGItemContainerType::Equipment && Where.SlotIndex == Slot(Index);
+		const int32 Index = Slot(Record);
+		return Index != INDEX_NONE && Where.ContainerType == ERPGItemContainerType::Equipment && Where.SlotIndex == Index;
 	}
 	bool Equipment(const FRPGItemRecord& Record, int32 Level, bool bGrant, bool bConsumed = false)
 	{
 		const auto& Growth = Record.GetState().GetEquipmentProgression();
-		if (Model(Record.GetDefinitionId().PrimaryAssetName.ToString()) == INDEX_NONE
+		if (Slot(Record) == INDEX_NONE
 			|| !Growth.IsSet() || !Growth.IsValid() || Growth.Level != Level) return false;
 		if (bConsumed) return Record.GetQuantity() == 0 && Record.GetLifecycleState() == ERPGItemLifecycleState::Consumed
 			&& Record.GetLocation().ContainerType == ERPGItemContainerType::Terminal;
@@ -323,12 +326,12 @@ bool FRPGEquipmentMutationCodec::AcceptReceipt(const FRPGEquipmentMutationComman
 		if (Receipt.Records.Num() != 2 || !Source || !Target || Source->GetRevision() != Command.Equipment.ExpectedRevision + 1
 			|| Target->GetRevision() != Command.Target.ExpectedRevision + 1 || !Equipment(*Source, 0, false)
 			|| !Equipment(*Target, Command.Equipment.ExpectedLevel, false)
-			|| Slot(Model(Source->GetDefinitionId().PrimaryAssetName.ToString())) != Slot(Model(Target->GetDefinitionId().PrimaryAssetName.ToString()))) return false;
+			|| Slot(*Source) != Slot(*Target)) return false;
 	}
 	else if (Command.Operation == ERPGEquipmentMutationOperation::Dismantle)
 	{
 		if (Receipt.Records.Num() != 2 || !Source || Source->GetRevision() != Command.Equipment.ExpectedRevision + 1
-			|| Model(Source->GetDefinitionId().PrimaryAssetName.ToString()) < 3 || !Equipment(*Source, 0, false, true)) return false;
+			|| !IsTarget(Source->GetDefinitionId().PrimaryAssetName.ToString()) || !Equipment(*Source, 0, false, true)) return false;
 		for (const auto& Record : Receipt.Records) if (Record.GetItemId() != Source->GetItemId())
 		{
 			if (!Record.GetDefinitionId().PrimaryAssetName.ToString().Equals(TEXT("GameItem.Material.Progression.Token"), ESearchCase::CaseSensitive)

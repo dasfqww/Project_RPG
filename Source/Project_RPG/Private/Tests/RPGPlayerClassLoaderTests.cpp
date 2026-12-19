@@ -1,14 +1,18 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Ability/RPGGameplayAbility.h"
 #include "PlayerClass/RPGPlayerClassLoader.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "Engine/AssetManager.h"
 #include "Animation/AnimMontage.h"
 #include "AnimNotify/RPGAnimNotify_CustomPlaySound.h"
 #include "AnimNotify/RPGStreamedNiagara.h"
+#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Engine/Engine.h"
 #include "HAL/PlatformMemory.h"
+#include "HAL/PlatformMisc.h"
 #include "NiagaraSystem.h"
+#include "Progression/RPGCharacterProgressionSnapshot.h"
 #include "Skill/RPGSkillDefinition.h"
 #include "UObject/Package.h"
 #include "UObject/UObjectIterator.h"
@@ -16,16 +20,18 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Manager/Ability/RPGGameplayCueManager.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace
 {
-class FRPGSharedClassLoadCommand final : public IAutomationLatentCommand
+class FRPGClassLoadCommand : public IAutomationLatentCommand
 {
 public:
-	explicit FRPGSharedClassLoadCommand(FAutomationTestBase* InTest) : Test(InTest) {}
-	~FRPGSharedClassLoadCommand() override
+	explicit FRPGClassLoadCommand(FAutomationTestBase* InTest) : Test(InTest) {}
+	~FRPGClassLoadCommand() override
 	{
 		if (Instance.IsValid())
 		{
@@ -35,21 +41,112 @@ public:
 		}
 	}
 
+protected:
+	URPGPlayerClassLoader* Start()
+	{
+		Instance.Reset(NewObject<UGameInstance>(GEngine));
+		Instance->InitializeForMinimalNetRPC(FName(*FString::Printf(TEXT("/Temp/ClassLoader_%s"),
+			*FGuid::NewGuid().ToString(EGuidFormats::Digits))));
+		Deadline = FPlatformTime::Seconds() + 30;
+		return Instance->GetSubsystem<URPGPlayerClassLoader>();
+	}
+	FAutomationTestBase* Test;
+	TStrongObjectPtr<UGameInstance> Instance;
+	double Deadline = 0;
+};
+
+class FRPGLocalClassRestoreCommand final : public FRPGClassLoadCommand
+{
+public:
+	using FRPGClassLoadCommand::FRPGClassLoadCommand;
+
 	bool Update() override
 	{
 		if (!Instance.IsValid())
 		{
-			Instance.Reset(NewObject<UGameInstance>(GEngine));
-			Instance->InitializeForMinimalNetRPC(FName(*FString::Printf(TEXT("/Temp/ClassLoader_%s"),
-				*FGuid::NewGuid().ToString(EGuidFormats::Digits))));
-			auto* Loader = Instance->GetSubsystem<URPGPlayerClassLoader>();
+			auto* Loader = Start();
+			if (!Test->TestNotNull(TEXT("Per-instance class loader"), Loader)) return true;
+			const FPrimaryAssetId Id(TEXT("RPGPlayerClassDefinition:BowArcher"));
+			Test->TestTrue(TEXT("Normal server options remain available"),
+				URPGPlayerClassLoader::IsClassAvailableForCreation(TEXT("GreatSwordWarrior")));
+			Test->TestFalse(TEXT("Local class stays outside primary asset scans"),
+				UAssetManager::Get().GetPrimaryAssetPath(Id).IsValid());
+			const bool bAvailable = URPGPlayerClassLoader::IsClassAvailableForCreation(Id.PrimaryAssetName);
+			if (!FParse::Param(FCommandLine::Get(), TEXT("RPGEnableLocalBowArcher"))
+				&& FPlatformMisc::GetEnvironmentVariable(TEXT("PROJECT_RPG_LOCAL_BOW_ARCHER")) != TEXT("1"))
+				Test->TestFalse(TEXT("Installed local content requires explicit process opt-in"), bAvailable);
+
+			Loader->Request(Id, URPGPlayerClassLoader::FOnLoaded::CreateWeakLambda(Instance.Get(),
+				[this, Id, bAvailable](URPGPlayerClassDefinition* Asset)
+				{
+					bCompleted = true;
+					if (!bAvailable)
+					{
+						Test->TestNull(TEXT("Restore uses the same local gate as creation"), Asset);
+						return;
+					}
+					if (!Test->TestTrue(TEXT("Resolved the exact class and identity"),
+						Asset && Asset->GetPrimaryAssetId() == Id && Asset->IdentityAbility
+						&& Asset->IdentityInputTag == FGameplayTag::RequestGameplayTag(TEXT("InputTag.IdentitySkill")))) return;
+					CheckRestore(*Asset);
+				}));
+			if (!bAvailable) Test->TestTrue(TEXT("Unavailable content does not start a stream"), bCompleted);
+		}
+		if (!bCompleted && FPlatformTime::Seconds() < Deadline) return false;
+		Test->TestTrue(TEXT("Class request completed"), bCompleted);
+		return true;
+	}
+
+private:
+	void CheckRestore(URPGPlayerClassDefinition& Asset) const
+	{
+		const auto* Growth = NewObject<URPGPlayerSkillComponent>();
+		FRPGCharacterProgressionSnapshot Record;
+		Record.ClassId = Asset.GetPrimaryAssetId();
+		Record.SkillSlots.SetNum(URPGPlayerClassDefinition::MaxCombatSkills);
+		FRPGPlayerSkillRestoreData Restored;
+		FText Error;
+		for (const TCHAR* Name : { TEXT("RetreatShot"), TEXT("RapidShot"), TEXT("PiercingShot"), TEXT("SnareTrap") })
+		{
+			const auto Tag = FGameplayTag::RequestGameplayTag(FName(*(FString(TEXT("Player.Ability.Skill.Bow.")) + Name)));
+			Record.SkillSlots[Record.Skills.Num()] = Tag;
+			Record.Skills.Add(FRPGSavedProgressionSkill{Tag, 1, {TEXT(""), TEXT("")}});
+			if (Record.Skills.Num() < 2) continue;
+			if (Record.Skills.Num() == 3)
+			{
+				Record.bIdentityUnlocked = true;
+				Record.Skills[0].Level = 4;
+				Record.TotalSP = Record.UsedSP = 3;
+				Record.SkillSlots.Swap(0, 7);
+			}
+			const bool bRestored = Record.BuildSkillRestoreData(Asset, *Growth, Restored, Error);
+			if (!Test->TestTrue(FString(TEXT("Saved progression restores. ")) + Error.ToString(), bRestored)) return;
+			if (!Test->TestEqual(TEXT("Only earned skills restore"), Restored.AcquiredSkills.Num(), Record.Skills.Num())) return;
+			Test->TestEqual(TEXT("Identity unlock follows progression"), Restored.bIdentityUnlocked, Record.bIdentityUnlocked);
+			Test->TestEqual(TEXT("SP investment survives restore"), Restored.AcquiredSkills[0].SaveData.SkillLevel, Record.Skills[0].Level);
+		}
+		Record.SkillSlots[0] = Record.SkillSlots[7];
+		Test->TestFalse(TEXT("Duplicate slots are still rejected"), Record.BuildSkillRestoreData(Asset, *Growth, Restored, Error));
+	}
+	bool bCompleted = false;
+};
+
+class FRPGSharedClassLoadCommand final : public FRPGClassLoadCommand
+{
+public:
+	using FRPGClassLoadCommand::FRPGClassLoadCommand;
+
+	bool Update() override
+	{
+		if (!Instance.IsValid())
+		{
+			auto* Loader = Start();
 			if (!Test->TestNotNull(TEXT("Per-instance class loader"), Loader)) return true;
 			const FPrimaryAssetId Id(TEXT("RPGPlayerClassDefinition:GreatSwordWarrior"));
 			Path = UAssetManager::Get().GetPrimaryAssetPath(Id);
 			if (!Test->TestTrue(TEXT("Registered player class"), Path.IsValid())) return true;
 			Measure(TEXT("BeforeClass"));
 			Baseline = ActiveHandles();
-			Deadline = FPlatformTime::Seconds() + 30;
 			using FCallback = URPGPlayerClassLoader::FOnLoaded;
 			Loader->Request(FPrimaryAssetId(TEXT("RPGPlayerClassDefinition:MissingFixture")),
 				FCallback::CreateWeakLambda(Instance.Get(), [this](auto* Asset)
@@ -143,13 +240,18 @@ private:
 		UAssetManager::GetStreamableManager().GetActiveHandles(Path, Handles);
 		return Handles.Num();
 	}
-	FAutomationTestBase* Test;
-	TStrongObjectPtr<UGameInstance> Instance;
 	FSoftObjectPath Path;
-	double Deadline = 0;
 	int32 AbandonedCalls = 0, CompletedCalls = 0, Baseline = 0;
 	bool bMissingRejected = false;
 };
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGLocalClassRestoreTest,
+	"ProjectRPG.Online.LocalClassRestore", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGLocalClassRestoreTest::RunTest(const FString&)
+{
+	ADD_LATENT_AUTOMATION_COMMAND(FRPGLocalClassRestoreCommand(this));
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSharedClassLoadTest,

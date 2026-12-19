@@ -1689,6 +1689,7 @@ runner PowerShell AST와 공백 검사는 통과했고 `Saved/Build/RaidVariantH
 `raid-monster-ai`에 따라 기존 `URPGBossSummonComponent`에 BP 바인딩 가능한 서버 이벤트 두 개를 추가했다. 별도 처치/기믹 프레임워크나 테스트 클래스는 만들지 않았다.
 
 - `OnWaveSpawned(EncounterId, PhaseIndex, Sequence, MemberCount)`: 묶음의 모든 Actor/AIController 생성 후 알린다. 비동기 GAS 시작 준비까지 완료되었다는 뜻은 아니다. 실패한 부분 생성에는 발행하지 않으며, 이미 등록된 같은 전투/묶음 ID를 중복 생성하지 않는다.
+- 서버는 `FinishSpawning` 전에 소환수 ASC에 `Shared.Status.Invincible`을 한 번 추가한다. 비행 중인 화살이 초기 체력 1을 소진하는 일을 막기 위해서다. 시작 준비가 끝나고 같은 ASC에서 양수 체력을 확인한 뒤 처치 감시를 연결하고, 이때 소환이 부여한 무적만 해제한다. 초기화 도중 소환을 취소해도 해당 카운트만 회수한다. 생성 시점부터 계산하는 수명과 기믹 기한은 유지한다.
 - `OnSummonDefeated(EncounterId, PhaseIndex, Sequence, Slot)`: 시작 준비가 끝난 소유 NPC의 서버 HP가 0 이하가 되면 슬롯당 한 번 알린다. 기존 GAS HP 변경 delegate를 구독하고 registry tick에서도 확인한다. 현재 전투/페이즈·소유권/Controller/팀·ASC·수명을 검증하며 초기화 실패·수명 만료·단순 제거·reset 정리를 처치로 만들지 않는다. 제거 시 해당 ASC의 구독도 해제한다.
 
 서버 BP/GAS 기믹은 생성 이벤트의 묶음 ID/인원수를 저장하고, 동일 전투·페이즈·묶음의 처치 슬롯을 집계해 목표 수를 채우면 기존 `AdvanceToPhase`를 호출할 수 있다. registry가 비었다는 이유만으로 성공시키지 않는다. 집계와 시간 제한/초기화 실패/소환수 소실에 대한 실패 정책은 호출하는 기믹이 소유하며, 이번 변경이 자동으로 페이즈를 전환하지는 않는다.

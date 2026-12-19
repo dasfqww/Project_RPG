@@ -36,8 +36,12 @@ internal static class EquipmentProgressionCases
         Require(Loadout(true, 3, true, 3, true, 3) == new FirstSliceEquipmentContribution(129, 1220), "Target +3 differs.");
         Require(Loadout(true, 0, true, 0, true, 0) == new FirstSliceEquipmentContribution(114, 1100), "Target +0 differs.");
         for (int level = 0; level <= 3; level++)
+        {
             Require(Rules.Contribution(FirstSliceEquipmentModel.EnduranceGreatSword, State(level))
                 == Rules.Contribution(FirstSliceEquipmentModel.CirculationGreatSword, State(level)), "Weapon variants must share numeric stats.");
+            Require(Rules.Contribution(FirstSliceEquipmentModel.StarterBow, State(level))
+                == new FirstSliceEquipmentContribution(3 * level, 0), "Starter bow strength differs from the shared weapon curve.");
+        }
         groups.Add("documented_loadouts_and_weapon_variant_parity");
 
         int transferAccepted = 0, transferRejected = 0;
@@ -63,7 +67,7 @@ internal static class EquipmentProgressionCases
             Require(returned.SourceState == target && returned.TargetState == source, "Reverse transfer must restore levels at no cost.");
             transferAccepted++;
         }
-        Require(transferAccepted == 51 && transferRejected == 733, "The full seven-model transfer matrix was not checked.");
+        Require(transferAccepted == 72 && transferRejected == 952, "The full eight-model transfer matrix was not checked.");
         groups.Add("complete_transfer_matrix_and_round_trip");
 
         foreach (int invalid in new[] { int.MinValue, -1, 4, int.MaxValue })

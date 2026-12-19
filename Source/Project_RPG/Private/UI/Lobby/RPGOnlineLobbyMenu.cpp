@@ -9,6 +9,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Online/RPGOnlineLobbySubsystem.h"
+#include "Progression/RPGClassTutorial.h"
 #include "UI/Lobby/RPGOnlineLobbyDevelopmentProfile.h"
 #include "UI/Lobby/RPGCharacterConfigurationWidget.h"
 #include "UI/Lobby/RPGEquipmentGrowthWidget.h"
@@ -434,9 +435,16 @@ void URPGOnlineLobbyWidget::RefreshMenuPresentation()
 	}
 	if (bHome && Profile.bTraining)
 	{
+		const auto* Tutorial = Progress ? FRPGClassTutorial::Find(Progress->ClassId.PrimaryAssetName) : nullptr;
+		// ChapterOne keeps the last practice repeatable and offers the boss through the dungeon menu.
+		constexpr int32 PracticeMask = 1 | 2 | 4 | 8;
+		const bool bFirstBossUnlocked = Profile.bChapterOne && Progress && (Progress->Milestones & PracticeMask) == PracticeMask;
+		const bool bNormalBossCleared = bFirstBossUnlocked && (Progress->Milestones & 16) != 0;
 		if (StatusText) StatusText->SetText(bTutorialEntryActive
 			? NSLOCTEXT("RPGFrontend", "Preparing", "튜토리얼 입장 준비 중")
 			: !TutorialEntryFailure.IsEmpty() ? TutorialEntryFailure
+			: bNormalBossCleared ? NSLOCTEXT("RPGFrontend", "FirstBossCleared", "첫 보스 일반 난이도를 완료했습니다.")
+			: bFirstBossUnlocked ? NSLOCTEXT("RPGFrontend", "FirstBossUnlocked", "입문 실습을 모두 마쳤습니다. 첫 보스에 도전할 수 있습니다.")
 			: bIntro3Entry ? NSLOCTEXT("RPGFrontend", "Intro3Ready", "기여·보호·탈출 실습에 입장할 수 있습니다. 세 목표를 같은 시도에 성공하세요.")
 			: bIntro2Entry ? NSLOCTEXT("RPGFrontend", "Intro2Ready", "공격 기회 실습에 입장할 수 있습니다. 예고 뒤 열린 기회를 확인하세요.")
 			: bIntro1Entry ? NSLOCTEXT("RPGFrontend", "Intro1Ready", "접근 실습에 입장할 수 있습니다. 새 스킬은 스킬 구성에서 편성·저장해 주세요.")
@@ -444,9 +452,15 @@ void URPGOnlineLobbyWidget::RefreshMenuPresentation()
 			: !Progress ? NSLOCTEXT("RPGFrontend", "CheckProgress", "캐릭터의 진행 정보를 확인하고 있습니다. 연결을 확인하거나 진행 정보를 다시 읽어 주세요.")
 			: NSLOCTEXT("RPGFrontend", "LobbyReady", "캐릭터 준비가 끝났습니다. 튜토리얼을 시작해 보세요."));
 		if (NextStepText) NextStepText->SetText(bTutorialEntryActive ? FText::GetEmpty()
+			: bNormalBossCleared ? NSLOCTEXT("RPGFrontend", "AfterFirstBoss", "던전 · 파티에서 일반 난이도를 다시 선택하거나 고난도에 도전하세요.")
+			: bFirstBossUnlocked ? FText::Format(NSLOCTEXT("RPGFrontend", "BeforeFirstBoss", "던전 · 파티에서 {0} 일반 난이도를 선택하세요."),
+				GetDungeonDisplayName(TEXT("Progression.FirstBoss")))
+			: bIntro3Entry && Tutorial && !Tutorial->ContributionHint.IsEmpty() ? Tutorial->ContributionHint
 			: bIntro3Entry ? NSLOCTEXT("RPGFrontend", "BeforeIntro3", "다음 단계: 무력화 기여 후 생존자를 지키고, 방어 종료 뒤 안전지점으로 이동하세요.")
 			: bIntro2Entry ? NSLOCTEXT("RPGFrontend", "BeforeIntro2", "다음 단계: 입문 2 입장을 누르고 서로 다른 공격 기회에 두 번 적중하세요.")
-			: bIntro1Entry ? NSLOCTEXT("RPGFrontend", "BeforeIntro1", "다음 단계: 회전 베기를 편성·저장하고 입문 1 입장을 누르세요.")
+			: bIntro1Entry && Tutorial ? FText::Format(NSLOCTEXT("RPGFrontend", "BeforeClassIntro1", "{0} 및 {1} 스킬을 편성·저장한 뒤 입문 1에 입장하세요."),
+				Tutorial->MovementLabel, Tutorial->PracticeLabel)
+			: bIntro1Entry ? NSLOCTEXT("RPGFrontend", "CheckIntro1Skills", "입문 1에 필요한 스킬 구성을 확인하세요.")
 			: HasCompletedTutorial() ? NSLOCTEXT("RPGFrontend", "AfterTutorial", "다음 단계: 스킬 구성에서 새로 얻은 SP와 습득한 스킬을 확인하세요.")
 			: !Progress ? NSLOCTEXT("RPGFrontend", "ProgressRequired", "진행 정보가 확인되면 튜토리얼에 입장할 수 있습니다.")
 			: NSLOCTEXT("RPGFrontend", "TutorialNext", "튜토리얼 입장을 누르면 자동으로 이동합니다."));

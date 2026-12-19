@@ -1,5 +1,6 @@
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
 
+#include "PlayerClass/RPGPlayerClassLoader.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Components/Button.h"
@@ -532,6 +533,10 @@ void URPGOnlineLobbyWidget::HandleCreationOptions(const TArray<FRPGCharacterCrea
 	bLoadingCreationOptions = false;
 	bCreationOptionsReady = bSuccess;
 	CreationClasses = bSuccess ? Options : TArray<FRPGCharacterCreationOption>();
+	CreationClasses.RemoveAll([](const FRPGCharacterCreationOption& Option)
+	{
+		return !URPGPlayerClassLoader::IsClassAvailableForCreation(FPrimaryAssetId(Option.ClassId).PrimaryAssetName);
+	});
 	// Keep server order within each family and the original order for legacy catalogs.
 	TMap<FString, int32> FamilyOrder;
 	for (const auto& Option : CreationClasses) FamilyOrder.FindOrAdd(Option.FamilyId, FamilyOrder.Num());

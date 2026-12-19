@@ -56,26 +56,47 @@ public sealed record CharacterCreationRecipe
     public Func<Guid, CharacterProgressionState> CreateProgression { get; init; }
 }
 
-/// <summary>Only creation recipes implemented by the current storage providers are offered.</summary>
+/// <summary>The same immutable selection drives both the advertised options and creation requests.</summary>
+public sealed class CharacterCreationMenu
+{
+    private readonly Dictionary<string, CharacterCreationRecipe> byId;
+
+    internal CharacterCreationMenu(CharacterCreationRecipe[] recipes)
+    {
+        byId = recipes.ToDictionary(recipe => recipe.Option.ClassId, StringComparer.Ordinal);
+        Options = Array.AsReadOnly(recipes.Select(recipe => recipe.Option).ToArray());
+    }
+
+    public IReadOnlyList<CharacterCreationOption> Options { get; }
+
+    // Only an omitted class selects the legacy default. Aliases are for restoring existing saves.
+    public CharacterCreationRecipe? Resolve(string? classId) =>
+        byId.GetValueOrDefault(classId ?? CharacterCreationCatalog.LegacyDefaultClassId);
+}
+
 public static class CharacterCreationCatalog
 {
     public const string LegacyDefaultClassId = FirstSliceProgression.ClassId;
-    private static readonly CharacterCreationRecipe[] Recipes =
+    private static readonly CharacterCreationRecipe[] StandardRecipes =
     [
         new(GreatSwordProgression.Rules, "대검 전사",
             "대검의 차지 공격과 회전 공격으로 빈틈을 공략하는 근접 전투 직업입니다.",
             FirstSliceStarterEquipment.Create)
     ];
-    private static readonly Dictionary<string, CharacterCreationRecipe> ById =
-        Recipes.ToDictionary(recipe => recipe.Option.ClassId, StringComparer.Ordinal);
-    public static CharacterCreationRecipe Default { get; } = ById[LegacyDefaultClassId];
-    internal static IEnumerable<CharacterProgressionProfile> Profiles => Recipes.Select(recipe => recipe.Profile);
-    public static IReadOnlyList<CharacterCreationOption> Options { get; } =
-        Array.AsReadOnly(Recipes.Select(recipe => recipe.Option).ToArray());
+    private static readonly CharacterCreationRecipe[] AllRecipes =
+    [
+        .. StandardRecipes,
+        new(BowArcherProgression.Rules, "궁수",
+            "후퇴 사격으로 거리를 벌리고 집중 조준과 연속 사격으로 적을 압박하는 원거리 직업입니다.",
+            FirstSliceStarterEquipment.CreateBowArcher)
+    ];
+    public static CharacterCreationMenu Standard { get; } = new(StandardRecipes);
+    public static CharacterCreationMenu LocalDevelopment { get; } = new(AllRecipes);
+    internal static IEnumerable<CharacterProgressionProfile> Profiles => AllRecipes.Select(recipe => recipe.Profile);
 
-    // Only an omitted class selects the legacy default. Aliases are for restoring existing saves.
-    public static CharacterCreationRecipe? Resolve(string? classId) =>
-        ById.GetValueOrDefault(classId ?? LegacyDefaultClassId);
-
+    public static CharacterCreationRecipe Default { get; } = Standard.Resolve(null)
+        ?? throw new InvalidDataException("Missing default character creation recipe.");
+    public static IReadOnlyList<CharacterCreationOption> Options => Standard.Options;
+    public static CharacterCreationRecipe? Resolve(string? classId) => Standard.Resolve(classId);
     public static bool IsSupported(string? classId) => Resolve(classId) is not null;
 }

@@ -3,6 +3,7 @@
 #include "Character/RPGPlayer.h"
 #include "Component/Progression/RPGTrainingObjectiveComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -120,7 +121,7 @@ bool ARPGTrainingGameMode::IsObservedLifetimeCurrent(const FMemberObservation& O
 		&& !IsDungeonGameplayRevoked(Controller)
 		&& Growth && Growth->GetSkillLoadState() == ERPGPlayerSkillLoadState::Ready && !Growth->IsConfigurationMutable()
 		&& Growth->GetSkillRestoreGeneration() == Observation.RestoreGeneration
-		&& Class && Class->ClassId == FName(TEXT("GreatSwordWarrior"))
+		&& Class && FRPGClassTutorial::Find(Class->ClassId)
 		&& Observation.Objectives.IsValid() && Observation.Objectives->GetOwner() == Pawn
 		&& FindPracticeObjectives(Pawn) == Observation.Objectives.Get()
 		&& !IsDungeonPartyMemberRevoked(Observation.SessionId, Observation.CharacterId, Observation.SteamId)

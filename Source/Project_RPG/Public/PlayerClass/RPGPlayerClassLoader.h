@@ -25,6 +25,9 @@ class PROJECT_RPG_API URPGPlayerClassLoader final : public UGameInstanceSubsyste
 public:
 	DECLARE_DELEGATE_OneParam(FOnLoaded, URPGPlayerClassDefinition*);
 
+	/** Additional local content gate for an option already offered by the server. Takes the short primary asset name. */
+	static bool IsClassAvailableForCreation(FName ClassId);
+
 	/** Bind a UObject callback. A new request replaces this consumer's previous subscription. */
 	void Request(FPrimaryAssetId ClassId, FOnLoaded Callback);
 	void Cancel(const UObject* Consumer);
@@ -36,6 +39,7 @@ private:
 	struct FPending
 	{
 		uint64 Serial = 0;
+		FSoftObjectPath Path;
 		TSharedPtr<FStreamableHandle> Handle;
 		TArray<FOnLoaded> Consumers;
 	};

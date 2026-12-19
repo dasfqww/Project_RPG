@@ -11,12 +11,14 @@ public enum FirstSliceEquipmentModel
     EnduranceGreatSword,
     CirculationGreatSword,
     TargetChest,
-    TargetGloves
+    TargetGloves,
+    StarterBow
 }
 
 public enum FirstSliceEquipmentSlot
 {
-    GreatSword,
+    Weapon,
+    GreatSword = Weapon,
     Chest,
     Gloves
 }
@@ -58,27 +60,19 @@ public static class FirstSliceEquipmentProgression
         && string.Equals(state.GrowthBandId, GrowthBandId, StringComparison.Ordinal)
         && state.RuleVersion == RuleVersion && state.Level is >= 0 and <= MaximumLevel;
 
-    public static FirstSliceEquipmentSlot Slot(FirstSliceEquipmentModel model) => model switch
-    {
-        FirstSliceEquipmentModel.StarterGreatSword or FirstSliceEquipmentModel.EnduranceGreatSword
-            or FirstSliceEquipmentModel.CirculationGreatSword => FirstSliceEquipmentSlot.GreatSword,
-        FirstSliceEquipmentModel.StarterChest or FirstSliceEquipmentModel.TargetChest => FirstSliceEquipmentSlot.Chest,
-        FirstSliceEquipmentModel.StarterGloves or FirstSliceEquipmentModel.TargetGloves => FirstSliceEquipmentSlot.Gloves,
-        _ => throw new EquipmentProgressionRuleException("unsupported_equipment_model")
-    };
+    public static FirstSliceEquipmentSlot Slot(FirstSliceEquipmentModel model) =>
+        FirstSliceEquipmentDefinitions.ForModel(model).Slot;
 
     public static FirstSliceEquipmentContribution Contribution(
         FirstSliceEquipmentModel model, FirstSliceEquipmentProgressionState state)
     {
         Validate(state);
-        FirstSliceEquipmentSlot slot = Slot(model);
-        bool starter = model is FirstSliceEquipmentModel.StarterGreatSword
-            or FirstSliceEquipmentModel.StarterChest or FirstSliceEquipmentModel.StarterGloves;
-        return slot switch
+        var definition = FirstSliceEquipmentDefinitions.ForModel(model);
+        return definition.Slot switch
         {
-            FirstSliceEquipmentSlot.GreatSword => new((starter ? 0 : 10) + state.Level * 3, 0),
-            FirstSliceEquipmentSlot.Chest => new(0, (starter ? 0 : 100) + state.Level * 40),
-            FirstSliceEquipmentSlot.Gloves => new((starter ? 0 : 4) + state.Level * 2, 0),
+            FirstSliceEquipmentSlot.Weapon => new((definition.IsTarget ? 10 : 0) + state.Level * 3, 0),
+            FirstSliceEquipmentSlot.Chest => new(0, (definition.IsTarget ? 100 : 0) + state.Level * 40),
+            FirstSliceEquipmentSlot.Gloves => new((definition.IsTarget ? 4 : 0) + state.Level * 2, 0),
             _ => throw new EquipmentProgressionRuleException("unsupported_equipment_model")
         };
     }

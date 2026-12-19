@@ -6,6 +6,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Component/Progression/RPGTrainingObjectiveComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -178,7 +179,9 @@ FText URPGTrainingGuideWidget::ReadControlHint(int32 Goal, const ARPGPlayerContr
 		const auto* Slots = DisplayedPawn.IsValid() ? DisplayedPawn->FindComponentByClass<UQuickSlotComponent>() : nullptr;
 		if (Slots)
 		{
-			const FGameplayTag Skill = Goal == 2 ? RPGGameplayTags::Player_Ability_Skill_AssultBlade : RPGGameplayTags::Player_Ability_Skill_Charge;
+			const auto* Tutorial = FRPGClassTutorial::ForGuide(DisplayedPawn.Get());
+			if (!Tutorial) return FText::GetEmpty();
+			const FGameplayTag Skill = Goal == 2 ? Tutorial->MovementSkill : Tutorial->SecondSkill;
 			for (int32 Index = 0; Index < Slots->GetMaxSkillSlots(); ++Index)
 			{
 				const auto* SlotContent = Slots->GetSkillSlotContent(Index);
@@ -196,7 +199,8 @@ FText URPGTrainingGuideWidget::ReadControlHint(int32 Goal, const ARPGPlayerContr
 			? LOCTEXT("MissingControl", "입력 설정에서 이 동작의 키를 확인해 주세요.")
 			: LOCTEXT("MissingSkillControl", "스킬 슬롯과 입력 설정에서 이 스킬의 배치와 키를 확인해 주세요.");
 	}
-	return FText::Format(Goal == 3
+	const auto* Tutorial = FRPGClassTutorial::ForGuide(DisplayedPawn.Get());
+	return FText::Format(Goal == 3 && Tutorial && Tutorial->bRequiresMaximumCharge
 		? LOCTEXT("ChargeControl", "[{0}] 키를 길게 누르고, 끝까지 모은 뒤 놓으세요.")
 		: LOCTEXT("TapControl", "[{0}] 키로 동작을 사용하고 끝까지 마쳐 보세요."), KeyLabel);
 }
@@ -207,8 +211,10 @@ void URPGTrainingGuideWidget::ShowProgress(const FRPGTrainingObjectiveProgress& 
 	if (!Card || !Title || !Hint || Goals.Num() != 4) return;
 	const bool Completed[] = {Progress.bBasicAttackCompleted, Progress.bEvadeCompleted,
 		Progress.bAssaultCompleted, Progress.bChargeCompleted};
+	const auto* Tutorial = FRPGClassTutorial::ForGuide(DisplayedPawn.Get());
+	if (!Tutorial) { ClearPresentation(); return; }
 	const FText Names[] = {LOCTEXT("Attack", "기본 공격"), LOCTEXT("Evade", "회피"),
-		LOCTEXT("Assault", "돌진 베기"), LOCTEXT("Charge", "차지 공격 · 끝까지 모아 사용")};
+		Tutorial->MovementLabel, Tutorial->SecondLabel};
 	int32 Count = 0, Next = INDEX_NONE;
 	for (int32 Index = 0; Index < 4; ++Index)
 	{

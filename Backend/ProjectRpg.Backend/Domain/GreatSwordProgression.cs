@@ -14,10 +14,8 @@ public static class GreatSwordProgression
     public const string CounterSlash = "Player.Ability.Skill.CounterSlash";
     public const string RetreatSlash = "Player.Ability.Skill.RetreatSlash";
 
-    public static CharacterProgressionProfile Rules { get; } = new(
-        ProfileId, ClassId, LegacyClassId,
-        skillPoints: [0, 3, 6, 9, 12, 14, 15, 16, 17, 18],
-        levelCosts: [0, 1, 2, 3, 5, 7, 9], refinementLevels: [4, 7], identityMilestone: 1,
+    public static CharacterProgressionProfile Rules { get; } = CharacterProgressionProfile.FirstSlice(
+        ProfileId, ClassId, LegacyClassId, identityMilestone: 1,
         skills: [
             new(Assault, 0, [["LongReach", "QuickApproach"], ["ExtraReach", "ExtraRecovery"]]),
             new(Charge, 0, [["FullCharge", "QuickCharge"], ["Stagger", "PartBreak"]]),

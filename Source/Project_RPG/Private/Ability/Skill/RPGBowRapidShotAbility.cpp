@@ -116,6 +116,7 @@ bool URPGBowRapidShotAbility::PlaySkillMontage(FName StartSection)
 	if (!Living(Info) || !Bow || !Movement || !Movement->IsMovingOnGround()
 		|| Movement->HasRootMotionSources() || Character->IsPlayingRootMotion() || !ValidMontage(ActiveSkillSpec.Montage)) return false;
 	CastBow = Bow;
+	FiredShots = 0;
 	ConsumedReleaseMask = 0;
 	const uint64 Serial = SkillDamageActivationSerial;
 	if (!Super::PlaySkillMontage(StartSection) || !IsActive() || Serial != SkillDamageActivationSerial) return false;
@@ -164,9 +165,15 @@ void URPGBowRapidShotAbility::HandleRelease(FName NotifyName, const FBranchingPo
 	auto* Arrow = Pawn->GetWorld()->SpawnActorDeferred<ARPGBowRapidArrowProjectile>(
 		ARPGBowRapidArrowProjectile::StaticClass(), Transform, Pawn, Pawn, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!IsValid(Arrow)) return;
+	++FiredShots;
 	ActiveArrows.Add(Arrow);
 	Arrow->InitializeCast(*this, SkillDamageActivationSerial, *CastBow.Get());
 	Arrow->FinishSpawning(Transform);
+}
+
+bool URPGBowRapidShotAbility::DidFireAllShots() const
+{
+	return FiredShots == ShotCount;
 }
 
 bool URPGBowRapidShotAbility::ApplyRapidHit(ARPGBowRapidArrowProjectile& Projectile, uint64 Serial,

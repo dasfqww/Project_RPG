@@ -37,6 +37,7 @@ protected:
 	FRPGCombatContributionReceiverProfile ReceiverProfile;
 private:
 	friend class URPGGameplayAbility_SkillContainer;
+	friend class URPGBowPiercingShotAbility;
 	void AcceptApprovedSkillHit(URPGGameplayAbility_SkillContainer& Ability, uint64 Activation, uint32 Generation,
 		AActor* Source, const FRPGApprovedHitContext& Lifetime, const FRPGCombatContributionAmounts& Amounts);
 	void Publish();

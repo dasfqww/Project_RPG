@@ -1,9 +1,10 @@
 #include "Component/Progression/RPGTrainingObjectiveComponent.h"
 
-#include "Ability/RPGComboSkillAbility.h"
+#include "Ability/RPGGameplayAbility.h"
 #include "Character/RPGPlayer.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
@@ -76,7 +77,7 @@ URPGAbilitySystemComponent* URPGTrainingObjectiveComponent::ResolveEligibleASC()
 		|| !Web || !Web->IsConfiguredForDungeonServer()
 		|| State->GetBackendDungeonSessionId() != Web->GetConfiguredDungeonSessionId()
 		|| !Growth || Growth->GetSkillLoadState() != ERPGPlayerSkillLoadState::Ready || Growth->IsConfigurationMutable()
-		|| !Class || Class->ClassId != FName(TEXT("GreatSwordWarrior"))
+		|| !Class || !FRPGClassTutorial::Find(Class->ClassId)
 		|| Player->FindComponentByClass<URPGTrainingObjectiveComponent>() != this
 		|| !ASC || ASC->GetAvatarActor() != Player
 		|| Mode->IsDungeonPartyMemberRevoked(State->GetBackendDungeonSessionId(),
@@ -145,14 +146,16 @@ void URPGTrainingObjectiveComponent::RefreshObservation()
 
 URPGTrainingObjectiveComponent::EGoal URPGTrainingObjectiveComponent::Classify(const UGameplayAbility& Ability) const
 {
+	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
+	if (!Tutorial) return EGoal::None;
 	if (const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(&Ability))
 	{
 		const auto* Definition = Skill->GetSkillDefinition();
-		if (Definition && Definition->SkillTag == RPGGameplayTags::Player_Ability_Skill_AssultBlade) return EGoal::Assault;
-		if (Definition && Definition->SkillTag == RPGGameplayTags::Player_Ability_Skill_Charge) return EGoal::Charge;
+		if (Definition && Definition->SkillTag == Tutorial->MovementSkill) return EGoal::Assault;
+		if (Definition && Definition->SkillTag == Tutorial->SecondSkill) return EGoal::Charge;
 		return EGoal::None;
 	}
-	if (Ability.IsA<URPGComboSkillAbility>() && Ability.GetAssetTags().HasTagExact(RPGGameplayTags::Player_Ability_Attack_Light_GreatSword))
+	if (Tutorial->MatchesBasicAttack(Ability))
 		return EGoal::BasicAttack;
 	return Ability.IsA<URPGPlayerGameplayAbility>() && Ability.GetAssetTags().HasTagExact(RPGGameplayTags::Player_Ability_Roll)
 		? EGoal::Evade : EGoal::None;
@@ -176,7 +179,7 @@ bool URPGTrainingObjectiveComponent::IsCurrentGrant(const UGameplayAbility& Abil
 void URPGTrainingObjectiveComponent::ObserveActivated(UGameplayAbility* Ability)
 {
 	if (bRefreshing || !IsObservationCurrent()) return;
-	const auto* RPGAbility = Cast<URPGPlayerGameplayAbility>(Ability);
+	const auto* RPGAbility = Cast<URPGGameplayAbility>(Ability);
 	if (!RPGAbility || !Ability->IsInstantiated() || !Ability->IsActive()
 		|| !IsCurrentGrant(*Ability, Ability->GetCurrentAbilitySpecHandle())) return;
 	const EGoal Goal = Classify(*Ability);
@@ -195,9 +198,10 @@ void URPGTrainingObjectiveComponent::ObserveCommitted(UGameplayAbility* Ability)
 	const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(Ability);
 	if (!Skill) return;
 	const auto& Spec = Skill->GetActiveSkillSpec();
-	if ((Record->Goal == EGoal::Assault && Spec.SkillTag != RPGGameplayTags::Player_Ability_Skill_AssultBlade)
-		|| (Record->Goal == EGoal::Charge && Spec.SkillTag != RPGGameplayTags::Player_Ability_Skill_Charge)) return;
-	if (Record->Goal == EGoal::Charge)
+	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
+	if (!Tutorial || (Record->Goal == EGoal::Assault && Spec.SkillTag != Tutorial->MovementSkill)
+		|| (Record->Goal == EGoal::Charge && Spec.SkillTag != Tutorial->SecondSkill)) return;
+	if (Record->Goal == EGoal::Charge && Tutorial->bRequiresMaximumCharge)
 	{
 		const auto* Config = Spec.ExecutionConfig.GetPtr<FRPGSkillChargeExecutionConfig>();
 		const auto* Policy = Cast<URPGSkillExecutionPolicy_Charge>(Skill->GetActiveExecutionPolicy());
@@ -212,7 +216,7 @@ void URPGTrainingObjectiveComponent::ObserveCommitted(UGameplayAbility* Ability)
 void URPGTrainingObjectiveComponent::ObserveEnded(const FAbilityEndedData& Ended)
 {
 	if (bRefreshing || !IsObservationCurrent()) return;
-	auto* Ability = Cast<URPGPlayerGameplayAbility>(Ended.AbilityThatEnded.Get());
+	auto* Ability = Cast<URPGGameplayAbility>(Ended.AbilityThatEnded.Get());
 	// An earlier end listener may already have activated this same instance again.
 	if (!Ability || Ability->IsActive() || Ability->GetCombatExecutionId().IsValid()) return;
 	FObservedCast Record;
@@ -220,7 +224,9 @@ void URPGTrainingObjectiveComponent::ObserveEnded(const FAbilityEndedData& Ended
 	if (Ended.bWasCancelled || Record.Handle != Ended.AbilitySpecHandle || !IsCurrentGrant(*Ability, Record.Handle)) return;
 	if (const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(Ability))
 		if (!Record.bCommitted || Skill->GetSkillActivationSerial() != Record.SkillActivation) return;
-	if (Record.Goal == EGoal::Charge && (!Record.ChargePolicy.IsValid()
+	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
+	if (!Tutorial || !Tutorial->FinishedRequiredShots(*Ability)) return;
+	if (Record.Goal == EGoal::Charge && Tutorial->bRequiresMaximumCharge && (!Record.ChargePolicy.IsValid()
 		|| !Record.ChargePolicy->WasReleasedAtMaximumCharge())) return;
 	bool* Completed = nullptr;
 	switch (Record.Goal)

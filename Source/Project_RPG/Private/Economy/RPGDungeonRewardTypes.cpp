@@ -1,6 +1,7 @@
 #include "Economy/RPGDungeonRewardTypes.h"
 
 #include "Dom/JsonObject.h"
+#include "Item/Equipment/RPGEquipmentProgressionRules.h"
 
 bool FRPGDungeonItemReward::HasValidPersonalLootWeight() const
 {
@@ -35,20 +36,7 @@ bool FRPGDungeonItemReward::HasValidEquipmentProgression() const
 		|| MaxStackSize != 1 || BindState != ERPGItemBindState::CharacterBound
 		|| !DefinitionType.ToString().Equals(TEXT("RPGItemDefinition"), ESearchCase::CaseSensitive)) return false;
 
-	// Exact backend FirstSliceEquipmentDefinitions identities, not tag prefix inference.
-	static const TCHAR* const Names[] = {
-		TEXT("GameItem.Equipment.Progression.Starter.GreatSword"),
-		TEXT("GameItem.Equipment.Progression.Starter.Chest"),
-		TEXT("GameItem.Equipment.Progression.Starter.Gloves"),
-		TEXT("GameItem.Equipment.Progression.Target.EnduranceGreatSword"),
-		TEXT("GameItem.Equipment.Progression.Target.CirculationGreatSword"),
-		TEXT("GameItem.Equipment.Progression.Target.Chest"),
-		TEXT("GameItem.Equipment.Progression.Target.Gloves")
-	};
-	const FString Name = DefinitionName.ToString();
-	for (const TCHAR* Supported : Names)
-		if (Name.Equals(Supported, ESearchCase::CaseSensitive)) return true;
-	return false;
+	return RPGEquipmentProgression::FindRecipe(DefinitionName.ToString()) != nullptr;
 }
 
 bool FRPGDungeonItemReward::WriteEquipmentProgression(FJsonObject& Object) const

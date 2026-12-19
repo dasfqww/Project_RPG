@@ -11,6 +11,7 @@
 #include "Animation/AnimMontage.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGPlayer.h"
+#include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
@@ -222,6 +223,13 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 	auto* Fourth = SpawnTarget(1250, 0, 1);
 	auto* OffLine = SpawnTarget(650, 250, 1);
 	if (!First || !Second || !Third || !Fourth || !OffLine) return false;
+	auto* Meter = NewObject<URPGCombatContributionComponent>(First);
+	First->AddInstanceComponent(Meter);
+	Meter->RegisterComponent();
+	FRPGCombatContributionReceiverProfile ReceiverProfile;
+	ReceiverProfile.bEnabled = true;
+	if (!TestTrue(TEXT("Ordinary target has an active meter"), Meter->ConfigureForNewAttempt(ReceiverProfile)
+		&& Meter->GetContributionState().bEnabled)) return false;
 	// Two overlapping components of the same actor must consume one target only.
 	auto* ExtraCapsule = NewObject<UCapsuleComponent>(First);
 	First->AddInstanceComponent(ExtraCapsule);
@@ -249,6 +257,7 @@ bool FRPGBowPiercingShotLifecycle::RunTest(const FString&)
 		HP(First),HP(Second),HP(Third),HP(Fourth),HP(OffLine),Seen.Num()));
 	TestEqual(TEXT("One release actor"), Seen.Num(), 1);
 	TestEqual(TEXT("First target receives exactly one hit"), HP(First), 945.f);
+	TestEqual(TEXT("Rescue practice stagger does not affect ordinary targets"), Meter->GetContributionState().Stagger, 0.f);
 	TestEqual(TEXT("Second target receives exactly one hit"), HP(Second), 945.f);
 	TestEqual(TEXT("Third target receives exactly one hit"), HP(Third), 945.f);
 	TestEqual(TEXT("Fourth target is beyond cast budget"), HP(Fourth), 1000.f);

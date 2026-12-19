@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "Ability/RPGGameplayAbility.h"
 #include "Ability/Player/RPGWeaponMontageSource.h"
@@ -28,7 +28,10 @@ public:
 	virtual FSoftObjectPath GetWeaponMontagePath() const override;
 	static UAnimMontage* ResolveLocalMontage();
 
+	bool DidFire() const { return bFired; }
+
 private:
+	bool bFired = false;
 	static ARPGPlayerWeapon* ResolveWeapon(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info);
 	UFUNCTION()
 	void HandleRelease(FName NotifyName, const FBranchingPointNotifyPayload& Payload);

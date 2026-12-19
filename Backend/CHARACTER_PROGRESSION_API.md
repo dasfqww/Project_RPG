@@ -516,9 +516,21 @@ UE는 요약이 없는 구형 응답도 캐릭터 신원 정보로 처리하되 
 `description`, `familyId`, `familyName`을 담은 배열을 반환하며 `Cache-Control: no-store`다.
 기본 클래스 정보(예: `Warrior`, 전사)는 [직업 분류 데이터](ProjectRpg.Backend/Domain/ClassFamilies.json)에서
 읽는 표시용 값이다. 구형 응답에는 두 필드가 없다. 생성 요청과 성장 저장에는 계속 개별 직업의
-`classId`만 사용한다. 분류에만 등록한 직업은 선택지에 포함되지 않는다. 현재 저장소의 초기 성장/시작
-장비 생성이 구현된 `RPGPlayerClassDefinition:GreatSwordWarrior` 한 항목만 제공한다.
+`classId`만 사용한다. 분류에만 등록한 직업은 선택지에 포함되지 않는다. 기본 목록은
+`RPGPlayerClassDefinition:GreatSwordWarrior` 한 항목만 제공한다.
 미인증은 401, 관리자·서버 등 플레이어가 아닌 자격은 403이다.
+
+로컬 라이선스 에셋을 설치한 서버와 클라이언트로 궁수를 시험하는 경우에만 백엔드 시작 시
+`CharacterCreation__EnableLocalBowArcher=true`를 설정한다. `Development` 환경과 `Memory` 저장소가
+모두 필요하며, 어느 한 조건이라도 맞지 않으면 백엔드가 시작을 거부한다. 이 설정은 에셋이나
+라이선스를 제공하지 않는다. 백엔드는 시작할 때 정한 같은 목록으로 조회와 생성을 처리한다.
+
+개발 목록의 헌터 계열 궁수는 `RPGPlayerClassDefinition:BowArcher`, 성장 프로필은
+`FirstSlice.BowArcher.v1`이다. 생성 시 후퇴 사격·연속 사격을 첫 두 칸에 편성하고,
+훈련 완료 시 집중 조준과 관통 사격, 입문 1 완료 시 올가미 덫을 해금한다.
+집중 조준은 고유 능력이며 새 장착 스킬은 빈 슬롯에 자동 배치하지 않는다.
+대검과 같은 SP 곡선과 8칸 저장 형식을 사용한다. 궁수의 연마 선택지는 비어 있으며
+각 스킬의 `tripods`에는 `["",""]`만 허용한다.
 
 새 로비는 해당 목록에서 선택한 ID를 기존 생성 API에 함께 보낸다.
 

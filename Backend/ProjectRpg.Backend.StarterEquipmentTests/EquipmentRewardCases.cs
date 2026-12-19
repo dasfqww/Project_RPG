@@ -79,7 +79,7 @@ internal static class EquipmentRewardCases
             valid with { MaxStackSize = 999 }, valid with { BindState = ItemBindState.AccountBound }
         ];
         Require(invalid.All(x => !DungeonRewardRules.TryValidateItemReward(x, out _)), "Invalid growth reward accepted.");
-        groups.Add("28_supported_states_and_12_invalid_reward_shapes");
+        groups.Add("all_supported_states_and_12_invalid_reward_shapes");
 
         DungeonItemReward legacy = valid with { EquipmentProgression = null, MaxStackSize = 0 };
         string before = JsonSerializer.Serialize(new { legacy.DefinitionType, legacy.DefinitionName, legacy.DefinitionVersion,

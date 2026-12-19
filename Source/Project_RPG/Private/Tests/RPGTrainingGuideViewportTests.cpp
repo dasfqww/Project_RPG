@@ -73,7 +73,7 @@ PRAGMA_ENABLE_DEPRECATION_WARNINGS
 			if (!Player) return false;
 			Controller = World->SpawnActor<APlayerController>();
 			if (!Controller) return false;
-			Controller->SetPlayer(Player); World->AddController(Controller);
+			World->AddController(Controller); Controller->SetPlayer(Player);
 			if (Player->GetPlayerController(World) != Controller) return false;
 			return true;
 		}
@@ -124,13 +124,13 @@ bool FRPGTrainingGuideViewportTest::RunTest(const FString&)
 	TStrongObjectPtr<URPGTrainingGuideWidget> FirstIntro(IntroGuides[0]);
 	TestTrue(TEXT("Intro1 guide is attached to the actual player Slate layer"), ContainsWidget(F.Window, FirstIntro->GetCachedWidget()));
 	TestFalse(TEXT("Intro1 guide never takes focus"), FirstIntro->IsFocusable());
-	TestEqual(TEXT("Intro1 guide does not intercept gameplay input"), FirstIntro->GetVisibility(), ESlateVisibility::HitTestInvisible);
+	TestEqual(TEXT("Intro1 guide leaves input available to child controls"), FirstIntro->GetVisibility(), ESlateVisibility::SelfHitTestInvisible);
 	auto* IntroCard = Cast<UBorder>(FirstIntro->WidgetTree->FindWidget(TEXT("TrainingGuideCard")));
 	if (!TestNotNull(TEXT("Intro1 native guide tree is constructed by AddToPlayerScreen"), IntroCard)) return false;
 	TestEqual(TEXT("Ordinary world starts without an Intro1 prompt"), IntroCard->GetVisibility(), ESlateVisibility::Collapsed);
 	TestTrue(TEXT("Guide is attached to the actual player Slate layer"), ContainsWidget(F.Window, First->GetCachedWidget()));
 	TestFalse(TEXT("Guide never takes focus"), First->IsFocusable());
-	TestEqual(TEXT("Guide does not intercept gameplay input"), First->GetVisibility(), ESlateVisibility::HitTestInvisible);
+	TestEqual(TEXT("Guide leaves input available to child controls"), First->GetVisibility(), ESlateVisibility::SelfHitTestInvisible);
 	auto* Card = Cast<UBorder>(First->WidgetTree->FindWidget(TEXT("TrainingGuideCard")));
 	if (!TestNotNull(TEXT("Native guide tree was constructed by AddToPlayerScreen"), Card)) return false;
 	TestEqual(TEXT("Ordinary world starts without a training prompt"), Card->GetVisibility(), ESlateVisibility::Collapsed);

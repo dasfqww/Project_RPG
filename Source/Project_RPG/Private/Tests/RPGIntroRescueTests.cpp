@@ -1,6 +1,7 @@
 #include "CoreMinimal.h"
 #if WITH_DEV_AUTOMATION_TESTS && !UE_BUILD_SHIPPING
 #include "Progression/RPGIntroRescue.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -45,5 +46,33 @@ bool FRPGIntroRescueBundle::RunTest(const FString&)
     P.Phase=ERPGRescuePhase::Failed;TestFalse(TEXT("Failed attempt never clears"),P.IsComplete());
     P.Phase=ERPGRescuePhase::Escape;TestFalse(TEXT("Personal facts before whole-party completion cannot clear"),P.IsComplete());
     P.Phase=ERPGRescuePhase::Complete;P.bActive=false;TestFalse(TEXT("Stale inactive facts cannot clear"),P.IsComplete());return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGIntroRescuePiercing, "ProjectRPG.Progression.Intro3.PiercingPractice",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGIntroRescuePiercing::RunTest(const FString&)
+{
+    const auto* Tutorial = FRPGClassTutorial::Find(TEXT("BowArcher"));
+    TestTrue(TEXT("Archer has dedicated contribution guidance"), Tutorial && !Tutorial->ContributionHint.IsEmpty());
+    FRPGIntroRescueProgress Progress;
+    Progress.Phase = ERPGRescuePhase::Contribution;
+    Progress.bActive = true;
+    TestEqual(TEXT("Unstarted attempt"), Progress.PiercingPracticeStagger(0), 0.f);
+    Progress.Attempt = 2;
+    TestEqual(TEXT("Five distinct casts are needed for 100 practice units"), Progress.PiercingPracticeStagger(2), 20.f);
+    TestEqual(TEXT("Stale attempt"), Progress.PiercingPracticeStagger(3), 0.f);
+    Progress.bActive = false;
+    TestEqual(TEXT("Inactive participant"), Progress.PiercingPracticeStagger(2), 0.f);
+    Progress.bActive = true;
+    Progress.bContribution = true;
+    TestEqual(TEXT("Objective already met"), Progress.PiercingPracticeStagger(2), 0.f);
+    Progress.bContribution = false;
+    for (const auto Phase : {ERPGRescuePhase::Waiting, ERPGRescuePhase::Defense, ERPGRescuePhase::Escape,
+        ERPGRescuePhase::Complete, ERPGRescuePhase::Failed})
+    {
+        Progress.Phase = Phase;
+        TestEqual(TEXT("Only the contribution phase accepts practice hits"), Progress.PiercingPracticeStagger(2), 0.f);
+    }
+    return true;
 }
 #endif

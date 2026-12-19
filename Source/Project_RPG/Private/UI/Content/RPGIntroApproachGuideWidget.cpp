@@ -2,6 +2,7 @@
 
 #include "Component/Progression/RPGIntroApproachObjectiveComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
+#include "Progression/RPGClassTutorial.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
 #include "Controller/RPGPlayerController.h"
@@ -23,7 +24,9 @@ bool URPGIntroApproachGuideWidget::HasActiveProgress(const APawn* Pawn) const
 FText URPGIntroApproachGuideWidget::ReadStepHint(int32 Step, const ARPGPlayerController& Controller) const
 {
 	if (Step == 0) return LOCTEXT("Start", "파란 01 출발 표시 위로 이동해 주세요.");
-	const FGameplayTag Skill = Step == 1 ? RPGGameplayTags::Player_Ability_Skill_AssultBlade : RPGGameplayTags::Player_Ability_Skill_WhirlWind;
+	const auto* Tutorial = FRPGClassTutorial::ForGuide(GetDisplayedPawn());
+	if (!Tutorial) return FText::GetEmpty();
+	const FGameplayTag Skill = Step == 1 ? Tutorial->MovementSkill : Tutorial->AreaPracticeSkill;
 	const auto* Pawn = GetDisplayedPawn();
 	const auto* Slots = Pawn ? Pawn->FindComponentByClass<UQuickSlotComponent>() : nullptr;
 	FText Key;
@@ -40,13 +43,11 @@ FText URPGIntroApproachGuideWidget::ReadStepHint(int32 Step, const ARPGPlayerCon
 			}
 		}
 	if (!bSlotted)
-		return Step == 1
-			? LOCTEXT("AssaultMissing", "로비의 스킬 구성에서 돌진 베기를 편성·저장한 뒤 다시 입장해 주세요.")
-			: LOCTEXT("WhirlwindMissing", "로비의 스킬 구성에서 회전 베기를 편성·저장한 뒤 다시 입장해 주세요.");
+		return FText::Format(LOCTEXT("SkillMissing", "로비에서 {0} 스킬을 편성·저장한 뒤 다시 입장해 주세요."),
+			Step == 1 ? Tutorial->MovementLabel : Tutorial->PracticeLabel);
 	if (Key.IsEmpty()) return LOCTEXT("KeyMissing", "입력 설정에서 현재 스킬 슬롯의 키를 확인해 주세요.");
-	return FText::Format(Step == 1
-		? LOCTEXT("Approach", "가림막 옆으로 이동하세요. 02 접근 표시 밖에서 [{0}] 돌진 베기를 시작하고, 표시 안에서 마쳐 주세요.")
-		: LOCTEXT("Attack", "03 공격 표시 안에서 [{0}] 회전 베기를 사용하세요. 시작과 정상 종료가 모두 표시 안이어야 합니다."), Key);
+	if (Step == 1) return FText::Format(Tutorial->MovementHint, Key);
+	return FText::Format(LOCTEXT("AttackSkill", "03 공격 표시 안에서 [{0}] {1} 스킬을 사용하세요. 시작과 정상 종료가 모두 표시 안이어야 합니다."), Key, Tutorial->PracticeLabel);
 }
 
 void URPGIntroApproachGuideWidget::ShowCurrentProgress(const ARPGPlayerController& Controller)
@@ -57,7 +58,11 @@ void URPGIntroApproachGuideWidget::ShowCurrentProgress(const ARPGPlayerControlle
 	if (!Card || !Title || !Hint || Goals.Num() != 3) return;
 	const auto Progress = Objectives->GetApproachProgress();
 	const bool Completed[] = {Progress.bStartReached, Progress.bApproachCompleted, Progress.bAttackCompleted};
-	const FText Names[] = {LOCTEXT("GoalStart", "01 출발 지점 확인"), LOCTEXT("GoalApproach", "02 돌진으로 접근"), LOCTEXT("GoalAttack", "03 회전 베기 실습")};
+	const auto* Tutorial = FRPGClassTutorial::ForGuide(Pawn);
+	if (!Tutorial) { ClearPresentation(); return; }
+	const FText Names[] = {LOCTEXT("GoalStart", "01 출발 지점 확인"),
+		FText::Format(LOCTEXT("MoveSkill", "02 {0} 이동"), Tutorial->MovementLabel),
+		FText::Format(LOCTEXT("PracticeSkill", "03 {0} 실습"), Tutorial->PracticeLabel)};
 	int32 Count = 0, Next = INDEX_NONE;
 	for (int32 Index = 0; Index < 3; ++Index)
 	{

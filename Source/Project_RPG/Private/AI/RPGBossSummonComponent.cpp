@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Attribute/RPGAttributeSet.h"
+#include "RPGGameplayTags.h"
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "Engine/World.h"
@@ -128,7 +129,7 @@ bool URPGBossSummonComponent::SpawnWave(const URPGBossGameplayAbility* Caster, c
 		if (!IsCurrent()) { RemoveWave(Context.EncounterId, Sequence); return false; }
 		ARPGNonPlayerCharacter* Pawn = GetWorld()->SpawnActorDeferred<ARPGNonPlayerCharacter>(Plan.PawnClass,
 			Plan.Transforms[Slot], OwnerPawn, OwnerPawn, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding);
-		if (!IsValid(Pawn) || !IsCurrent())
+		if (!IsValid(Pawn) || !IsCurrent() || !IsValid(Pawn->GetAbilitySystemComponent()))
 		{
 			if (IsValid(Pawn)) { Pawn->Destroy(); }
 			RemoveWave(Context.EncounterId, Sequence); return false;
@@ -139,6 +140,10 @@ bool URPGBossSummonComponent::SpawnWave(const URPGBossGameplayAbility* Caster, c
 		Record.Sequence = Sequence; Record.Slot = Slot;
 		Record.StartServerTime = ServerNow(); Record.EndServerTime = Record.StartServerTime + Plan.Lifetime;
 		Record.StartupDeadline = Record.StartServerTime + Plan.StartupTimeout;
+		// An in-flight projectile can hit the placeholder HP during async NPC startup.
+		// Own one server-only count from before collision starts until HP is observed.
+		Record.ObservedASC = Pawn->GetAbilitySystemComponent();
+		Record.ObservedASC->AddLooseGameplayTag(RPGGameplayTags::Shared_Status_Invincible);
 		Summons.Add(Record); // Reserve ownership before construction/BeginPlay callbacks.
 		Pawn->OnDestroyed.AddUniqueDynamic(this, &ThisClass::OnMemberDestroyed);
 		Pawn->OnNPCStartUpDataReady.AddUniqueDynamic(this, &ThisClass::OnMemberReady);
@@ -175,7 +180,15 @@ void URPGBossSummonComponent::DestroyRecords(const TArray<FRPGBossSummonRecord>&
 	{
 		if (UAbilitySystemComponent* Observed = Record.ObservedASC.Get())
 		{
-			Observed->GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).Remove(Record.HealthChangedHandle);
+			if (Record.HealthChangedHandle.IsValid())
+			{
+				Observed->GetGameplayAttributeValueChangeDelegate(URPGAttributeSet::GetCurrentHealthAttribute()).Remove(Record.HealthChangedHandle);
+			}
+			else
+			{
+				// Startup was interrupted. Controller loss also clears bInitialized on ready NPCs.
+				Observed->RemoveLooseGameplayTag(RPGGameplayTags::Shared_Status_Invincible);
+			}
 		}
 		ARPGNonPlayerCharacter* Pawn = Record.Pawn;
 		const TWeakObjectPtr<AController> OwnedAI = Record.Controller.IsValid() ? Record.Controller :
@@ -276,16 +289,16 @@ void URPGBossSummonComponent::UpdateSummons()
 		{
 			UAbilitySystemComponent* ASC = Pawn->GetAbilitySystemComponent();
 			const float Health = ASC ? ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentHealthAttribute()) : 0.f;
-			if (!ASC || ASC->GetAvatarActor() != Pawn || !FMath::IsFinite(Health) || Health <= 0.f) { Retire(Pawn); continue; }
+			if (!ASC || ASC != Record.ObservedASC.Get() || ASC->GetAvatarActor() != Pawn || !FMath::IsFinite(Health) || Health <= 0.f) { Retire(Pawn); continue; }
 			const int32 Index = Summons.IndexOfByPredicate([Pawn](const FRPGBossSummonRecord& Item) { return Item.Pawn == Pawn; });
 			if (Index != INDEX_NONE)
 			{
 				Summons[Index].bInitialized = true;
-				Summons[Index].ObservedASC = ASC;
 				const TWeakObjectPtr<ARPGNonPlayerCharacter> Member = Pawn;
 				Summons[Index].HealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(
 					URPGAttributeSet::GetCurrentHealthAttribute()).AddWeakLambda(this,
 					[this, Member](const FOnAttributeChangeData&) { ObserveDefeat(Member.Get()); });
+				ASC->RemoveLooseGameplayTag(RPGGameplayTags::Shared_Status_Invincible);
 				Publish();
 			}
 		}

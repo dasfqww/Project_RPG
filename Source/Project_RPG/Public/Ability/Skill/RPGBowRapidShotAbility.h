@@ -22,7 +22,10 @@ public:
 	virtual void EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
 		FGameplayAbilityActivationInfo Activation, bool bReplicateEnd, bool bCancelled) override;
 
+	bool DidFireAllShots() const;
+
 private:
+	uint8 FiredShots = 0;
 	friend class ARPGBowRapidArrowProjectile;
 	static ARPGPlayerWeapon* ResolveBow(const FGameplayAbilityActorInfo* Info);
 	bool HasCurrentCast() const;

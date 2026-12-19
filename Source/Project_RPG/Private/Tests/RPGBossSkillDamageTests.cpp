@@ -77,6 +77,7 @@ struct FFixture
 	bool Start(FAutomationTestBase& Test, FGameplayTag Event, int32 HitBudget = 8)
 	{
 		FRPGSkillRuntimeSpec Runtime;
+		Runtime.SkillTag = RPGGameplayTags::Player_Ability_Skill_AssultBlade;
 		Runtime.ExecutionPolicyClass = URPGSkillExecutionPolicy::StaticClass();
 		Runtime.BaseDamage = 10.f;
 		Runtime.TargetingProfile.Shape.Type = ERPGHitQueryShape::Sector;

@@ -5,6 +5,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Component/Progression/RPGIntroApproachObjectiveComponent.h"
 #include "Component/Progression/RPGTrainingObjectiveComponent.h"
+#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
 #include "Components/Border.h"
 #include "Components/TextBlock.h"
@@ -17,6 +18,7 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "Misc/AutomationTest.h"
+#include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "RPGGameplayTags.h"
 #include "Tests/RPGTestWorldCleanup.h"
 #include "UObject/UnrealType.h"
@@ -133,10 +135,45 @@ bool FRPGIntroGuideInputTest::RunTest(const FString&)
 	F.Input->DefaultMappingContext->UnmapAllKeysFromAction(Action); F.Input->DefaultMappingContext->MapKey(Action, EKeys::O);
 	Access::Refresh(*F.Widget); TestTrue(TEXT("Remapping updates the existing view"), Access::Hint(*F.Widget).Contains(TEXT("[O]")));
 	P.bApproachCompleted = true; SetReplica(*F.Objectives, P); Access::Refresh(*F.Widget);
-	TestTrue(TEXT("Missing newly acquired WhirlWind never invents a binding"), Access::Hint(*F.Widget).Contains(TEXT("회전 베기를 편성")));
+	TestTrue(TEXT("Missing newly acquired WhirlWind never invents a binding"), Access::Hint(*F.Widget).Contains(TEXT("회전 베기 스킬을 편성·저장")));
 	Data[2].AbilityTag = RPGGameplayTags::Player_Ability_Skill_WhirlWind; Access::Refresh(*F.Widget);
 	TestTrue(TEXT("WhirlWind follows its saved slot key and both endpoint constraints"), Access::Hint(*F.Widget).Contains(TEXT("[O]")) && Access::Hint(*F.Widget).Contains(TEXT("정상 종료")));
 	TestEqual(TEXT("Guidance never edits the slot"), Slots->GetSkillSlotContent(2)->AbilityTag, RPGGameplayTags::Player_Ability_Skill_WhirlWind.GetTag());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGIntroArcherGuideTest, "ProjectRPG.Progression.Intro1Guide.ArcherAfterRestore",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGIntroArcherGuideTest::RunTest(const FString&)
+{
+	using namespace RPGIntroApproachGuideTests;
+	FFixture F;
+	if (!TestTrue(TEXT("Local archer guide"), F.Initialize())) return false;
+	auto* Skills = NewObject<URPGPlayerSkillComponent>(F.Pawn);
+	F.Pawn->AddInstanceComponent(Skills);
+	Skills->RegisterComponent();
+	auto* Class = NewObject<URPGPlayerClassDefinition>();
+	Class->ClassId = TEXT("BowArcher");
+	FRPGPlayerSkillRestoreData Data;
+	Data.ClassId = Class->GetPrimaryAssetId();
+	Data.bIdentityUnlocked = false;
+	const uint32 Request = Skills->BeginClassSkillRestore(Data.ClassId);
+	FRPGIntroApproachProgress P;
+	P.bActive = P.bStartReached = true;
+	SetReplica(*F.Objectives, P);
+	Access::Refresh(*F.Widget);
+	TestFalse(TEXT("Pending class restoration never shows sword prompts"), Access::Visible(*F.Widget));
+	FText Error;
+	if (!TestTrue(TEXT("Restore archer identity without a local asset dependency"),
+		Skills->CompleteClassSkillRestore(Request, Class, Data, Error))) return false;
+	Access::Refresh(*F.Widget);
+	TestTrue(TEXT("Approach needs Retreat Shot"), Access::Goal(*F.Widget, 1).Contains(TEXT("후퇴 사격"))
+		&& Access::Hint(*F.Widget).Contains(TEXT("후퇴 사격 스킬을 편성·저장")));
+	P.bApproachCompleted = true;
+	SetReplica(*F.Objectives, P);
+	Access::Refresh(*F.Widget);
+	TestTrue(TEXT("Attack needs Piercing Shot"), Access::Goal(*F.Widget, 2).Contains(TEXT("관통 사격"))
+		&& Access::Hint(*F.Widget).Contains(TEXT("관통 사격 스킬을 편성·저장")));
 	return true;
 }
 

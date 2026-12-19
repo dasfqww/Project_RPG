@@ -7,6 +7,7 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Attribute/RPGPlayerSpeed.h"
 #include "Combat/RPGCombatControlTypes.h"
+#include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -15,6 +16,7 @@
 #include "Item/RPGBowPiercingArrowProjectile.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "NativeGameplayTags.h"
+#include "Progression/RPGIntroRescue.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Skill/RPGClassSkillEligibility.h"
@@ -181,9 +183,25 @@ bool URPGBowPiercingShotAbility::ApplyPiercingHit(ARPGBowPiercingArrowProjectile
 	const auto Profile = ActiveSkillSpec.SecurityProfile;
 	const float Damage = ActiveSkillSpec.ScaleHitDamage(ActiveSkillSpec.BaseDamage, CommittedClassDamageMultiplier);
 	if (!FMath::IsFinite(Damage) || Damage <= 0.f || Damage > Profile.MaximumDamagePerHit) return false;
+	// Only the current rescue practice target opts into this exercise. Damage callbacks
+	// can reset a receiver or retire the cast, so capture their identities before the hit.
+	const auto* Practice = Target->IsA<ARPGIntroRescuePawn>() && ActiveSkillSpec.SkillTag == TAG_BowPiercingShot
+		? Target->GetWorld()->GetAuthGameMode<ARPGIntroRescueGameMode>() : nullptr;
+	const float Stagger = Practice ? Practice->GetPiercingPracticeStagger(Pawn, Target) : 0.f;
+	const TWeakObjectPtr<URPGCombatContributionComponent> Receiver = Stagger > 0.f
+		? Target->FindComponentByClass<URPGCombatContributionComponent>() : nullptr;
+	const uint32 Generation = Receiver.IsValid() ? Receiver->GetContributionState().Generation : 0;
+	const FRPGApprovedHitContext Lifetime = Receiver.IsValid() ? FRPGApprovedHitContext(Pawn, Target) : FRPGApprovedHitContext();
 	++ServerAppliedHitCount;
 	FText Error;
 	if (!ApplySkillDamageToServerHit(Pawn, Hit, DamageEffectClass, Damage, FGameplayTag(), Profile, Error)) return false;
+	if (Receiver.IsValid() && Serial == SkillDamageActivationSerial && HasCurrentCast() && IsValid(Practice)
+		&& Practice->GetPiercingPracticeStagger(Pawn, Target) == Stagger)
+	{
+		FRPGCombatContributionAmounts Contribution;
+		Contribution.Stagger = Stagger;
+		Receiver->AcceptApprovedSkillHit(*this, Serial, Generation, Pawn, Lifetime, Contribution);
+	}
 	if (IsActive() && Serial == SkillDamageActivationSerial && !bClassHitNotified)
 	{
 		bClassHitNotified = true;

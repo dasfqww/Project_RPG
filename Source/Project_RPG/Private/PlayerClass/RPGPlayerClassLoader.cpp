@@ -2,7 +2,59 @@
 
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProperties.h"
+#include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "Misc/Parse.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
+
+namespace
+{
+	const FName LocalBowArcherId(TEXT("BowArcher"));
+
+	// This optional installation is outside the primary asset scan and must never become a cook dependency.
+	// Only trusted, fixed paths are considered. Neither the catalogue nor a save can specify a package.
+	FSoftObjectPath FindLocalBowArcher()
+	{
+#if UE_BUILD_DEVELOPMENT
+		if (FPlatformProperties::RequiresCookedData() || IsRunningCookCommandlet()
+			|| !(FParse::Param(FCommandLine::Get(), TEXT("RPGEnableLocalBowArcher"))
+				|| FPlatformMisc::GetEnvironmentVariable(TEXT("PROJECT_RPG_LOCAL_BOW_ARCHER")) == TEXT("1")))
+			return {};
+
+		const FString Root(TEXT("/Game/LocalRPGAnimations/Bow/"));
+		const FString ClassPackage = Root + TEXT("Skills/RetreatShot/DA_Class_BowArcher");
+		if (!FPackageName::DoesPackageExist(ClassPackage)
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Attack/AM_BowBasicShot"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Attack/A_BowBasicShot"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Aim/A_BowFocusEnter"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Aim/A_BowFocusHold"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Aim/AM_BowFocusAim"))) return {};
+		for (const TCHAR* Skill : { TEXT("RetreatShot"), TEXT("RapidShot"), TEXT("PiercingShot"), TEXT("SnareTrap") })
+		{
+			const FString Folder = Root + TEXT("Skills/") + Skill + TEXT("/");
+			for (const TCHAR* Prefix : { TEXT("DA_Skill_Bow"), TEXT("GA_Bow"), TEXT("DT_Bow"), TEXT("AM_Bow"), TEXT("A_Bow") })
+				if (!FPackageName::DoesPackageExist(Folder + Prefix + Skill)) return {};
+		}
+		return FSoftObjectPath(ClassPackage + TEXT(".DA_Class_BowArcher"));
+#else
+		return {};
+#endif
+	}
+
+	const FSoftObjectPath& LocalBowArcherPath()
+	{
+		// Process opt-in and installed assets are fixed at startup. Never re-probe the filesystem on UI refresh.
+		static const FSoftObjectPath Path = FindLocalBowArcher();
+		return Path;
+	}
+}
+
+bool URPGPlayerClassLoader::IsClassAvailableForCreation(FName ClassId)
+{
+	return !ClassId.IsNone() && (ClassId != LocalBowArcherId || LocalBowArcherPath().IsValid());
+}
 
 FRPGSkillAssetLease::~FRPGSkillAssetLease()
 {
@@ -43,7 +95,8 @@ void URPGPlayerClassLoader::Request(const FPrimaryAssetId ClassId, FOnLoaded Cal
 		Existing->Consumers.Add(MoveTemp(Callback));
 		return;
 	}
-	const auto Path = UAssetManager::Get().GetPrimaryAssetPath(ClassId);
+	const auto Path = ClassId.PrimaryAssetName == LocalBowArcherId
+		? LocalBowArcherPath() : UAssetManager::Get().GetPrimaryAssetPath(ClassId);
 	if (!Path.IsValid())
 	{
 		Callback.ExecuteIfBound(nullptr);
@@ -53,6 +106,7 @@ void URPGPlayerClassLoader::Request(const FPrimaryAssetId ClassId, FOnLoaded Cal
 	const uint64 Serial = ++NextSerial;
 	auto& Entry = Pending.Add(ClassId);
 	Entry.Serial = Serial;
+	Entry.Path = Path;
 	Entry.Consumers.Add(MoveTemp(Callback));
 	auto Handle = UAssetManager::GetStreamableManager().RequestAsyncLoad(Path,
 		FStreamableDelegate::CreateUObject(this, &ThisClass::Finish, ClassId, Serial));
@@ -71,7 +125,7 @@ void URPGPlayerClassLoader::Finish(const FPrimaryAssetId ClassId, const uint64 S
 	// Keep the stream alive through callbacks, without retaining its assets in the registry.
 	FPending Completed = MoveTemp(*Entry);
 	Pending.Remove(ClassId);
-	auto* Definition = Cast<URPGPlayerClassDefinition>(UAssetManager::Get().GetPrimaryAssetObject(ClassId));
+	auto* Definition = Cast<URPGPlayerClassDefinition>(Completed.Path.ResolveObject());
 	if (!IsValid(Definition) || Definition->GetPrimaryAssetId() != ClassId) Definition = nullptr;
 	for (auto& Callback : Completed.Consumers)
 	{
