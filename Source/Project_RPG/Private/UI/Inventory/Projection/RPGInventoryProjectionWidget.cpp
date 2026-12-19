@@ -1,5 +1,10 @@
 #include "UI/Inventory/Projection/RPGInventoryProjectionWidget.h"
 #include "RPGEquipmentPortrait.h"
+#include "Character/RPGPlayerAppearance.h"
+#include "Components/NativeWidgetHost.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
 #include "RPGEquipmentStatsPanel.h"
 #include "RPGInventoryArt.h"
 
@@ -349,23 +354,89 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 
 	BindViewModel();
 	RefreshFromViewModel();
-	InitializeEquipmentPortrait();
+	// Attaching the stats panel reparents the existing window and releases its Slate children.
 	if (!IsDesignTime()) RPGEquipmentStatsPanel::Attach(*this);
+	InitializeEquipmentPortrait();
 }
 
 void URPGInventoryProjectionWidget::InitializeEquipmentPortrait()
 {
-	if (EquipmentPortraitImage || IsDesignTime() || !WidgetTree) return;
+	if (IsDesignTime() || !WidgetTree) return;
 
 	// The authored equipment layout owns the center slot and its fallback art.
 	auto* Layers = Cast<UOverlay>(WidgetTree->FindWidget(TEXT("EquipmentSilhouetteLayers")));
 	if (!Layers) return;
 
-	EquipmentPortraitImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("EquipmentCharacterPortrait"));
-	EquipmentPortraitImage->SetVisibility(ESlateVisibility::Collapsed);
-	auto* PortraitSlot = Layers->AddChildToOverlay(EquipmentPortraitImage);
-	PortraitSlot->SetHorizontalAlignment(HAlign_Fill);
-	PortraitSlot->SetVerticalAlignment(VAlign_Fill);
+	if (!EquipmentPortraitImage)
+	{
+		EquipmentPortraitImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("EquipmentCharacterPortrait"));
+		EquipmentPortraitImage->SetVisibility(ESlateVisibility::Collapsed);
+		auto* PortraitSlot = Layers->AddChildToOverlay(EquipmentPortraitImage);
+		PortraitSlot->SetHorizontalAlignment(HAlign_Fill);
+		PortraitSlot->SetVerticalAlignment(VAlign_Fill);
+	}
+
+	// The host survives reconstruction, but releases its Slate content.
+	auto* Host = Cast<UNativeWidgetHost>(WidgetTree->FindWidget(TEXT("EquipmentFaceChoices")));
+	if (!Host)
+	{
+		Host = WidgetTree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("EquipmentFaceChoices"));
+		auto* SlotForFaces = Layers->AddChildToOverlay(Host);
+		SlotForFaces->SetHorizontalAlignment(HAlign_Fill);
+		SlotForFaces->SetVerticalAlignment(VAlign_Bottom);
+		SlotForFaces->SetPadding(FMargin(3.f, 4.f));
+	}
+	const auto Appearance = [Weak = TWeakObjectPtr<URPGInventoryProjectionWidget>(this)]() -> URPGPlayerAppearance*
+	{
+		APawn* Pawn = Weak.IsValid() ? Weak->GetOwningPlayerPawn() : nullptr;
+		return IsValid(Pawn) ? Pawn->FindComponentByClass<URPGPlayerAppearance>() : nullptr;
+	};
+	auto Choices = SNew(SHorizontalBox);
+	Choices->AddSlot().AutoWidth()
+	[
+		SNew(SButton)
+		.Text_Lambda([Appearance]()
+		{
+			const auto* Face = Appearance();
+			return Face && Face->bPreviewFace ? NSLOCTEXT("RPGEquipment", "Body", "전신")
+				: NSLOCTEXT("RPGEquipment", "Face", "얼굴");
+		})
+		.OnClicked_Lambda([Appearance]()
+		{
+			if (auto* Face = Appearance()) Face->bPreviewFace = !Face->bPreviewFace;
+			return FReply::Handled();
+		})
+	];
+	for (uint8 Index = 0; Index < URPGPlayerAppearance::FaceCount; ++Index)
+	{
+		Choices->AddSlot().AutoWidth().Padding(1.f, 0.f)
+		[
+			SNew(SButton)
+			.ContentPadding(FMargin(6.f, 4.f))
+			.Text(FText::AsCultureInvariant(FString::Chr(TEXT('A') + Index)))
+			.ButtonColorAndOpacity_Lambda([Appearance, Index]()
+			{
+				const auto* Face = Appearance();
+				return Face && Face->GetFace() == Index ? FSlateColor(FLinearColor(.17f, .65f, .65f))
+					: FSlateColor(FLinearColor(.18f, .2f, .24f));
+			})
+			.OnClicked_Lambda([Appearance, Index]()
+			{
+				if (auto* Face = Appearance())
+				{
+					Face->bPreviewFace = true;
+					Face->SelectFace(Index);
+				}
+				return FReply::Handled();
+			})
+		];
+	}
+	Host->SetContent(SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly)
+		.Visibility_Lambda([Appearance]()
+		{
+			const auto* Face = Appearance();
+			return Face && Face->HasFaceControls() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
+		}) [Choices]);
 }
 
 void URPGInventoryProjectionWidget::ReleaseEquipmentPortrait()

@@ -1,4 +1,5 @@
 #include "UI/Inventory/Projection/RPGEquipmentPortrait.h"
+#include "Character/RPGPlayerAppearance.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -146,6 +147,10 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 			{
 				SkeletalCopy->CopyPoseFromSkeletalComponent(Skeletal);
 				SkeletalCopy->RefreshBoneTransforms();
+				// Poseable copies inherit bones only. Mirror the evaluated face on the same mesh.
+				SkeletalCopy->ActiveMorphTargets = Skeletal->ActiveMorphTargets;
+				SkeletalCopy->MorphTargetWeights = Skeletal->MorphTargetWeights;
+				SkeletalCopy->MarkRenderDynamicDataDirty();
 			}
 		}
 		else
@@ -170,7 +175,14 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 		Body->GetComponentTransform().GetRelativeTransform(ActorFrame));
 	const FVector CameraOffset = FVector(1.f, .31f, .04f).GetSafeNormal();
 	Capture->OrthoWidth = 2.24f * FMath::Max(BodyBounds.BoxExtent.Z * Width / Height, BodyBounds.BoxExtent.Y);
-	Capture->SetWorldLocationAndRotation(BodyBounds.Origin + 340.f * CameraOffset, (-CameraOffset).Rotation());
+	FVector Aim = BodyBounds.Origin;
+	const auto* Appearance = Character.FindComponentByClass<URPGPlayerAppearance>();
+	if (Appearance && Appearance->bPreviewFace && Appearance->HasFaceControls())
+	{
+		Aim = ActorFrame.InverseTransformPosition(Body->GetSocketLocation(TEXT("head"))) + FVector(0, 0, 6);
+		Capture->OrthoWidth = FMath::Max(33.f, 51.f * Width / Height);
+	}
+	Capture->SetWorldLocationAndRotation(Aim + 340.f * CameraOffset, (-CameraOffset).Rotation());
 	Capture->CaptureScene();
 	return Target.Get();
 }
