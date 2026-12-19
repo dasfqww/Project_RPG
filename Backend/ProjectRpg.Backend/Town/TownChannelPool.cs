@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using ProjectRpg.Backend.Api;
+using ProjectRpg.Backend.Contracts;
 using ProjectRpg.Backend.Domain;
 
 namespace ProjectRpg.Backend.Town;
@@ -26,6 +28,8 @@ internal sealed record TownAdmission(int Channel, string Address, Guid Ticket);
 internal sealed class TownChannelPool : BackgroundService
 {
     internal enum Region { Town, Field, Bellmarket, Crownward }
+    private const int MaximumSeatBytes = 2 * 1024 * 1024;
+    private sealed record Reservation(Guid Ticket, byte[] Digest);
 
     private sealed class Worker(int port, int number, string world, Region region, string directory, Process process)
     {
@@ -35,7 +39,7 @@ internal sealed class TownChannelPool : BackgroundService
         public readonly Region Region = region;
         public readonly string Directory = directory;
         public readonly Process Process = process;
-        public readonly Dictionary<Guid, Guid> Tickets = [];
+        public readonly Dictionary<Guid, Reservation> Tickets = [];
         public readonly Dictionary<Guid, Transfer> Transfers = [];
         public readonly DateTime Started = DateTime.UtcNow;
         public DateTime LastOccupied = DateTime.UtcNow;
@@ -69,16 +73,19 @@ internal sealed class TownChannelPool : BackgroundService
 
     public bool Enabled => options.Executable.Length > 0;
 
-    public async Task<IResult> AdmitAsync(CharacterProgressionState state, string steamId, string name, string world, CancellationToken ct, Region region = Region.Town)
+    public async Task<IResult> AdmitAsync(CharacterProgressionState state, LoadItemsResponse items,
+        string steamId, string name, string world, CancellationToken ct, Region region = Region.Town)
     {
         Guid character = state.CharacterId;
-        // Only the server-side seat contains the verified character and progression.
+        // Only the server-side seat contains the verified character, progression and items.
         // The browser response and travel URL still carry just an opaque single-use ticket.
-        string seat = JsonSerializer.Serialize(new
+        byte[] seat = JsonSerializer.SerializeToUtf8Bytes(new
         {
             steamId, name, characterId = character,
-            progression = CharacterProgressionApiEndpoints.ToResponse(state)
+            progression = CharacterProgressionApiEndpoints.ToResponse(state), items
         }, JsonSerializerOptions.Web);
+        if (seat.Length > MaximumSeatBytes)
+            return Results.Conflict(new { error = "region_snapshot_too_large" });
         Worker worker;
         Guid ticket;
         lock (gate)
@@ -87,7 +94,7 @@ internal sealed class TownChannelPool : BackgroundService
             Worker? existing = null;
             foreach (var candidate in workers.Where(w => w.Tickets.ContainsKey(character)))
             {
-                var current = candidate.Tickets[character];
+                var current = candidate.Tickets[character].Ticket;
                 if (candidate.Ready) ReapSeat(candidate, character, current, DateTime.UtcNow);
                 if (!candidate.Tickets.ContainsKey(character)) continue;
                 if (candidate.Region != region || candidate.World != world || File.Exists(Seat(candidate, current, "active")))
@@ -97,7 +104,7 @@ internal sealed class TownChannelPool : BackgroundService
             if (existing != null)
             {
                 worker = existing;
-                ticket = worker.Tickets[character];
+                ticket = worker.Tickets[character].Ticket;
             }
             else
             {
@@ -125,7 +132,7 @@ internal sealed class TownChannelPool : BackgroundService
             lock (gate)
             {
                 if (stopping || !workers.Contains(worker) || worker.Process.HasExited ||
-                    !worker.Tickets.TryGetValue(character, out var current) || current != ticket)
+                    !worker.Tickets.TryGetValue(character, out var current) || current.Ticket != ticket)
                     return Results.StatusCode(503);
                 if (worker.Ready)
                     return Results.Ok(new TownAdmission(worker.Number, $"{options.Address}:{worker.Port}", ticket));
@@ -143,11 +150,11 @@ internal sealed class TownChannelPool : BackgroundService
 
     private bool CanLaunch() => workers.Count < options.MaxProcesses;
 
-    private static Guid Reserve(Worker worker, Guid character, string identity)
+    private static Guid Reserve(Worker worker, Guid character, byte[] identity)
     {
         var ticket = Guid.NewGuid();
-        worker.Tickets.Add(character, ticket);
-        try { File.WriteAllText(Seat(worker, ticket, "pending"), identity); }
+        worker.Tickets.Add(character, new(ticket, SHA256.HashData(identity)));
+        try { File.WriteAllBytes(Seat(worker, ticket, "pending"), identity); }
         catch { worker.Tickets.Remove(character); throw; }
         worker.LastOccupied = DateTime.UtcNow;
         return ticket;
@@ -238,22 +245,45 @@ internal sealed class TownChannelPool : BackgroundService
         if (!worker.Ready)
         {
             if (!File.Exists(Path.Combine(worker.Directory, "ready"))) return;
-            foreach (var ticket in worker.Tickets.Values)
-                File.SetLastWriteTimeUtc(Seat(worker, ticket, "pending"), now);
+            foreach (var reservation in worker.Tickets.Values)
+                File.SetLastWriteTimeUtc(Seat(worker, reservation.Ticket, "pending"), now);
             worker.Ready = true;
             worker.LastOccupied = now;
         }
-        foreach (var (character, ticket) in worker.Tickets.ToArray())
-            ReapSeat(worker, character, ticket, now);
+        foreach (var (character, reservation) in worker.Tickets.ToArray())
+            ReapSeat(worker, character, reservation.Ticket, now);
         if (worker.Tickets.Count > 0) worker.LastOccupied = now;
         else if ((worker.Region != Region.Town || worker.Number != 1 || workers.Any(w => w.World != worker.World)) &&
             now - worker.LastOccupied >= TimeSpan.FromSeconds(options.IdleSeconds)) BeginClose(worker);
     }
 
+    // The channel claims a reservation by renaming its file. Forward only those original bytes.
+    private static byte[]? ReadArrival(string path, Reservation reservation)
+    {
+        ReadOnlySpan<byte> suffix = "\nregion"u8;
+        try
+        {
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            long length = file.Length;
+            if (length <= 0 || length > MaximumSeatBytes + suffix.Length) return null;
+            byte[] contents = new byte[(int)length];
+            file.ReadExactly(contents);
+            if (!SHA256.HashData(contents).AsSpan().SequenceEqual(reservation.Digest)) return null;
+            if (contents.AsSpan().EndsWith(suffix)) return contents;
+            if (length > MaximumSeatBytes) return null;
+            return [.. contents, .. suffix];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private void MaintainTransfers(Worker source)
     {
-        foreach (var (character, ticket) in source.Tickets)
+        foreach (var (character, reservation) in source.Tickets)
         {
+            var ticket = reservation.Ticket;
             string active = Seat(source, ticket, "active");
             string requestPath = Seat(source, ticket, "travel");
             if (!File.Exists(active) || !File.Exists(requestPath) ||
@@ -277,6 +307,12 @@ internal sealed class TownChannelPool : BackgroundService
                 }
                 var region = source.Region == Region.Town ? Region.Field : Region.Town;
                 if (workers.Any(w => w != source && w.Tickets.ContainsKey(character)))
+                {
+                    WriteReply(reply, "unavailable");
+                    continue;
+                }
+                var identity = ReadArrival(active, reservation);
+                if (identity == null)
                 {
                     WriteReply(reply, "unavailable");
                     continue;
@@ -308,8 +344,6 @@ internal sealed class TownChannelPool : BackgroundService
                     WriteReply(reply, "unavailable");
                     continue;
                 }
-                string identity = File.ReadAllText(active);
-                if (!identity.EndsWith("\nregion", StringComparison.Ordinal)) identity += "\nregion";
                 var nextTicket = Reserve(destination, character, identity);
                 transfer = new Transfer(request, character, destination, nextTicket);
                 source.Transfers.Add(ticket, transfer);
@@ -342,7 +376,7 @@ internal sealed class TownChannelPool : BackgroundService
         if (!workers.Contains(destination)) return;
         File.Delete(Seat(destination, transfer.Ticket, "pending"));
         if (!File.Exists(Seat(destination, transfer.Ticket, "active")) &&
-            destination.Tickets.TryGetValue(transfer.Character, out var current) && current == transfer.Ticket)
+            destination.Tickets.TryGetValue(transfer.Character, out var current) && current.Ticket == transfer.Ticket)
             destination.Tickets.Remove(transfer.Character);
     }
 

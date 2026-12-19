@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 [마을·필드](REGION_TRAVEL.md) 입장과 포털 이동 때 장비를 복원하고 가방·우편을 소유자에게만 읽기 전용으로 표시한다. 궁수와 대검 전사 2인이 한 명씩 왕복하는 다섯 단계에서 장착 아이템 ID와 개인 기록을 대조했다.
+
 - [x] 2026-12-20 [궁수 개발 프로필](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)에 생성·장비·성장과 직업별 훈련·입문 1~3을 연결했다. [소환수 초기화](RAID_MONSTER_AI_ARCHITECTURE.md) 중 선행 화살 피해를 막았다. 로컬 Development·Memory·Iris에서 새 궁수의 입문 3 탈출, 별도 혼합 2·3·4인 첫 보스 처치와 개인 보상, 2인 재도전·재접속을 확인했다.
 
 - [x] 2026-12-20 [플레이어 외형과 장비창](ITEM_INVENTORY_PROJECTION.md)에서 Manny 호환 PlayerBaseB를 사용한다. 얼굴 B가 기본이며 A·C·D도 선택할 수 있다. 격리 UE 5.9 D3D11에서 장비창 재구성·저장·복원, Iris 2인에서 본인과 상대 얼굴 전환을 확인했다. 대검 일부 자세에는 의상 교차가 남는다.
@@ -89,6 +91,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| archer-online-1215 · archer-growth-1215 · archer-equipment-1215 · archer-runtime-1215 | 궁수 온라인 성장·혼합 파티와 지역 장비 복원 | Backend 성장·장비·Town, UE 직업·전투·소환·지역·UI, Config 및 계약 문서 | UE 5.9 Editor, 궁수 활성 68건·기본 62건 성공. 훈련~입문 3, 혼합 2~4인 정산·2인 재도전·재접속, 지역 2인 왕복. 임시 검사 원복, 전용 Temp 11,312,057,233바이트 휴지통 이동 | 완료. 4인 공유 입력·검증 해제, main index·ref 및 origin/main 순차 게시 후 원격 일치 시 Git 해제 |
 | rage-blade-1218 | 대검 일반·분노 검선과 폭주·강타·검풍 | Content/Effects/GreatSword 재질 9개·Niagara 3개, Player/Anim/Montage 6개, 직업 확장 문서 및 현황 본인분 | UE5.9 격리 D3D11, 몽타주 8개 알림 66개 대조·검풍 4방향·무기 열기 확인. 임시 21,444,920,399B 정리 | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
 | skill-fx-1217 | 3인 점검·팀장 통합 4직업 27기술 | 원소 주문·활·창방패 표시 UE 14경로, Content/Effects/SkillSignals/ 9개, RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md·현황 본인분 | UE5.9 격리 D3D11 비교 12장면·수정 후 51장, 제품본 자동화 29개 통과(경고 동반 6개) | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
 | skill-fx-blade-1217 | 대검 기본·차지·회전 궤적과 5종 적중 효과 | Content/Blueprints/Character/Player/Anim/Montage/AM_{GreatSword_DefaultAttack,PlayerChargeSkill,PlayerToggleSkill} 및 Abilities/DefaultAttack/GA_Player_DefaultAttack, Skill/GA_Player{_JumpSmash,_WhirlWind,_ChargeSlash,Skill_AssultBlade} | UE 5.9 격리 D3D11 동일 자세·고정 적중점 비교, 몽타주·능력 16개 재조회. 수정 8개 해시 일치, 임시 17,819,256,079B 정리 | 완료. 원본·검증 해제, 본인분 main index·ref·커밋 및 origin/main 게시 후 원격 일치 시 Git 해제 |

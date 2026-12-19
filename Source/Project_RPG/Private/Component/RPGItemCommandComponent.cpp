@@ -19,6 +19,7 @@
 #include "Item/Backend/RPGItemBackendJsonCodec.h"
 #include "Item/Definition/RPGItemDefinition.h"
 #include "Item/Definition/RPGItemDefinitionFragments.h"
+#include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Item/Fragment/RPGItemFragment.h"
 #include "Item/PickUp/RPGPickUpBase.h"
 #include "Item/Policy/RPGItemInventoryPolicy.h"
@@ -139,7 +140,7 @@ public:
 			Result.Status = ERPGItemBackendStatus::ValidationFailed;
 			Result.RequestId = Request.RequestId; Result.Operation = Request.Operation;
 			Result.CommandFingerprint = Request.CommandFingerprint; Result.Actor = Request.Actor;
-			Result.Error = TEXT("An item destination is reserved or the original local request does not match. No HTTP request was sent.");
+			Result.Error = TEXT("An item destination is incompatible, reserved or differs from the original request. No HTTP request was sent.");
 			Completion(MoveTemp(Result));
 			return false;
 		}
@@ -419,6 +420,15 @@ bool URPGItemCommandComponent::TrackInventorySlotRequest(const FRPGItemRepositor
 		const auto& Record = Mutation.NewRecord;
 		if (Record.GetOwner() != Request.Actor) return false;
 		const auto& Location = Record.GetLocation();
+		if (Record.IsActive() && Location.ContainerType == ERPGItemContainerType::Equipment)
+		{
+			// A weapon definition can support both sets while its growth recipe only supports one.
+			FRPGEquipmentProgressionContribution Contribution;
+			if (Location.ContainerId != Request.Actor.OwnerId || Location.SlotIndex < 0 ||
+				Location.SlotIndex >= static_cast<int32>(EEquipmentSlotType::Count) || Record.GetQuantity() != 1 ||
+				!RPGEquipmentProgression::TryCalculate(Record.GetDefinitionId(), Record.GetDefinitionVersion(),
+					static_cast<EEquipmentSlotType>(Location.SlotIndex), Record.GetState().GetEquipmentProgression(), Contribution)) return false;
+		}
 		if (Record.IsActive() && Location.ContainerType == ERPGItemContainerType::Inventory &&
 			(Location.ContainerId != Request.Actor.OwnerId || Location.SlotIndex < 0 ||
 			 Location.SlotIndex >= RPGItemInventoryPolicy::SlotCapacity || IsInventoryLocationReserved(Location))) return false;
@@ -1387,15 +1397,14 @@ void URPGItemCommandComponent::HandleAuthoritativeRecordsChanged()
 bool URPGItemCommandComponent::ReconcileEquipmentFromProjection(
 	FString* OutError)
 {
-	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner))
-	{
-		return true;
-	}
+	if (bEndingPlay || bAuthenticatedIdentityRevoked) return true;
 	URPGInventoryProjectionComponent* Projection = GetOwner()
 		? GetOwner()->FindComponentByClass<
 			URPGInventoryProjectionComponent>()
 		: nullptr;
+	FRPGItemOwnerRef Owner;
+	// A region seat can restore worn gear after possession. Command authorization stays dungeon-only.
+	if (!TryGetAuthenticatedOwner(Owner) && (!Projection || !Projection->TryGetTownProjectionOwner(Owner))) return true;
 	const IRPGItemRecordSource* Records = Projection
 		? Projection->GetAuthoritativeRecordSource()
 		: nullptr;

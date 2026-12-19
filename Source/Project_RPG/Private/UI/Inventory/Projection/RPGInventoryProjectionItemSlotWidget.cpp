@@ -396,7 +396,8 @@ void URPGInventoryProjectionItemSlotWidget::RefreshInteractionState()
 			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 	const bool bShowReason = !Reason.IsEmpty() && (ItemId.IsValid() || State == EState::Pending);
-	RPGItemRarityTooltip::Apply(*this, TooltipContent, TooltipActions, bShowReason ? Reason : FText::GetEmpty());
+	RPGItemRarityTooltip::Apply(*this, TooltipContent, State == EState::Unavailable ? FText::GetEmpty() : TooltipActions,
+		bShowReason ? Reason : FText::GetEmpty());
 	UpdateFrameColor();
 }
 

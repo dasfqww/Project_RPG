@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Item/Definition/RPGItemDefinition.h"
 #include "Item/Definition/RPGItemDefinitionFragments.h"
+#include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Item/Equipment/RPGEquipmentSnapshot.h"
 #include "Item/Policy/RPGItemInventoryPolicy.h"
 #include "Item/Policy/RPGItemStackPolicy.h"
@@ -24,6 +25,13 @@
 
 namespace
 {
+bool IsCompatibleGrowthSlot(const FRPGInventoryProjectionEntry& Entry, EEquipmentSlotType Slot)
+{
+	FRPGEquipmentProgressionContribution Contribution;
+	return RPGEquipmentProgression::TryCalculate(Entry.GetDefinitionId(), Entry.GetDefinitionVersion(),
+		Slot, Entry.GetEquipmentProgression(), Contribution);
+}
+
 FText GetItemCategoryLabel(const EItemCategory Category)
 {
 	switch (Category)
@@ -67,6 +75,8 @@ FRPGItemTooltipContent URPGInventoryProjectionViewModel::FItemPresentation::GetT
 FText URPGInventoryProjectionViewModel::GetCommandFeedbackText() const
 {
 	if (IsItemAuthorityRevoked()) return FText::GetEmpty();
+	if (const auto* Projection = ProjectionComponent.Get(); Projection && Projection->IsReadOnlyRegion())
+		return NSLOCTEXT("RPGItemFeedback", "ReadOnlyRegion", "이 지역에서는 장비와 가방, 우편을 확인만 할 수 있습니다.");
 	const auto* Commands = CommandComponent.Get();
 	if (bInventoryRecoveryStorageBlocked || (Commands && Commands->IsInventoryRecoveryStorageBlocked()))
 		return NSLOCTEXT("RPGItemFeedback", "RecoveryStorageBlocked",
@@ -279,6 +289,8 @@ ERPGItemSlotPresentationState URPGInventoryProjectionViewModel::GetItemSlotPrese
 	const FGuid ItemId, const ERPGItemContainerType ContainerType, const int32 SlotIndex) const
 {
 	using EState = ERPGItemSlotPresentationState;
+	if (const auto* Projection = ProjectionComponent.Get(); Projection && Projection->IsReadOnlyRegion())
+		return EState::Unavailable;
 	if (IsItemAuthorityRevoked() || LoadState != ERPGInventoryProjectionLoadState::Ready ||
 		!CommandComponent.IsValid() || (ContainerType != ERPGItemContainerType::Inventory &&
 			ContainerType != ERPGItemContainerType::Equipment)) return EState::Unavailable;
@@ -312,7 +324,8 @@ FRPGInventoryCapacityPresentation URPGInventoryProjectionViewModel::GetInventory
 	if (!Capacity.bHasSnapshot) return Capacity;
 
 	const auto* Commands = CommandComponent.Get();
-	Capacity.bItemChangesBlocked = !PendingInventorySorts.IsEmpty() || !Commands || bHasInventoryRecovery || bInventoryRecoveryStorageBlocked ||
+	Capacity.bItemChangesBlocked = (ProjectionComponent.IsValid() && ProjectionComponent->IsReadOnlyRegion()) ||
+		!PendingInventorySorts.IsEmpty() || !Commands || bHasInventoryRecovery || bInventoryRecoveryStorageBlocked ||
 		(Commands && (Commands->IsInventoryRecoveryStorageBlocked() || !Commands->InventoryRecovery.IsEmpty()));
 	TSet<int32> OccupiedSlots;
 	for (const FRPGInventoryProjectionEntry& Entry : InventoryItems)
@@ -669,7 +682,8 @@ bool URPGInventoryProjectionViewModel::CanEquipDraggedItem(const FGuid ItemId,
 	FRPGItemActionPolicy Policy;
 	return Policies && Policies->TryFindActionPolicy(Entry.GetDefinitionId(), Policy) &&
 		Policy.IsValid() && Policy.DefinitionId == Entry.GetDefinitionId() &&
-		Policy.DefinitionVersion == Entry.GetDefinitionVersion() && Policy.CanEquipInSlot(SlotType);
+		Policy.DefinitionVersion == Entry.GetDefinitionVersion() && Policy.CanEquipInSlot(SlotType) &&
+		IsCompatibleGrowthSlot(Entry, SlotType);
 }
 
 bool URPGInventoryProjectionViewModel::RequestDefaultAction(
@@ -717,7 +731,7 @@ bool URPGInventoryProjectionViewModel::RequestDefaultActionUsingPolicies(
 	for (int32 Slot = 0; Slot < static_cast<int32>(EEquipmentSlotType::Count); ++Slot)
 	{
 		const EEquipmentSlotType SlotType = static_cast<EEquipmentSlotType>(Slot);
-		if (Policy.CanEquipInSlot(SlotType) &&
+		if (Policy.CanEquipInSlot(SlotType) && IsCompatibleGrowthSlot(Entry, SlotType) &&
 			!IsEquipmentSlotUnavailable(Slot))
 		{
 			return RequestEquip(ItemId, SlotType, OutRequestId);
@@ -789,7 +803,8 @@ bool URPGInventoryProjectionViewModel::RequestEquip(
 		!TryGetEntry(
 			ItemId,
 			ERPGItemContainerType::Inventory,
-			Entry) || GetItemSlotPresentationState(ItemId, ERPGItemContainerType::Inventory) != ERPGItemSlotPresentationState::Idle)
+			Entry) || !IsCompatibleGrowthSlot(Entry, SlotType) ||
+		GetItemSlotPresentationState(ItemId, ERPGItemContainerType::Inventory) != ERPGItemSlotPresentationState::Idle)
 	{
 		return false;
 	}
@@ -948,7 +963,9 @@ FRPGMailClaimPresentation URPGInventoryProjectionViewModel::GetMailClaimPresenta
 		break;
 	default:
 		Presentation.ActionLabel = NSLOCTEXT("RPGRewardMail", "ClaimUnavailableLabel", "Unavailable");
-		Presentation.Reason = NSLOCTEXT("RPGRewardMail", "ClaimUnavailableReason", "Items are not ready for claiming.");
+		Presentation.Reason = ProjectionComponent.IsValid() && ProjectionComponent->IsReadOnlyRegion()
+			? GetCommandFeedbackText()
+			: NSLOCTEXT("RPGRewardMail", "ClaimUnavailableReason", "Items are not ready for claiming.");
 		break;
 	}
 	return Presentation;
@@ -1087,7 +1104,7 @@ bool URPGInventoryProjectionViewModel::TryGetEntry(
 {
 	const URPGInventoryProjectionComponent* Projection =
 		ProjectionComponent.Get();
-	return !IsItemAuthorityRevoked() && !bInventoryRecoveryStorageBlocked && Projection &&
+	return !IsItemAuthorityRevoked() && !bInventoryRecoveryStorageBlocked && Projection && !Projection->IsReadOnlyRegion() &&
 		(ExpectedContainer == ERPGItemContainerType::Mail
 			? Projection->FindMailItem(ItemId, OutEntry)
 			: Projection->FindProjectedItem(ItemId, OutEntry)) &&

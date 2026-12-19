@@ -39,6 +39,11 @@ public:
 	/** Starts the Dedicated Server load after backend admission succeeds. */
 	bool LoadAuthenticatedCharacterItems();
 
+	/** Read-only projection from a claimed region seat. Never authorizes item commands. */
+	bool InitializeTownItems(const TArray<FRPGItemRecord>& Items);
+	bool TryGetTownProjectionOwner(FRPGItemOwnerRef& OutOwner) const;
+	bool IsReadOnlyRegion() const { return bReadOnlyRegion; }
+
 	/** Owner may retry only a failed initial read; the server keeps identity and rate authority. */
 	UFUNCTION(Server, Reliable)
 	void ServerRetryLoadAuthenticatedCharacterItems();
@@ -109,6 +114,7 @@ public:
 	FRPGAuthoritativeItemRecordsChanged OnAuthoritativeRecordsChanged;
 
 private:
+	friend class FRPGTownSeatTest;
 	friend struct FRPGDungeonAuthorityRevocationTestAccess;
 	friend struct FRPGInventoryProjectionList;
 
@@ -131,6 +137,10 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_LoadState)
 	ERPGInventoryProjectionLoadState LoadState =
 		ERPGInventoryProjectionLoadState::Uninitialized;
+
+	/** A ready snapshot can be read-only. Never infer command rights from PlayerState replication order. */
+	UPROPERTY(ReplicatedUsing = OnRep_LoadState)
+	bool bReadOnlyRegion = false;
 
 	uint32 ActiveLoadGeneration = 0;
 	double LastRetryLoadSeconds = -1.0;

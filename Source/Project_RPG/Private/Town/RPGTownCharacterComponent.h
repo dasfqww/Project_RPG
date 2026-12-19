@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
+#include "Item/Persistence/RPGItemRecord.h"
 #include "Progression/RPGCharacterProgressionSnapshot.h"
 #include "RPGTownCharacterComponent.generated.h"
 
@@ -11,7 +12,8 @@ class URPGTownCharacterComponent final : public UActorComponent
 	GENERATED_BODY()
 public:
 	static bool Decode(const FString& Body, const FString& PlatformId, bool bRequireSteam,
-		FString& OutName, FString& OutSteamId, FRPGCharacterProgressionSnapshot& OutRecord);
+		FString& OutName, FString& OutSteamId, FRPGCharacterProgressionSnapshot& OutRecord,
+		TArray<FRPGItemRecord>& OutItems);
 
 	const FString& GetSteamId() const { return SteamId; }
 	const FRPGCharacterProgressionSnapshot& GetRecord() const { return Record; }

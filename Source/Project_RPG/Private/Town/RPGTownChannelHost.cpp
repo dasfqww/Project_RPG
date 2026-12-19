@@ -1,5 +1,9 @@
 #include "Town/RPGTownChannelHost.h"
 #include "Town/RPGTownCharacterComponent.h"
+#include "Component/RPGInventoryProjectionComponent.h"
+#include "Item/Backend/RPGItemBackendJsonCodec.h"
+#include "Item/Equipment/RPGEquipmentProgressionRules.h"
+#include "Item/Policy/RPGItemInventoryPolicy.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Components/ArrowComponent.h"
@@ -19,6 +23,51 @@
 #include "Misc/Paths.h"
 #include "RegionTravel/RPGRegionGate.h"
 #include "RegionTravel/RPGRegionTravelComponent.h"
+
+namespace RPGTownSeat
+{
+	constexpr int32 MaxBytes = 2 * 1024 * 1024;
+	constexpr int32 MaxItems = 500;
+
+	bool ReadItems(const FJsonObject& Root, const FString& CharacterId, TArray<FRPGItemRecord>& OutItems)
+	{
+		const TSharedPtr<FJsonObject>* Payload = nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		if (!Root.TryGetObjectField(TEXT("items"), Payload) || !Payload || !Payload->IsValid()
+			|| !(*Payload)->TryGetArrayField(TEXT("items"), Values) || !Values || Values->Num() > MaxItems) return false;
+		FString Json;
+		TArray<FRPGItemRecord> Records;
+		const auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
+		// The existing V2 decoder validates the shape and unique instance IDs across all containers.
+		if (!FJsonSerializer::Serialize(Payload->ToSharedRef(), Writer)
+			|| !FRPGItemBackendJsonCodec::DeserializeLoadResponse(Json, Records)) return false;
+
+		TSet<FRPGItemLocation> Occupied;
+		for (const auto& Item : Records)
+		{
+			const auto& Location = Item.GetLocation();
+			if (!Item.IsActive() || Item.GetRevision() < 1 || Item.GetOwner().Type != ERPGItemOwnerType::Character
+				|| !Item.GetOwner().OwnerId.Equals(CharacterId, ESearchCase::CaseSensitive)
+				|| Occupied.Contains(Location)) return false;
+			Occupied.Add(Location);
+			if (Location.ContainerType == ERPGItemContainerType::Equipment)
+			{
+				if (!Location.ContainerId.Equals(CharacterId, ESearchCase::CaseSensitive)
+					|| Location.SlotIndex >= static_cast<int32>(EEquipmentSlotType::Count)
+					|| Item.GetQuantity() != 1) return false;
+				// Reject mismatched growth slots before possession. Legacy items contribute zero.
+				FRPGEquipmentProgressionContribution Contribution;
+				if (!RPGEquipmentProgression::TryCalculate(Item.GetDefinitionId(), Item.GetDefinitionVersion(),
+					static_cast<EEquipmentSlotType>(Location.SlotIndex), Item.GetState().GetEquipmentProgression(), Contribution)) return false;
+			}
+			if (Location.ContainerType == ERPGItemContainerType::Inventory
+				&& (!Location.ContainerId.Equals(CharacterId, ESearchCase::CaseSensitive)
+					|| Location.SlotIndex >= RPGItemInventoryPolicy::SlotCapacity)) return false;
+		}
+		OutItems = MoveTemp(Records);
+		return true;
+	}
+}
 
 TSharedPtr<FRPGTownChannelHost> FRPGTownChannelHost::Start(UWorld& World)
 {
@@ -57,12 +106,14 @@ bool FRPGTownChannelHost::HasReservation(const FString& Options) const
 }
 
 bool URPGTownCharacterComponent::Decode(const FString& Body, const FString& PlatformId, bool bRequireSteam,
-	FString& OutName, FString& OutSteamId, FRPGCharacterProgressionSnapshot& OutRecord)
+	FString& OutName, FString& OutSteamId, FRPGCharacterProgressionSnapshot& OutRecord, TArray<FRPGItemRecord>& OutItems)
 {
+	OutItems.Reset();
 	TSharedPtr<FJsonObject> Root;
 	const TSharedPtr<FJsonObject>* Progression = nullptr;
 	FString CharacterId, SnapshotBody, Error;
-	if (Body.Len() > 272 * 1024 || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body), Root)
+	if (Body.Len() > RPGTownSeat::MaxBytes || FTCHARToUTF8(*Body).Length() > RPGTownSeat::MaxBytes
+		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body), Root, FJsonSerializer::EFlags::StoreNumbersAsStrings)
 		|| !Root || !Root->TryGetStringField(TEXT("steamId"), OutSteamId) || OutSteamId.IsEmpty()
 		|| OutSteamId.Len() > 20 || (bRequireSteam && OutSteamId != PlatformId)
 		|| !Root->TryGetStringField(TEXT("name"), OutName) || OutName.IsEmpty() || OutName.Len() > 128
@@ -73,31 +124,39 @@ bool URPGTownCharacterComponent::Decode(const FString& Body, const FString& Plat
 		if (C < TEXT('0') || C > TEXT('9')) return false;
 	const auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&SnapshotBody);
 	return FJsonSerializer::Serialize(Progression->ToSharedRef(), Writer)
-		&& FRPGCharacterProgressionSnapshotCodec::Decode(SnapshotBody, CharacterId, OutRecord, Error);
+		&& FRPGCharacterProgressionSnapshotCodec::Decode(SnapshotBody, CharacterId, OutRecord, Error)
+		&& RPGTownSeat::ReadItems(*Root, OutRecord.CharacterId, OutItems);
 }
 
 bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options, const FString& PlatformId, FString& OutName)
 {
 	const FString Pending = PendingPath(Options);
 	FString Identity, SteamId;
+	auto& Files = FPlatformFileManager::Get().GetPlatformFile();
+	auto* Projection = Controller.FindComponentByClass<URPGInventoryProjectionComponent>();
 	if (!Controller.HasAuthority() || Controller.FindComponentByClass<URPGTownCharacterComponent>()
-		|| Pending.IsEmpty() || !FFileHelper::LoadFileToString(Identity, *Pending)) return false;
+		|| !IsValid(Projection) || Pending.IsEmpty()) return false;
+	const int64 PendingBytes = Files.FileSize(*Pending);
+	// Transfers append a line marker outside the bounded UTF-8 JSON document.
+	if (PendingBytes <= 0 || PendingBytes > RPGTownSeat::MaxBytes + 7
+		|| !FFileHelper::LoadFileToString(Identity, *Pending)) return false;
 	const bool bRegionArrival = Identity.RemoveFromEnd(TEXT("\nregion"), ESearchCase::CaseSensitive);
 	bool bRequireSteam = true;
 #if !UE_BUILD_SHIPPING
 	bRequireSteam = !FParse::Param(FCommandLine::Get(), TEXT("nosteam"));
 #endif
 	FRPGCharacterProgressionSnapshot Record;
-	if (!URPGTownCharacterComponent::Decode(Identity, PlatformId, bRequireSteam, OutName, SteamId, Record)) return false;
-	auto& Files = FPlatformFileManager::Get().GetPlatformFile();
+	TArray<FRPGItemRecord> Items;
+	if (!URPGTownCharacterComponent::Decode(Identity, PlatformId, bRequireSteam, OutName, SteamId, Record, Items)) return false;
 	const FString Claimed = FPaths::ChangeExtension(Pending, TEXT("active"));
 	if (!Files.MoveFile(*Claimed, *Pending)) return false;
 	auto* Seat = NewObject<URPGTownCharacterComponent>(&Controller);
 	Seat->SteamId = MoveTemp(SteamId);
 	Seat->Record = MoveTemp(Record);
 	Seat->RegisterComponent();
-	if (!Seat->IsRegistered())
+	if (!Seat->IsRegistered() || !Projection->InitializeTownItems(Items))
 	{
+		Seat->DestroyComponent();
 		Files.DeleteFile(*Claimed);
 		return false;
 	}

@@ -10,6 +10,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Player/RPGPlayerState.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
+#include "Town/RPGTownCharacterComponent.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGInventoryProjectionComponent)
 
@@ -27,6 +28,7 @@ void URPGInventoryProjectionComponent::GetLifetimeReplicatedProps(
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(ThisClass, Projection, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ThisClass, MailProjection, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(ThisClass, bReadOnlyRegion, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ThisClass, LoadState, COND_OwnerOnly);
 }
 
@@ -68,6 +70,29 @@ void URPGInventoryProjectionComponent::ServerRetryLoadAuthenticatedCharacterItem
 	if (LastRetryLoadSeconds >= 0.0 && Now - LastRetryLoadSeconds < 3.0) return;
 	LastRetryLoadSeconds = Now;
 	LoadAuthenticatedCharacterItems();
+}
+
+bool URPGInventoryProjectionComponent::TryGetTownProjectionOwner(FRPGItemOwnerRef& OutOwner) const
+{
+	const auto* Controller = Cast<APlayerController>(GetOwner());
+	if (bAuthenticatedIdentityRevoked || !IsValid(Controller) || !Controller->HasAuthority()) return false;
+	const auto* State = Controller->GetPlayerState<ARPGPlayerState>();
+	const auto* Seat = Controller->FindComponentByClass<URPGTownCharacterComponent>();
+	if (!IsValid(State) || State->HasAuthenticatedCharacter() || State->IsAuthenticatedIdentityRevoked()
+		|| !IsValid(Seat) || !Seat->IsRegistered() || Seat->GetRecord().CharacterId.IsEmpty()) return false;
+	OutOwner.Type = ERPGItemOwnerType::Character;
+	OutOwner.OwnerId = Seat->GetRecord().CharacterId;
+	return !AuthoritativeStore.IsInitialized() || AuthoritativeStore.GetOwner() == OutOwner;
+}
+
+bool URPGInventoryProjectionComponent::InitializeTownItems(const TArray<FRPGItemRecord>& Items)
+{
+	FRPGItemOwnerRef Owner;
+	if (AuthoritativeStore.IsInitialized() || LoadState != ERPGInventoryProjectionLoadState::Uninitialized
+		|| !TryGetTownProjectionOwner(Owner) || !ApplyAuthoritativeRecords(Owner, Items)) return false;
+	bReadOnlyRegion = true;
+	SetLoadState(ERPGInventoryProjectionLoadState::Ready);
+	return true;
 }
 
 bool URPGInventoryProjectionComponent::LoadAuthenticatedCharacterItems()
