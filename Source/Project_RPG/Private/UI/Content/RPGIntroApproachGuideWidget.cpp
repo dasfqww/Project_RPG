@@ -45,6 +45,18 @@ FText URPGIntroApproachGuideWidget::ReadStepHint(int32 Step, const ARPGPlayerCon
 	if (!bSlotted)
 		return FText::Format(LOCTEXT("SkillMissing", "로비에서 {0} 스킬을 편성·저장한 뒤 다시 입장해 주세요."),
 			Step == 1 ? Tutorial->MovementLabel : Tutorial->PracticeLabel);
+	if (Step == 1 && Tutorial->bEvadeBeforeMovementSkill)
+	{
+		const auto* Objectives = Pawn->FindComponentByClass<URPGIntroApproachObjectiveComponent>();
+		if (!Objectives) return FText::GetEmpty();
+		if (!Objectives->GetApproachProgress().bEvadedIntoApproach)
+		{
+			const FKey Roll = Controller.GetCurrentKeyForTag(RPGGameplayTags::InputTag_Roll);
+			return Roll.IsValid() ? FText::Format(LOCTEXT("RollIntoZone", "02 접근 표시 밖에서 안쪽으로 [{0}] 회피를 사용하세요. 1m 이상 이동해 안에서 마친 뒤 {1}을 시전하세요."),
+				Roll.GetDisplayName(false), Tutorial->MovementLabel)
+				: LOCTEXT("RollKeyMissing", "입력 설정에서 회피 키를 확인해 주세요.");
+		}
+	}
 	if (Key.IsEmpty()) return LOCTEXT("KeyMissing", "입력 설정에서 현재 스킬 슬롯의 키를 확인해 주세요.");
 	if (Step == 1) return FText::Format(Tutorial->MovementHint, Key);
 	return FText::Format(LOCTEXT("AttackSkill", "03 공격 표시 안에서 [{0}] {1} 스킬을 사용하세요. 시작과 정상 종료가 모두 표시 안이어야 합니다."), Key, Tutorial->PracticeLabel);
@@ -61,7 +73,8 @@ void URPGIntroApproachGuideWidget::ShowCurrentProgress(const ARPGPlayerControlle
 	const auto* Tutorial = FRPGClassTutorial::ForGuide(Pawn);
 	if (!Tutorial) { ClearPresentation(); return; }
 	const FText Names[] = {LOCTEXT("GoalStart", "01 출발 지점 확인"),
-		FText::Format(LOCTEXT("MoveSkill", "02 {0} 이동"), Tutorial->MovementLabel),
+		FText::Format(Tutorial->bEvadeBeforeMovementSkill
+			? LOCTEXT("RollAndCast", "02 회피 후 {0}") : LOCTEXT("MoveSkill", "02 {0} 이동"), Tutorial->MovementLabel),
 		FText::Format(LOCTEXT("PracticeSkill", "03 {0} 실습"), Tutorial->PracticeLabel)};
 	int32 Count = 0, Next = INDEX_NONE;
 	for (int32 Index = 0; Index < 3; ++Index)

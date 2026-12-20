@@ -1,6 +1,8 @@
 #include "Progression/RPGClassTutorial.h"
 
 #include "Ability/Player/RPGBowBasicShotAbility.h"
+#include "Ability/Player/RPGFireBoltAbility.h"
+#include "Ability/Player/RPGSpearThrustAbility.h"
 #include "Ability/RPGComboSkillAbility.h"
 #include "Ability/Skill/RPGBowRapidShotAbility.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
@@ -28,7 +30,25 @@ const FRPGClassTutorial* FRPGClassTutorial::Find(FName ClassId)
 			LOCTEXT("Retreat", "후퇴 사격"), LOCTEXT("Rapid", "연속 사격 · 세 발 모두 발사"),
 			LOCTEXT("Pierce", "관통 사격"),
 			LOCTEXT("Backstep", "02 접근 표시 밖에서 표시를 등지고 [{0}] 후퇴 사격을 사용해 표시 안에 착지하세요."),
-			LOCTEXT("PracticePiercing", "관통 사격을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요.") } }
+			LOCTEXT("PracticePiercing", "관통 사격을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요.") } },
+		{ TEXT("SpearShieldKnight"), {
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Attack.Light.SpearShield")), URPGSpearThrustAbility::StaticClass(),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.SpearShield.Advance")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.SpearShield.Counter")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.SpearShield.Flurry")), false,
+			LOCTEXT("SpearAdvance", "진격 찌르기"), LOCTEXT("SpearCounter", "받아치기"),
+			LOCTEXT("SpearFlurry", "관통 연격"),
+			LOCTEXT("SpearApproach", "02 접근 표시 밖에서 표시를 향해 [{0}] 진격 찌르기를 사용하세요. 1m 이상 이동해 표시 안에서 마쳐 주세요."),
+			LOCTEXT("PracticeFlurry", "관통 연격을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요.") } },
+		{ TEXT("Elementalist"), {
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Attack.Light.FireBolt")), URPGFireBoltAbility::StaticClass(),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.FrostWave")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.FireZone")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.IceSpear")), false,
+			LOCTEXT("FrostWave", "서리 파동"), LOCTEXT("FireZone", "화염 지대"),
+			LOCTEXT("IceSpear", "얼음창"),
+			LOCTEXT("CastFrostWave", "02 접근 표시 안에서 [{0}] 서리 파동을 시작하고 끝까지 시전하세요."),
+			LOCTEXT("PracticeIceSpear", "얼음창을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요."), true } }
 	};
 	return Profiles.Find(ClassId);
 }

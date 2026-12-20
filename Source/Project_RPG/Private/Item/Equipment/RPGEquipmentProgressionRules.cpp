@@ -5,6 +5,8 @@ TConstArrayView<RPGEquipmentProgression::FRecipe> RPGEquipmentProgression::GetRe
 	static constexpr FRecipe Recipes[] = {
 		{TEXT("GameItem.Equipment.Progression.Starter.GreatSword"), TEXT("시작 대검"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
 		{TEXT("GameItem.Equipment.Weapon.Bow"), TEXT("시작 활"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Weapon.SpearShield"), TEXT("시작 창방패"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
+		{TEXT("GameItem.Equipment.Weapon.Staff"), TEXT("시작 지팡이"), EEquipmentSlotType::Weapon_Primary_R, false, 0, 0, 3, 0},
 		{TEXT("GameItem.Equipment.Progression.Starter.Chest"), TEXT("시작 상의"), EEquipmentSlotType::Chest, false, 0, 0, 0, 40},
 		{TEXT("GameItem.Equipment.Progression.Starter.Gloves"), TEXT("시작 장갑"), EEquipmentSlotType::Hands, false, 0, 0, 2, 0},
 		{TEXT("GameItem.Equipment.Progression.Target.EnduranceGreatSword"), TEXT("인내 대검"), EEquipmentSlotType::Weapon_Primary_R, true, 10, 0, 3, 0},

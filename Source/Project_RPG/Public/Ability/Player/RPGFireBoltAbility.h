@@ -47,6 +47,7 @@ private:
 	TWeakObjectPtr<UAnimInstance> ReleaseAnim;
 	int32 MontageInstanceId = INDEX_NONE;
 	bool bReleaseConsumed = false;
+	bool bFired = false;
 	FRPGApprovedHitContext ChainLifetime;
 	TWeakObjectPtr<AController> ChainController;
 	double ChainDeadline = 0.;

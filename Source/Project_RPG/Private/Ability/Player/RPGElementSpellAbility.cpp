@@ -72,6 +72,14 @@ URPGIceSpearAbility::URPGIceSpearAbility()
 	Configure(ERPGElementSpell::IceSpear, TAG_IceSpear, TEXT("IceSpear"), 3.f, 2.f);
 }
 
+const URPGElementSpellAbility* URPGElementSpellAbility::ForSkill(FGameplayTag Tag)
+{
+	if (Tag == TAG_FrostWave) return GetDefault<URPGFrostWaveAbility>();
+	if (Tag == TAG_FireZone) return GetDefault<URPGFireZoneAbility>();
+	if (Tag == TAG_IceSpear) return GetDefault<URPGIceSpearAbility>();
+	return nullptr;
+}
+
 UAnimMontage* URPGElementSpellAbility::ResolveLocalMontage() const
 {
 	auto* Montage = FindReadyMontage(GetWeaponMontagePath());
@@ -180,7 +188,8 @@ void URPGElementSpellAbility::ReceiveGroundTarget(const FGameplayAbilityTargetDa
 	if (ASC) ASC->ConsumeClientReplicatedTargetData(CurrentSpecHandle, CurrentActivationInfo.GetActivationPredictionKey());
 }
 
-bool URPGElementSpellAbility::ResolveGround(APawn& Source, FVector& Location) const
+bool URPGElementSpellAbility::ResolveGround(APawn& Source, const FRPGElementCast& CastAtRelease,
+	APawn* Candidate, FVector& Location)
 {
 	const FVector Start = Source.GetActorLocation();
 	const FRotator Aim = Source.GetControlRotation().GetNormalized();
@@ -190,7 +199,7 @@ bool URPGElementSpellAbility::ResolveGround(APawn& Source, FVector& Location) co
 	// A horizontal cast lands six metres ahead. Pitch farther down to pull the zone closer.
 	const double Distance = FMath::Clamp(600. + Aim.Pitch * 10., 100., Range);
 	FVector Desired = Start + Facing * Distance;
-	if (auto* Target = LockHint.Get())
+	if (auto* Target = IsValid(Candidate) ? Candidate : nullptr)
 	{
 		const FVector Offset = Target->GetActorLocation() - Start;
 		if (Target->GetWorld() == Source.GetWorld() && Offset.SizeSquared() <= Range * Range
@@ -200,7 +209,7 @@ bool URPGElementSpellAbility::ResolveGround(APawn& Source, FVector& Location) co
 			Desired = Target->GetActorLocation();
 	}
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ElementFireZone), false, &Source);
-	Params.AddIgnoredActor(Origin.Weapon.Get());
+	Params.AddIgnoredActor(CastAtRelease.Weapon.Get());
 	FCollisionObjectQueryParams Ground(ECC_WorldStatic);
 	FHitResult Floor;
 	auto* World = Source.GetWorld();
@@ -226,13 +235,21 @@ void URPGElementSpellAbility::HandleRelease(FName CueName, const FBranchingPoint
 		|| !IsValid(Payload.SkelMeshComponent) || Payload.SkelMeshComponent->GetAnimInstance() != Anim
 		|| !Origin.IsCurrent(Pawn) || !CombatExecutionLifetime.IsCurrent(Pawn, Pawn) || RPGCombatControl::IsActionBlocked(Pawn)) return;
 	bReleased = true;
-	FVector Location = Pawn->GetActorLocation();
-	const FVector Facing = Pawn->GetActorForwardVector().GetSafeNormal2D();
-	if (Facing.ContainsNaN() || Facing.IsNearlyZero()) return;
-	if (Spell == ERPGElementSpell::FireZone && !ResolveGround(*Pawn, Location)) return;
 	const float Base = Origin.Weapon->PlayerWeaponData.WeaponBaseDamage.GetValueAtLevel(GetAbilityLevel());
 	const auto Damage = MakePlayerDamageEffectSpecHandle(DamageEffectClass, Base * DamageScale);
-	if (Damage.IsValid()) ARPGElementSpell::Release(*Pawn, Origin, Spell, FTransform(Facing.Rotation(), Location), Damage);
+	const FRPGElementCast CastAtRelease = Origin;
+	ReleaseSpell(*Pawn, CastAtRelease, LockHint.Get(), Damage);
+}
+
+void URPGElementSpellAbility::ReleaseSpell(APawn& Source, const FRPGElementCast& CastAtRelease,
+	APawn* Candidate, const FGameplayEffectSpecHandle& Damage) const
+{
+	if (!Source.HasAuthority() || !Damage.IsValid() || !CastAtRelease.IsCurrent(&Source)) return;
+	FVector Location = Source.GetActorLocation();
+	const FVector Facing = Source.GetActorForwardVector().GetSafeNormal2D();
+	if (Facing.ContainsNaN() || Facing.IsNearlyZero()) return;
+	if (Spell == ERPGElementSpell::FireZone && !ResolveGround(Source, CastAtRelease, Candidate, Location)) return;
+	ARPGElementSpell::Release(Source, CastAtRelease, Spell, FTransform(Facing.Rotation(), Location), Damage);
 }
 
 void URPGElementSpellAbility::EndAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,

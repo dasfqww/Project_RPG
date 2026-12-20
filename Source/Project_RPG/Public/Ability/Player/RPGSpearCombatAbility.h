@@ -51,6 +51,7 @@ private:
 	void ReleaseGuard(float HeldSeconds);
 	TWeakObjectPtr<UAnimInstance> ActiveAnim;
 	TWeakObjectPtr<UAnimMontage> ActiveMontage;
+	TWeakObjectPtr<ARPGSpearShieldWeapon> ActiveSpear;
 	int32 InstanceId = INDEX_NONE;
 	int32 StrikesConsumed = 0;
 };

@@ -1,6 +1,8 @@
 #include "Item/RPGElementSpell.h"
+#include "Progression/RPGIntroRescue.h"
 
 #include "Ability/Player/RPGFireBoltAbility.h"
+#include "Ability/Skill/RPGElementClassSkillAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "AI/RPGBossAIComponent.h"
@@ -8,6 +10,7 @@
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
+#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
@@ -26,6 +29,8 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "RPGGameplayTags.h"
+#include "Skill/RPGClassSkillEligibility.h"
+#include "Skill/RPGSkillDefinition.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -44,7 +49,13 @@ ARPGPlayerWeapon* FRPGElementCast::FindStaff(AActor* Avatar, FGameplayAbilitySpe
 	if (!IsValid(Avatar)) return nullptr;
 	const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Avatar);
 	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Grant) : nullptr;
-	auto* Staff = Spec && !Spec->PendingRemove ? Cast<ARPGPlayerWeapon>(Spec->SourceObject.Get()) : nullptr;
+	if (!Spec || !Spec->Ability || Spec->PendingRemove || Spec->RemoveAfterActivation || ASC->GetAvatarActor() != Avatar) return nullptr;
+	// Online spells retain the staff's basic firebolt grant across delayed impacts.
+	// A removed weapon shortcut must never stand in for a class grant.
+	const auto* Skills = Avatar->FindComponentByClass<URPGPlayerSkillComponent>();
+	if (Skills && !Skills->IsConfigurationMutable() && Spec->Ability->GetClass() != URPGFireBoltAbility::StaticClass())
+		return nullptr;
+	auto* Staff = Cast<ARPGPlayerWeapon>(Spec->SourceObject.Get());
 	const auto* Equipment = Avatar->FindComponentByClass<URPGAuthoritativeEquipmentComponent>();
 	FRPGEquipmentSnapshot Snapshot;
 	return IsValid(Staff) && Staff->GetOwner() == Avatar && Staff->GetWeaponType() == ERPGGladiatorWeaponType::Staff
@@ -66,8 +77,15 @@ FRPGElementCast::FRPGElementCast(APawn& Source, ARPGPlayerWeapon& Staff, FGamepl
 
 bool FRPGElementCast::IsCurrent(APawn* Source) const
 {
-	return Lifetime.IsCurrent(Source, Source) && Controller.IsValid() && Source->GetController() == Controller.Get()
-		&& Weapon.IsValid() && FindStaff(Source, Handle) == Weapon.Get();
+	if (!Lifetime.IsCurrent(Source, Source) || !Controller.IsValid() || Source->GetController() != Controller.Get()
+		|| !Weapon.IsValid() || FindStaff(Source, Handle) != Weapon.Get()) return false;
+	if (!ClassGrant.IsValid()) return true;
+	const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Source);
+	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(ClassGrant) : nullptr;
+	const auto* Spell = Spec ? Cast<URPGElementClassSkillAbility>(Spec->Ability.Get()) : nullptr;
+	const auto* Definition = Spell ? Spell->GetSkillDefinition() : nullptr;
+	return Definition && RPGClassSkillEligibility::CanActivate(Source, Definition->SkillTag,
+		Definition, Spell->GetClass(), ClassGrant);
 }
 
 ARPGElementSpell::ARPGElementSpell()
@@ -217,6 +235,19 @@ void ARPGElementSpell::ApplyHit(APawn& Source, const FHitResult& Hit)
 	if (!IsValid(Target)) return;
 	const FRPGApprovedHitContext Life(&Source, Target);
 	if (!Life.IsCurrent(&Source, Target)) return;
+	// Ice spear sweeps immediately in BeginPlay. The rescue target accepts only
+	// the original class activation's verified hit, never a second spell hit.
+	if (Spell == ERPGElementSpell::IceSpear && Origin.ClassGrant.IsValid() && Target->IsA<ARPGIntroRescuePawn>())
+	{
+		auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(&Source);
+		const auto* Grant = ASC ? ASC->FindAbilitySpecFromHandle(Origin.ClassGrant) : nullptr;
+		auto* Skill = Grant ? Cast<URPGElementClassSkillAbility>(Grant->GetPrimaryInstance()) : nullptr;
+		if (Skill && Origin.IsCurrent(&Source) && Origin.ClassActivation != 0
+			&& Skill->GetSkillActivationSerial() == Origin.ClassActivation
+			&& Skill->GetCastSkillTag() == FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.IceSpear")))
+			Skill->ApplyClassStrike(Hit, Skill->GetActiveSkillSpec().BaseDamage);
+		return;
+	}
 	FRPGSkillSecurityProfile Limits;
 	Limits.MaximumTargetsPerQuery = PulseTargetLimit;
 	Limits.MaximumHitsPerActivation = PulseTargetLimit * (Spell == ERPGElementSpell::FireZone ? 4 : 1);

@@ -3,6 +3,7 @@
 
 #include "Item/RPGProjectileBase.h"
 #include "Ability/Player/RPGSpearTechniques.h"
+#include "Ability/Skill/RPGSpearClassSkillAbility.h"
 #include "AbilitySystemComponent.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Combat/RPGCombatImmunityTypes.h"
@@ -379,8 +380,11 @@ void ARPGProjectileBase::ProcessProjectileImpact(
 	if (bGuardable)
 	{
 		const auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(HitPawn);
-		auto* Defense = ASC ? Cast<URPGSpearCombatAbility>(ASC->GetAnimatingAbility()) : nullptr;
-		if (Defense && Defense->TryInterceptImpact(*Shooter, *HitPawn, *this))
+		auto* Ability = ASC ? ASC->GetAnimatingAbility() : nullptr;
+		auto* Defense = Cast<URPGSpearCombatAbility>(Ability);
+		auto* ClassSkill = Cast<URPGSpearClassSkillAbility>(Ability);
+		if ((Defense && Defense->TryInterceptImpact(*Shooter, *HitPawn, *this))
+			|| (ClassSkill && ClassSkill->TryInterceptImpact(*Shooter, *HitPawn, *this)))
 		{
 			EndFlight();
 			return;

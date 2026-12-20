@@ -1,5 +1,7 @@
 #include "Ability/Player/RPGSpearTechniques.h"
 
+#include "Ability/Player/RPGSpearCombat.h"
+#include "Ability/Skill/RPGSpearClassSkillAbility.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Character/RPGPlayer.h"
@@ -40,6 +42,11 @@ URPGSpearAdvanceAbility::URPGSpearAdvanceAbility()
 
 bool URPGSpearAdvanceAbility::CanStart(const FGameplayAbilityActorInfo& Info, const UAnimMontage& Montage) const
 {
+	return RPGSpearCombat::CanAdvance(Info, Montage);
+}
+
+bool RPGSpearCombat::CanAdvance(const FGameplayAbilityActorInfo& Info, const UAnimMontage& Montage)
+{
 	const auto* Character = Cast<ACharacter>(Info.AvatarActor.Get());
 	const auto* Movement = Character ? Character->GetCharacterMovement() : nullptr;
 	// The retargeted montage supplies the displacement. CharacterMovement sweeps it on both peers.
@@ -70,7 +77,12 @@ URPGSpearBarrierAbility::URPGSpearBarrierAbility()
 
 bool URPGSpearBarrierAbility::BlockImpact(UAbilitySystemComponent& ASC, float Position)
 {
-	return Position >= 0.f && Position < DurationSeconds;
+	return RPGSpearCombat::IsBarrierWindow(Position);
+}
+
+bool RPGSpearCombat::IsBarrierWindow(float Position)
+{
+	return Position >= 0.f && Position < URPGSpearBarrierAbility::DurationSeconds;
 }
 
 bool URPGSpearBarrierAbility::TryProtectAlly(APawn& Attacker, APawn& Ally, const AActor* Projectile)
@@ -86,15 +98,19 @@ bool URPGSpearBarrierAbility::TryProtectAlly(APawn& Attacker, APawn& Ally, const
 		auto* Knight = *It;
 		if (Knight == &Ally || !IsValid(Knight)) continue;
 		const auto* ASC = Knight->GetRPGAbilitySystemComponent();
-		auto* Barrier = ASC ? Cast<URPGSpearBarrierAbility>(ASC->GetAnimatingAbility()) : nullptr;
-		if (!Barrier || URPGCombatFunctionLibrary::IsTargetPawnHostile(Knight, &Ally)) continue;
+		auto* Ability = ASC ? ASC->GetAnimatingAbility() : nullptr;
+		auto* Barrier = Cast<URPGSpearBarrierAbility>(Ability);
+		auto* ClassSkill = Cast<URPGSpearClassSkillAbility>(Ability);
+		if ((!Barrier && (!ClassSkill || !ClassSkill->IsBarrier())) || URPGCombatFunctionLibrary::IsTargetPawnHostile(Knight, &Ally)) continue;
 		const FVector Local = Knight->GetActorTransform().InverseTransformPositionNoScale(Ally.GetActorLocation());
 		if (Local.ContainsNaN() || Local.X > Front || Local.X < Rear
 			|| FMath::Abs(Local.Y) > HalfWidth || FMath::Abs(Local.Z) > 120.f) continue;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(SpearBarrier), false, Knight);
 		Params.AddIgnoredActor(&Ally);
 		if (World->LineTraceTestByChannel(Knight->GetActorLocation(), Ally.GetActorLocation(), ECC_Visibility, Params)) continue;
-		if (Barrier->TryInterceptImpact(Attacker, *Knight, Projectile ? *Projectile : Attacker)) return true;
+		const AActor& Threat = Projectile ? *Projectile : Attacker;
+		if (Barrier ? Barrier->TryInterceptImpact(Attacker, *Knight, Threat)
+			: ClassSkill->TryInterceptImpact(Attacker, *Knight, Threat)) return true;
 	}
 	return false;
 }

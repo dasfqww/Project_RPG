@@ -31,6 +31,9 @@ struct PROJECT_RPG_API FRPGElementCast
 	TWeakObjectPtr<ARPGPlayerWeapon> Weapon;
 	TWeakObjectPtr<AController> Controller;
 	FGameplayAbilitySpecHandle Handle;
+	/** Present only for learned skills. The separate weapon handle must also remain current. */
+	FGameplayAbilitySpecHandle ClassGrant;
+	uint64 ClassActivation = 0;
 	TMap<TWeakObjectPtr<URPGBossThreatComponent>, int32> Encounters;
 };
 

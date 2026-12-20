@@ -1,4 +1,5 @@
 #include "Ability/Player/RPGFireBoltAbility.h"
+#include "Ability/Skill/RPGElementClassSkillAbility.h"
 
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "AbilitySystemComponent.h"
@@ -66,6 +67,12 @@ bool URPGFireBoltAbility::AdvanceFusion(APawn& Source, ARPGPlayerWeapon& Weapon,
 	auto* Chain = Spec && !Spec->PendingRemove && Spec->SourceObject.Get() == &Weapon
 		? Cast<URPGFireBoltAbility>(Spec->GetPrimaryInstance()) : nullptr;
 	if (!Chain) return false;
+	if (!URPGElementFusionAbility::AllowsFusion(Source, *ASC))
+	{
+		Chain->ChainDeadline = 0.;
+		Chain->bFusionReady = false;
+		return false;
+	}
 
 	const double Now = Source.GetWorld()->GetTimeSeconds();
 	const bool bContinues = Now < Chain->ChainDeadline && Chain->ChainController.Get() == Source.GetController()
@@ -106,6 +113,7 @@ void URPGFireBoltAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, con
 		return;
 	}
 	bReleaseConsumed = false;
+	bFired = false;
 	auto* Task = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, ActiveMontage, Rate, NAME_None, true, 1.f, 0.f, true);
 	Task->OnCompleted.AddDynamic(this, &ThisClass::HandleCompleted);
 	Task->OnInterrupted.AddDynamic(this, &ThisClass::HandleInterrupted);
@@ -155,13 +163,17 @@ void URPGFireBoltAbility::HandleRelease(FName NotifyName, const FBranchingPointN
 	auto* Bolt = Pawn->GetWorld()->SpawnActorDeferred<ARPGFireBoltProjectile>(
 		ARPGFireBoltProjectile::StaticClass(), Transform, Pawn, Pawn, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!IsValid(Bolt)) return;
+	const FGuid Execution = GetCombatExecutionId();
 	Bolt->InitializeShot(*Pawn, *Weapon, CurrentSpecHandle, Spec);
 	Bolt->FinishSpawning(Transform);
+	if (IsActive() && Execution == GetCombatExecutionId()) bFired = true;
 }
 
 void URPGFireBoltAbility::HandleCompleted()
 {
-	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	// A predicted client has no projectile of its own. Only the authoritative cast must have fired.
+	const bool bMissedRelease = CurrentActorInfo && CurrentActorInfo->IsNetAuthority() && !bFired;
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, bMissedRelease);
 }
 
 void URPGFireBoltAbility::HandleInterrupted()

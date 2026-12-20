@@ -15,6 +15,10 @@ public:
 	URPGElementSpellAbility();
 	virtual FSoftObjectPath GetWeaponMontagePath() const override { return PathForPackage(MontagePackage); }
 	UAnimMontage* ResolveLocalMontage() const;
+	static const URPGElementSpellAbility* ForSkill(FGameplayTag Tag);
+	FName GetReleaseName() const { return ReleaseName; }
+	void ReleaseSpell(APawn& Source, const FRPGElementCast& CastAtRelease, APawn* Candidate,
+		const FGameplayEffectSpecHandle& Damage) const;
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,
 		const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* RelevantTags = nullptr) const override;
@@ -32,7 +36,7 @@ private:
 	}
 	void BindGroundTarget(const FGameplayAbilityActorInfo& Info);
 	void ReceiveGroundTarget(const FGameplayAbilityTargetDataHandle& Data, FGameplayTag);
-	bool ResolveGround(APawn& Source, FVector& Location) const;
+	static bool ResolveGround(APawn& Source, const FRPGElementCast& CastAtRelease, APawn* Candidate, FVector& Location);
 	UFUNCTION()
 	void HandleRelease(FName CueName, const FBranchingPointNotifyPayload& Payload);
 

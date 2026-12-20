@@ -22,6 +22,7 @@ struct PROJECT_RPG_API FRPGIntroApproachProgress
 	UPROPERTY(BlueprintReadOnly) bool bStartReached = false;
 	UPROPERTY(BlueprintReadOnly) bool bApproachCompleted = false;
 	UPROPERTY(BlueprintReadOnly) bool bAttackCompleted = false;
+	UPROPERTY(BlueprintReadOnly) bool bEvadedIntoApproach = false;
 	bool IsComplete() const { return bActive && bStartReached && bApproachCompleted && bAttackCompleted; }
 };
 
@@ -49,7 +50,7 @@ public:
 
 private:
 	friend struct FRPGIntroApproachObjectiveTestAccess;
-	enum class EGoal : uint8 { None, Approach, Attack };
+	enum class EGoal : uint8 { None, Approach, Attack, Evade, CastAfterEvade };
 	struct FZone
 	{
 		TWeakObjectPtr<ATriggerBox> Actor;

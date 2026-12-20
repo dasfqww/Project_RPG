@@ -20,6 +20,8 @@ struct FRPGClassTutorial
 	FText PracticeLabel;
 	FText MovementHint;
 	FText ContributionHint;
+	// A caster without a movement skill must reach the marker by rolling before casting inside it.
+	bool bEvadeBeforeMovementSkill = false;
 
 	static const FRPGClassTutorial* Find(FName ClassId);
 	static const FRPGClassTutorial* ForActor(const AActor* Actor);

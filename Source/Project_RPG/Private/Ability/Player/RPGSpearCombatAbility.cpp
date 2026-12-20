@@ -1,5 +1,7 @@
 #include "Ability/Player/RPGSpearCombatAbility.h"
 
+#include "Ability/Player/RPGSpearCombat.h"
+#include "Ability/Player/RPGSpearThrustAbility.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputRelease.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -10,6 +12,7 @@
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
+#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "FunctionLibrary/RPGCombatFunctionLibrary.h"
@@ -17,6 +20,8 @@
 #include "GameplayEffect.h"
 #include "Item/Weapon/RPGSpearShieldWeapon.h"
 #include "NativeGameplayTags.h"
+#include "PlayerClass/RPGPlayerClassComponent.h"
+#include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "UObject/ConstructorHelpers.h"
@@ -35,28 +40,45 @@ namespace
 		auto* ASC = Info ? Info->AbilitySystemComponent.Get() : nullptr;
 		auto* Avatar = Info ? Info->AvatarActor.Get() : nullptr;
 		const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
-		auto* Spear = Spec && !Spec->PendingRemove ? Cast<ARPGSpearShieldWeapon>(Spec->SourceObject.Get()) : nullptr;
-		auto* Equipment = Avatar ? Avatar->FindComponentByClass<URPGAuthoritativeEquipmentComponent>() : nullptr;
+		if (!IsValid(Avatar) || !Spec || Spec->PendingRemove || Spec->RemoveAfterActivation || !Spec->Ability
+			|| ASC->GetAvatarActor() != Avatar) return nullptr;
+		const auto* Equipment = Avatar->FindComponentByClass<URPGAuthoritativeEquipmentComponent>();
 		FRPGEquipmentSnapshot Snapshot;
-		return IsValid(Spear) && Spear->GetOwner() == Avatar && Equipment
-			&& Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot)
-			&& Snapshot.EquippedActor == Spear ? Spear : nullptr;
+		auto* Spear = Equipment && Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot)
+			? Cast<ARPGSpearShieldWeapon>(Snapshot.EquippedActor) : nullptr;
+		if (!IsValid(Spear) || Spear->GetOwner() != Avatar) return nullptr;
+		const auto* Growth = Avatar->FindComponentByClass<URPGPlayerSkillComponent>();
+		if (Spec->SourceObject.Get() == Spear)
+		{
+			// The immutable backend loadout only takes basic thrust from the weapon.
+			// A leftover direct grant cannot bypass a locked guard or an empty quick slot.
+			return !Growth || Growth->IsConfigurationMutable() || Spec->Ability->GetClass() == URPGSpearThrustAbility::StaticClass()
+				? Spear : nullptr;
+		}
+
+		// Guard alone can come from the class. A Pawn source by itself proves neither ownership nor unlock.
+		if (Spec->SourceObject.Get() != Avatar || Spec->Ability->GetClass() != URPGSpearGuardAbility::StaticClass()) return nullptr;
+		const auto* Definition = Growth ? Growth->GetPlayerClassDefinition() : nullptr;
+		const auto* Owner = Avatar->FindComponentByClass<URPGPlayerClassComponent>();
+		return Definition && Definition->ClassId == TEXT("SpearShieldKnight")
+			&& Definition->IdentityAbility == URPGSpearGuardAbility::StaticClass() && Growth->IsClassIdentityUnlocked()
+			&& Owner && Owner->CanUseAbilitySpec(Handle, URPGSpearGuardAbility::StaticClass()) ? Spear : nullptr;
 	}
 
 	bool CanPayGuard(const URPGAttributeSet* Stats)
 	{
 		return Stats && FMath::IsFinite(Stats->GetCurrentStamina()) && Stats->GetCurrentStamina() >= GuardCost;
 	}
+}
 
-	void RecoverStamina(UAbilitySystemComponent& ASC)
-	{
-		const auto* Stats = ASC.GetSet<URPGAttributeSet>();
-		if (!Stats) return;
-		const float Missing = Stats->GetMaxStamina() - Stats->GetCurrentStamina();
-		if (FMath::IsFinite(Missing) && Missing > 0.f)
-			ASC.ApplyModToAttribute(URPGAttributeSet::GetCurrentStaminaAttribute(), EGameplayModOp::Additive,
-				FMath::Min(Missing, StaminaPerStrike));
-	}
+void RPGSpearCombat::RecoverStamina(UAbilitySystemComponent& ASC)
+{
+	const auto* Stats = ASC.GetSet<URPGAttributeSet>();
+	if (!Stats) return;
+	const float Missing = Stats->GetMaxStamina() - Stats->GetCurrentStamina();
+	if (FMath::IsFinite(Missing) && Missing > 0.f)
+		ASC.ApplyModToAttribute(URPGAttributeSet::GetCurrentStaminaAttribute(), EGameplayModOp::Additive,
+			FMath::Min(Missing, StaminaPerStrike));
 }
 
 URPGSpearCombatAbility::URPGSpearCombatAbility()
@@ -102,7 +124,8 @@ void URPGSpearCombatAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, 
 	Super::ActivateAbility(Handle, Info, Activation, Event);
 	if (!IsActive()) return;
 	auto* Montage = ResolveMontage();
-	if (!Montage || !EquippedSpear(Handle, Info) || !CanStart(*Info, *Montage) || !CommitAbility(Handle, Info, Activation))
+	ActiveSpear = EquippedSpear(Handle, Info);
+	if (!Montage || !ActiveSpear.IsValid() || !CanStart(*Info, *Montage) || !CommitAbility(Handle, Info, Activation))
 	{
 		EndAbility(Handle, Info, Activation, true, true);
 		return;
@@ -156,7 +179,8 @@ ARPGSpearShieldWeapon* URPGSpearCombatAbility::CurrentServerWeapon(APawn* Pawn) 
 		|| Info->GetAnimInstance() != Anim || !Info->AbilitySystemComponent.IsValid()
 		|| Info->AbilitySystemComponent->GetAnimatingAbility() != this
 		|| !CombatExecutionLifetime.IsCurrent(Pawn, Pawn) || RPGCombatControl::IsActionBlocked(Pawn)) return nullptr;
-	return EquippedSpear(CurrentSpecHandle, Info);
+	auto* Spear = ActiveSpear.Get();
+	return Spear && EquippedSpear(CurrentSpecHandle, Info) == Spear ? Spear : nullptr;
 }
 
 void URPGSpearCombatAbility::HandleStrike(FName NotifyName, const FBranchingPointNotifyPayload& Payload)
@@ -170,20 +194,8 @@ void URPGSpearCombatAbility::HandleStrike(FName NotifyName, const FBranchingPoin
 
 	++StrikesConsumed;
 	const FGuid Execution = CombatExecutionId;
-	FRPGHitQueryContext Query;
-	Query.SourceActor = Pawn;
-	Query.QueryTransform = Pawn->GetActorTransform();
-	Query.Profile.Shape.Type = ERPGHitQueryShape::LineSweep;
-	Query.Profile.Shape.Length = 190.f;
-	Query.Profile.Shape.Radius = 30.f;
-	Query.Profile.Filter.bRequireLineOfSight = true;
-	Query.Profile.Filter.MaxResults = LegacyMaximumTargetsPerDamageEvent;
-	Query.Profile.Filter.BlockedTargetTags.AddTag(RPGGameplayTags::Shared_Status_Death);
-	Query.Profile.Filter.BlockedTargetTags.AddTag(RPGGameplayTags::Shared_Status_Invincible);
-	Query.IgnoredActors.Add(Spear);
 	TArray<FRPGHitQueryResult> Hits;
-	auto* Queries = Pawn->GetWorld()->GetSubsystem<URPGHitQuerySubsystem>();
-	if (!Queries || !Queries->ExecuteHitQuery(Query, Hits) || Hits.IsEmpty()) return;
+	if (!RPGSpearCombat::QueryStrike(*Pawn, *Spear, LegacyMaximumTargetsPerDamageEvent, Hits)) return;
 	const float Damage = Spear->PlayerWeaponData.WeaponBaseDamage.GetValueAtLevel(GetAbilityLevel())
 		* DamageScale * (bCountered ? 2.f : 1.f);
 	bool bConfirmed = false;
@@ -195,7 +207,26 @@ void URPGSpearCombatAbility::HandleStrike(FName NotifyName, const FBranchingPoin
 	}
 	// One recovery per confirmed strike, independent of how many targets it pierced.
 	if (bConfirmed && Execution == CombatExecutionId && CurrentServerWeapon(Pawn) == Spear)
-		RecoverStamina(*Info->AbilitySystemComponent.Get());
+		RPGSpearCombat::RecoverStamina(*Info->AbilitySystemComponent.Get());
+}
+
+bool RPGSpearCombat::QueryStrike(APawn& Pawn, ARPGSpearShieldWeapon& Spear, int32 TargetLimit, TArray<FRPGHitQueryResult>& Hits)
+{
+	auto* World = Pawn.GetWorld();
+	if (!World || !Pawn.HasAuthority() || TargetLimit < 1 || TargetLimit > 4) return false;
+	FRPGHitQueryContext Query;
+	Query.SourceActor = &Pawn;
+	Query.QueryTransform = Pawn.GetActorTransform();
+	Query.Profile.Shape.Type = ERPGHitQueryShape::LineSweep;
+	Query.Profile.Shape.Length = 190.f;
+	Query.Profile.Shape.Radius = 30.f;
+	Query.Profile.Filter.bRequireLineOfSight = true;
+	Query.Profile.Filter.MaxResults = TargetLimit;
+	Query.Profile.Filter.BlockedTargetTags.AddTag(RPGGameplayTags::Shared_Status_Death);
+	Query.Profile.Filter.BlockedTargetTags.AddTag(RPGGameplayTags::Shared_Status_Invincible);
+	Query.IgnoredActors.Add(&Spear);
+	auto* Queries = World->GetSubsystem<URPGHitQuerySubsystem>();
+	return Queries && Queries->ExecuteHitQuery(Query, Hits) && !Hits.IsEmpty() && Hits.Num() <= TargetLimit;
 }
 
 bool URPGSpearCombatAbility::TryInterceptWeaponHit(APawn& Attacker, APawn& Defender)
@@ -205,8 +236,19 @@ bool URPGSpearCombatAbility::TryInterceptWeaponHit(APawn& Attacker, APawn& Defen
 
 bool URPGSpearCombatAbility::TryInterceptImpact(APawn& Attacker, APawn& Defender, const AActor& Threat)
 {
-	if (!bTimedDefense || !IsValid(&Attacker) || !IsValid(&Threat) || Attacker.IsActorBeingDestroyed()
-		|| !Attacker.HasAuthority() || !Threat.HasAuthority() || !CurrentServerWeapon(&Defender)
+	if (!bTimedDefense || !CurrentServerWeapon(&Defender)) return false;
+	auto* ASC = GetCurrentActorInfo()->AbilitySystemComponent.Get();
+	return RPGSpearCombat::TryIntercept(Attacker, Defender, Threat, *ASC, [this, ASC]()
+	{
+		return BlockImpact(*ASC, ActiveAnim->Montage_GetPosition(ActiveMontage.Get()));
+	});
+}
+
+bool RPGSpearCombat::TryIntercept(APawn& Attacker, APawn& Defender, const AActor& Threat, UAbilitySystemComponent& ASC,
+	TFunctionRef<bool()> BlockImpact)
+{
+	if (!IsValid(&Attacker) || !IsValid(&Threat) || Attacker.IsActorBeingDestroyed()
+		|| !Attacker.HasAuthority() || !Threat.HasAuthority() || !Defender.HasAuthority() || ASC.GetAvatarActor() != &Defender
 		|| Attacker.GetWorld() != Defender.GetWorld() || Threat.GetWorld() != Defender.GetWorld()
 		|| (&Threat != &Attacker && Threat.GetInstigator() != &Attacker)
 		|| !URPGCombatFunctionLibrary::IsTargetPawnHostile(&Defender, &Attacker)) return false;
@@ -219,15 +261,13 @@ bool URPGSpearCombatAbility::TryInterceptImpact(APawn& Attacker, APawn& Defender
 	FVector Incoming = (&Threat == &Attacker) ? FVector::ZeroVector : -Threat.GetVelocity().GetSafeNormal2D();
 	if (Incoming.IsNearlyZero()) Incoming = (Attacker.GetActorLocation() - Defender.GetActorLocation()).GetSafeNormal2D();
 	if (Incoming.ContainsNaN() || FVector::DotProduct(Defender.GetActorForwardVector(), Incoming) < .5f) return false;
-	auto* ASC = GetCurrentActorInfo()->AbilitySystemComponent.Get();
-	const float Position = ActiveAnim->Montage_GetPosition(ActiveMontage.Get());
-	if (!BlockImpact(*ASC, Position)) return false;
+	if (!BlockImpact()) return false;
 
 	FGameplayCueParameters Cue;
 	Cue.Instigator = &Attacker;
 	Cue.Location = Defender.GetActorLocation() + Incoming * 45.f + FVector(0, 0, 40.f);
 	Cue.Normal = Incoming;
-	ASC->ExecuteGameplayCue(FGameplayTag::RequestGameplayTag(TEXT("GameplayCue.GreatSword.ParryContact")), Cue);
+	ASC.ExecuteGameplayCue(FGameplayTag::RequestGameplayTag(TEXT("GameplayCue.GreatSword.ParryContact")), Cue);
 	return true;
 }
 
@@ -238,6 +278,7 @@ void URPGSpearCombatAbility::EndAbility(FGameplayAbilitySpecHandle Handle, const
 	if (auto* Anim = ActiveAnim.Get()) Anim->OnPlayMontageNotifyBegin.RemoveDynamic(this, &ThisClass::HandleStrike);
 	ActiveAnim.Reset();
 	ActiveMontage.Reset();
+	ActiveSpear.Reset();
 	InstanceId = INDEX_NONE;
 	Super::EndAbility(Handle, Info, Activation, bReplicateEnd, bCancelled);
 }
@@ -278,7 +319,12 @@ URPGSpearCounterAbility::URPGSpearCounterAbility()
 
 bool URPGSpearCounterAbility::BlockImpact(UAbilitySystemComponent& ASC, float Position)
 {
-	if (bCountered || Position < 0.f || Position > .25f) return false;
+	return RPGSpearCombat::TryCounter(bCountered, Position);
+}
+
+bool RPGSpearCombat::TryCounter(bool& bCountered, float Position)
+{
+	if (bCountered || !FMath::IsFinite(Position) || Position < 0.f || Position > .25f) return false;
 	bCountered = true;
 	return true;
 }

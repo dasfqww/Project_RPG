@@ -2,6 +2,10 @@
 
 #include "Ability/RPGGameplayAbility.h"
 #include "Ability/Skill/ActivateIdentity.h"
+#include "Ability/Player/RPGElementSpellAbility.h"
+#include "Ability/Player/RPGSpearThrustAbility.h"
+#include "GameFramework/Pawn.h"
+#include "Player/RPGPlayerState.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -86,6 +90,17 @@ bool URPGPlayerClassComponent::RoutesAbilityToClass(const UClass* AbilityClass, 
 		|| InputTag == RPGGameplayTags::InputTag_IdentitySkill
 		|| ReservedStartupIdentity.Get() == AbilityClass) return true;
 	const auto* Progression = GetOwner() ? GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>() : nullptr;
+	// Weapon initialization may precede the asynchronous class restore. Never
+	// grant a direct shortcut to a learned skill (or locked shield stance).
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	const auto* State = Pawn ? Pawn->GetPlayerState<ARPGPlayerState>() : nullptr;
+	if ((State && (State->HasAuthenticatedCharacter() || State->IsAuthenticatedIdentityRevoked()))
+		|| (Progression && !Progression->IsConfigurationMutable()))
+	{
+		if (AbilityClass->IsChildOf(URPGElementSpellAbility::StaticClass())
+			|| (AbilityClass->IsChildOf(URPGSpearCombatAbility::StaticClass())
+				&& AbilityClass != URPGSpearThrustAbility::StaticClass())) return true;
+	}
 	const auto* Definition = Progression ? Progression->GetPlayerClassDefinition() : nullptr;
 	return Definition && Definition->IdentityAbility.Get() == AbilityClass;
 }

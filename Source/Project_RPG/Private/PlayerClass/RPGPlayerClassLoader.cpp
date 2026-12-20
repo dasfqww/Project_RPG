@@ -11,18 +11,21 @@
 
 namespace
 {
-	const FName LocalBowArcherId(TEXT("BowArcher"));
-
 	// This optional installation is outside the primary asset scan and must never become a cook dependency.
 	// Only trusted, fixed paths are considered. Neither the catalogue nor a save can specify a package.
-	FSoftObjectPath FindLocalBowArcher()
+	bool LocalContentEnabled(const TCHAR* Switch, const TCHAR* Environment)
 	{
 #if UE_BUILD_DEVELOPMENT
-		if (FPlatformProperties::RequiresCookedData() || IsRunningCookCommandlet()
-			|| !(FParse::Param(FCommandLine::Get(), TEXT("RPGEnableLocalBowArcher"))
-				|| FPlatformMisc::GetEnvironmentVariable(TEXT("PROJECT_RPG_LOCAL_BOW_ARCHER")) == TEXT("1")))
-			return {};
+		return !FPlatformProperties::RequiresCookedData() && !IsRunningCookCommandlet()
+			&& (FParse::Param(FCommandLine::Get(), Switch) || FPlatformMisc::GetEnvironmentVariable(Environment) == TEXT("1"));
+#else
+		return false;
+#endif
+	}
 
+	FSoftObjectPath FindLocalBowArcher()
+	{
+		if (!LocalContentEnabled(TEXT("RPGEnableLocalBowArcher"), TEXT("PROJECT_RPG_LOCAL_BOW_ARCHER"))) return {};
 		const FString Root(TEXT("/Game/LocalRPGAnimations/Bow/"));
 		const FString ClassPackage = Root + TEXT("Skills/RetreatShot/DA_Class_BowArcher");
 		if (!FPackageName::DoesPackageExist(ClassPackage)
@@ -38,22 +41,76 @@ namespace
 				if (!FPackageName::DoesPackageExist(Folder + Prefix + Skill)) return {};
 		}
 		return FSoftObjectPath(ClassPackage + TEXT(".DA_Class_BowArcher"));
-#else
-		return {};
-#endif
 	}
 
-	const FSoftObjectPath& LocalBowArcherPath()
+	FSoftObjectPath FindLocalCombatClass(bool bKnight)
+	{
+		if (!LocalContentEnabled(bKnight ? TEXT("RPGEnableLocalSpearShieldKnight") : TEXT("RPGEnableLocalElementalist"),
+			bKnight ? TEXT("PROJECT_RPG_LOCAL_SPEAR_SHIELD_KNIGHT") : TEXT("PROJECT_RPG_LOCAL_ELEMENTALIST"))) return {};
+
+		const FString Family = bKnight ? TEXT("SpearShield") : TEXT("Elementalist");
+		const FString Weapon = bKnight ? TEXT("SpearShield") : TEXT("Staff");
+		const FString ClassAsset = bKnight ? TEXT("DA_Class_SpearShieldKnight") : TEXT("DA_Class_Elementalist");
+		const FString Root = TEXT("/Game/LocalRPGAnimations/") + Family + TEXT("/");
+		const FString Folder = Root + TEXT("Skills/");
+		const auto HasMontage = [&Root](const FString& Group, const FString& Name)
+		{
+			return FPackageName::DoesPackageExist(Root + Group + TEXT("/AM_") + Name)
+				&& FPackageName::DoesPackageExist(Root + Group + TEXT("/A_") + Name);
+		};
+		if (!FPackageName::DoesPackageExist(Folder + ClassAsset)
+			|| !FPackageName::DoesPackageExist(TEXT("/Game/Blueprints/GameData/Item/Weapons/DA_Item_Training") + Weapon)
+			|| !FPackageName::DoesPackageExist(TEXT("/Game/Blueprints/Weapon/BP_Player") + Weapon)
+			|| !FPackageName::DoesPackageExist(TEXT("/Game/Blueprints/Character/Player/Anim/AnimLayer/AnimLayer_") + Family)
+			|| !FPackageName::DoesPackageExist(TEXT("/Game/Blueprints/Character/Player/Input/IMC_") + Weapon)
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Actions/DA_") + Family + TEXT("Actions"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("BS_") + Family + TEXT("NormalPack"))
+			|| !FPackageName::DoesPackageExist(Root + TEXT("Directional/BS_") + Family + TEXT("DirectionalPack"))
+			|| !HasMontage(TEXT("Attack"), bKnight ? TEXT("SpearShieldBasicThrust") : TEXT("FireBolt"))
+			|| (bKnight && !HasMontage(TEXT("Combat"), TEXT("SpearShieldGuard")))) return {};
+		for (const TCHAR* Action : { TEXT("Draw"), TEXT("Stow"), TEXT("Roll") })
+			if (!HasMontage(TEXT("Actions"), Family + Action)) return {};
+		// The action profile and both blend spaces reference local clips that may be absent on another machine.
+		for (const TCHAR* Clip : { TEXT("Idle"), TEXT("Walk"), TEXT("Run"), TEXT("Sprint") })
+			if (!FPackageName::DoesPackageExist(Root + TEXT("A_") + Family + Clip)) return {};
+		for (const TCHAR* Clip : { TEXT("Start"), TEXT("Start_F"), TEXT("Air_Loop"), TEXT("End_1"), TEXT("End_Run"), TEXT("End_Walk") })
+			if (!FPackageName::DoesPackageExist(Root + TEXT("Actions/A_") + Family + TEXT("Jump_") + Clip)) return {};
+		for (const TCHAR* Direction : { TEXT("B"), TEXT("B_L45"), TEXT("B_R45"), TEXT("F_L45"), TEXT("F_R45"), TEXT("F_L90"), TEXT("F_R90") })
+		{
+			const FString Prefix = Root + TEXT("Directional/A_") + Family;
+			if (!FPackageName::DoesPackageExist(Prefix + TEXT("Walk_") + Direction)
+				|| !FPackageName::DoesPackageExist(Prefix + TEXT("Jogging_") + Direction)
+				|| (!bKnight && !FPackageName::DoesPackageExist(Prefix + TEXT("Run_") + Direction))) return {};
+		}
+
+		static const TCHAR* const KnightSkills[] = { TEXT("Advance"), TEXT("Counter"), TEXT("Flurry"), TEXT("Barrier") };
+		static const TCHAR* const ElementSkills[] = { TEXT("FrostWave"), TEXT("FireZone"), TEXT("IceSpear") };
+		for (const TCHAR* Skill : bKnight ? MakeArrayView(KnightSkills) : MakeArrayView(ElementSkills))
+		{
+			if (!HasMontage(bKnight ? TEXT("Combat") : TEXT("Attack"), bKnight ? Family + Skill : FString(Skill))) return {};
+			for (const TCHAR* Prefix : { TEXT("DA_Skill_"), TEXT("GA_"), TEXT("DT_") })
+				if (!FPackageName::DoesPackageExist(Folder + Prefix + Family + Skill)) return {};
+		}
+		return FSoftObjectPath(Folder + ClassAsset + TEXT(".") + ClassAsset);
+	}
+
+	const FSoftObjectPath* LocalClassPath(FName ClassId)
 	{
 		// Process opt-in and installed assets are fixed at startup. Never re-probe the filesystem on UI refresh.
-		static const FSoftObjectPath Path = FindLocalBowArcher();
-		return Path;
+		// Keep the entry even when disabled, so primary asset discovery cannot bypass the local gate.
+		static const TMap<FName, FSoftObjectPath> Paths = {
+			{ TEXT("BowArcher"), FindLocalBowArcher() },
+			{ TEXT("SpearShieldKnight"), FindLocalCombatClass(true) },
+			{ TEXT("Elementalist"), FindLocalCombatClass(false) }
+		};
+		return Paths.Find(ClassId);
 	}
 }
 
 bool URPGPlayerClassLoader::IsClassAvailableForCreation(FName ClassId)
 {
-	return !ClassId.IsNone() && (ClassId != LocalBowArcherId || LocalBowArcherPath().IsValid());
+	const FSoftObjectPath* Local = LocalClassPath(ClassId);
+	return !ClassId.IsNone() && (!Local || Local->IsValid());
 }
 
 FRPGSkillAssetLease::~FRPGSkillAssetLease()
@@ -95,8 +152,8 @@ void URPGPlayerClassLoader::Request(const FPrimaryAssetId ClassId, FOnLoaded Cal
 		Existing->Consumers.Add(MoveTemp(Callback));
 		return;
 	}
-	const auto Path = ClassId.PrimaryAssetName == LocalBowArcherId
-		? LocalBowArcherPath() : UAssetManager::Get().GetPrimaryAssetPath(ClassId);
+	const FSoftObjectPath* Local = LocalClassPath(ClassId.PrimaryAssetName);
+	const auto Path = Local ? *Local : UAssetManager::Get().GetPrimaryAssetPath(ClassId);
 	if (!Path.IsValid())
 	{
 		Callback.ExecuteIfBound(nullptr);

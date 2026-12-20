@@ -1,5 +1,6 @@
 #include "Component/Progression/RPGIntroApproachObjectiveComponent.h"
 
+#include "Ability/RPGPlayerGameplayAbility.h"
 #include "Character/RPGPlayer.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
@@ -208,11 +209,16 @@ void URPGIntroApproachObjectiveComponent::RefreshObservation()
 
 URPGIntroApproachObjectiveComponent::EGoal URPGIntroApproachObjectiveComponent::Classify(const UGameplayAbility& Ability) const
 {
-	const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(&Ability);
-	const auto* Definition = Skill ? Skill->GetSkillDefinition() : nullptr;
 	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
-	if (!Definition || !Tutorial) return EGoal::None;
-	if (Definition->SkillTag == Tutorial->MovementSkill) return EGoal::Approach;
+	if (!Tutorial) return EGoal::None;
+	const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(&Ability);
+	if (!Skill)
+		return Tutorial->bEvadeBeforeMovementSkill && Ability.IsA<URPGPlayerGameplayAbility>()
+			&& Ability.GetAssetTags().HasTagExact(RPGGameplayTags::Player_Ability_Roll) ? EGoal::Evade : EGoal::None;
+	const auto* Definition = Skill->GetSkillDefinition();
+	if (!Definition) return EGoal::None;
+	if (Definition->SkillTag == Tutorial->MovementSkill)
+		return Tutorial->bEvadeBeforeMovementSkill ? EGoal::CastAfterEvade : EGoal::Approach;
 	return Definition->SkillTag == Tutorial->AreaPracticeSkill ? EGoal::Attack : EGoal::None;
 }
 
@@ -221,32 +227,39 @@ bool URPGIntroApproachObjectiveComponent::IsCurrentGrant(const UGameplayAbility&
 	const auto* ASC = ObservedASC.Get();
 	const auto* Info = Ability.GetCurrentActorInfo();
 	const auto* Spec = ASC ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
+	if (!Info || Info->AvatarActor.Get() != GetOwner() || Info->AbilitySystemComponent.Get() != ASC
+		|| !Spec || !Spec->Ability || Spec->Ability->GetClass() != Ability.GetClass()) return false;
+	// The startup roll is not a class skill. All class skills still need a current owned grant.
+	if (!Ability.IsA<URPGGameplayAbility_SkillContainer>()) return Classify(Ability) == EGoal::Evade;
 	const auto* ClassOwner = GetOwner() ? GetOwner()->FindComponentByClass<URPGPlayerClassComponent>() : nullptr;
-	return Info && Info->AvatarActor.Get() == GetOwner() && Info->AbilitySystemComponent.Get() == ASC
-		&& Spec && Spec->Ability && Spec->Ability->GetClass() == Ability.GetClass()
-		&& ClassOwner && ClassOwner->CanUseAbilitySpec(Handle, Ability.GetClass());
+	return ClassOwner && ClassOwner->CanUseAbilitySpec(Handle, Ability.GetClass());
 }
 
 bool URPGIntroApproachObjectiveComponent::CanStartGoal(EGoal Goal, const FVector& Location) const
 {
 	if (!Progress.bActive || !Progress.bStartReached || Progress.IsComplete() || Zones.Num() != 3 || Location.ContainsNaN()) return false;
-	if (Goal == EGoal::Approach) return !Progress.bApproachCompleted && !Contains(Zones[1], Location);
+	if (Goal == EGoal::Approach || Goal == EGoal::Evade)
+		return !Progress.bApproachCompleted && !Progress.bEvadedIntoApproach && !Contains(Zones[1], Location);
+	if (Goal == EGoal::CastAfterEvade)
+		return Progress.bEvadedIntoApproach && !Progress.bApproachCompleted && Contains(Zones[1], Location);
 	return Goal == EGoal::Attack && Progress.bApproachCompleted && Contains(Zones[2], Location);
 }
 
 bool URPGIntroApproachObjectiveComponent::CompleteSpatialGoal(const FObservedCast& Cast, const FVector& End)
 {
-	if (!Cast.bCommitted || !CanStartGoal(Cast.Goal, Cast.Start) || End.ContainsNaN()) return false;
-	if (Cast.Goal == EGoal::Approach)
-	{
-		if (!Contains(Zones[1], End) || FVector::DistSquared(Cast.Start, End) < FMath::Square(100.f)) return false;
-		Progress.bApproachCompleted = true;
-	}
-	else
+	if (!CanStartGoal(Cast.Goal, Cast.Start) || End.ContainsNaN()) return false;
+	// Like training, observe the startup roll by its normal GAS end. Every spell needs its own commit.
+	if (Cast.Goal != EGoal::Evade && !Cast.bCommitted) return false;
+	if (Cast.Goal == EGoal::Attack)
 	{
 		if (!Contains(Zones[2], End)) return false;
 		Progress.bAttackCompleted = true;
+		return true;
 	}
+	if (!Contains(Zones[1], End)) return false;
+	if (Cast.Goal != EGoal::CastAfterEvade && FVector::DistSquared(Cast.Start, End) < FMath::Square(100.f)) return false;
+	if (Cast.Goal == EGoal::Evade) Progress.bEvadedIntoApproach = true;
+	else Progress.bApproachCompleted = true;
 	return true;
 }
 
@@ -270,20 +283,21 @@ void URPGIntroApproachObjectiveComponent::ObserveCommitted(UGameplayAbility* Abi
 		|| !IsCurrentGrant(*Ability, Record->Handle)) return;
 	const auto& Spec = Skill->GetActiveSkillSpec();
 	const auto* Tutorial = FRPGClassTutorial::ForActor(GetOwner());
-	if (!Tutorial || (Record->Goal == EGoal::Approach && Spec.SkillTag != Tutorial->MovementSkill)
-		|| (Record->Goal == EGoal::Attack && Spec.SkillTag != Tutorial->AreaPracticeSkill)) return;
+	if (!Tutorial || Spec.SkillTag != (Record->Goal == EGoal::Attack ? Tutorial->AreaPracticeSkill : Tutorial->MovementSkill)) return;
 	Record->Activation = Skill->GetSkillActivationSerial(); Record->bCommitted = true;
 }
 
 void URPGIntroApproachObjectiveComponent::ObserveEnded(const FAbilityEndedData& Ended)
 {
 	if (bRefreshing || !IsObservationCurrent()) return;
-	auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(Ended.AbilityThatEnded.Get());
-	if (!Skill || Skill->IsActive() || Skill->GetCombatExecutionId().IsValid()) return;
-	FObservedCast Cast;
-	if (!Casts.RemoveAndCopyValue(Skill, Cast) || Ended.bWasCancelled || Cast.Handle != Ended.AbilitySpecHandle
-		|| !IsCurrentGrant(*Skill, Cast.Handle) || !Cast.bCommitted || Cast.Activation != Skill->GetSkillActivationSerial()) return;
-	if (CompleteSpatialGoal(Cast, GetOwner()->GetActorLocation())) Publish();
+	auto* Ability = Cast<URPGPlayerGameplayAbility>(Ended.AbilityThatEnded.Get());
+	if (!Ability || Ability->IsActive() || Ability->GetCombatExecutionId().IsValid()) return;
+	FObservedCast Record;
+	if (!Casts.RemoveAndCopyValue(Ability, Record) || Ended.bWasCancelled || Record.Handle != Ended.AbilitySpecHandle
+		|| !IsCurrentGrant(*Ability, Record.Handle) || Classify(*Ability) != Record.Goal) return;
+	if (const auto* Skill = Cast<URPGGameplayAbility_SkillContainer>(Ability))
+		if (!Record.bCommitted || Record.Activation != Skill->GetSkillActivationSerial()) return;
+	if (CompleteSpatialGoal(Record, GetOwner()->GetActorLocation())) Publish();
 }
 
 void URPGIntroApproachObjectiveComponent::Publish()
