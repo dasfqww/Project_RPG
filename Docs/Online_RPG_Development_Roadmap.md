@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 [플레이어 외형 V12](ITEM_INVENTORY_PROJECTION.md)에서 얼굴 4종의 옆선과 눈매·입술을 다듬고 잔머리·속눈썹과 부위별 피부 광택을 적용했다. UE 5.9 장비창에서 얼굴 선택과 저장·복원, 보행 9시점의 Manny 89본 일치와 로컬 Iris 2인의 얼굴 조합 B/B·A/C·D/B를 확인했다.
+
 - [x] 2026-12-20 [광촌과 숲 환경 1단계](GWANGCHON_ADVENTURE_SLICE.md)에서 제빵소·화물 창고·광차가 있는 광장과 교역소 귀환 문을 정비했다. 물가 샛길과 기존 수레길은 폐성당 앞 공터에서 만난다. UE 5.9에서 대검 전사로 두 길을 왕복했고, 로컬 전용 서버에서는 광촌에 전사가 남은 사이 궁수가 반대 경로로 돌아와 재합류했다.
 
 - [x] 2026-12-20 [창방패 기사·원소술사 서버 성장 규칙](../Backend/CHARACTER_PROGRESSION_API.md)에 시작 장비·직업별 기술·해금·저장을 연결했다. 각 직업은 Development·Memory에서 별도로 켠다. 기존 궁수 설정을 포함한 8개 조합에서 캐릭터 28명의 생성과 저장 후 재인증, 허용 환경 밖의 기동 거부 6건을 확인했다. UE 전투와 클라이언트 연결은 별도다.
@@ -105,6 +107,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pb12-portrait | PlayerBaseB V12 남성 얼굴 4종 | Content/Characters/PlayerBaseB/ 메시·재질·맵 9개, Docs/ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 D3D11 표정·장비창·저장 복원, Manny 89본 보행 9시점과 로컬 2인 Iris 확인. Temp 8,226,271,547 B 정리 | 구현·검증 완료, 입력 해제. main index·ref·커밋 및 origin/main 본인분 순차 게시 후 원격 일치 시 Git 예약 해제 |
 | gc-trail-1220 | 광촌·숲 왕복 환경 1단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap과 Gwangchon/ 에셋 17개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | UE 5.8 맵 저장·재로드, 5.9 D3D11 독립 왕복·지도와 로컬 Iris 2인 분리·재합류, 귀환 배경 보완 후 독립 왕복 확인 | 제작·검증 완료. 검증 사본 정리·입력 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제. Saved/BuildChecks/GC1220/Play/ 시연 전용 사본은 창 종료 시 자동 정리 |
 | gwangchon-plan-1220 | 광촌·숲 제작 제안과 온라인 확장 검토 | Docs/GWANGCHON_ADVENTURE_SLICE.md, Docs/GWANGCHON_ROUTES.svg, 12절 본인 공지·행 | 문서·좌표·링크와 SVG 검토 완료. 게임 빌드·실행 및 임시 파일 없음 | 문서 완료. main index·ref·커밋·origin/main 본인분 순차 게시 예약, 원격 일치 시 해제 |
 | archer-online-1215 · archer-growth-1215 · archer-equipment-1215 · archer-runtime-1215 | 궁수 온라인 성장·혼합 파티와 지역 장비 복원 | Backend 성장·장비·Town, UE 직업·전투·소환·지역·UI, Config 및 계약 문서 | UE 5.9 Editor, 궁수 활성 68건·기본 62건 성공. 훈련~입문 3, 혼합 2~4인 정산·2인 재도전·재접속, 지역 2인 왕복. 임시 검사 원복, 전용 Temp 11,312,057,233바이트 휴지통 이동 | 완료. 4인 공유 입력·검증 해제, main index·ref 및 origin/main 순차 게시 후 원격 일치 시 Git 해제 |
