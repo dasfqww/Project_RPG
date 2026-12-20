@@ -56,94 +56,33 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ## 12. 현재 현황과 다음 작업 체크리스트 (2026-10-20)
 
-**공통 공지** · 예약·충돌 시 독립 작업 전환, 자기 임시 파일 정리, 기능별 커밋·푸시와 게시 예외, 담당 범위 보고는 [AGENTS.md](../AGENTS.md)를 따른다. 재개 시 아래 최근 변경·조율 표와 해당 분야만 읽는다. 이전 실행의 세부 기록은 기능 문서와 Git 이력에서 찾는다.
+**공통 공지** · [작업 지침](../AGENTS.md)의 검색 예시로 담당·기능·공유 자원에 해당하는 변경과 예약을 확인한다. 계약은 [분야별 링크](#확인된-기반)에서 찾는다. [우선순위](#다음-우선순위)는 계획 시, 부록은 과거 담당·검사 ID 확인 시에만 읽는다.
 
 ### 최근 변경
 
-- [x] 2026-12-20 [창방패 기사와 원소술사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 개발용 직업 선택·훈련 과제·장비·기술·고유 능력과 서버 전투를 연결했다. UE 5.9 자동화 88건과 Memory·Iris 첫 보스 2인, 전멸 후 3인 재도전, 4직업 4인 전원 피해·개인 정산을 확인했다. 직업별 시작 옵션과 로컬 라이선스 패키지가 필요하다.
-
-- [x] 2026-12-20 [훈련 창방패](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 장비 정의에 누락된 무기 종류를 실제 창방패 액터와 일치시켰다. 새 UE 프로세스에서 양손 설정·오른손 슬롯을 확인하고 Iris 전용 서버와 소유자의 장착 및 전투 진입을 확인했다.
-
-- [x] 2026-12-20 [플레이어 외형 V12](ITEM_INVENTORY_PROJECTION.md)에서 얼굴 4종의 옆선과 눈매·입술을 다듬고 잔머리·속눈썹과 부위별 피부 광택을 적용했다. UE 5.9 장비창에서 얼굴 선택과 저장·복원, 보행 9시점의 Manny 89본 일치와 로컬 Iris 2인의 얼굴 조합 B/B·A/C·D/B를 확인했다.
-
-- [x] 2026-12-20 [광촌과 숲 환경 1단계](GWANGCHON_ADVENTURE_SLICE.md)에서 제빵소·화물 창고·광차가 있는 광장과 교역소 귀환 문을 정비했다. 물가 샛길과 기존 수레길은 폐성당 앞 공터에서 만난다. UE 5.9에서 대검 전사로 두 길을 왕복했고, 로컬 전용 서버에서는 광촌에 전사가 남은 사이 궁수가 반대 경로로 돌아와 재합류했다.
-
-- [x] 2026-12-20 [창방패 기사·원소술사 서버 성장 규칙](../Backend/CHARACTER_PROGRESSION_API.md)에 시작 장비·직업별 기술·해금·저장을 연결했다. 각 직업은 Development·Memory에서 별도로 켠다. 기존 궁수 설정을 포함한 8개 조합에서 캐릭터 28명의 생성과 저장 후 재인증, 허용 환경 밖의 기동 거부 6건을 확인했다. UE 전투와 클라이언트 연결은 별도다.
-
-- [x] 2026-12-20 [정산 후 로비 복귀](DUNGEON_CLIENT_RETURN_FLOW.md)에서 계획된 연결 종료 통지와 로컬 이동을 같은 틱에 처리한다. 입문 3은 전원 완료 확인과 정산 제출 후 목표 판정을 종료한다. UE 5.9 궁수 실전에서 방어 45초와 탈출, 정산 1회, 경험치 400과 12 SP, 인증 유지와 복귀를 확인했다. 제출 후 시도 실패와 네트워크 오류는 모두 0건이었다.
-
-- [x] 2026-12-20 [플레이어 외형](ITEM_INVENTORY_PROJECTION.md)의 얼굴 4종에 눈매·앞머리와 턱선을 새로 조형하고 눈 재질을 조정했다. UE 5.9 D3D11에서 홍채와 동공, 눈 감기·입 벌리기·기본형 복원을 확인했다. Manny 89본과 보행 9시점의 변환이 일치했다.
-
-- [x] 2026-12-20 [보스전 재접속](DUNGEON_CONNECTION_RECOVERY.md)에서 서버가 같은 시도의 체력과 전투 불능을 보존한다. UE 5.9 대검·궁수 2인 실전에서 궁수의 체력 170/200을 복원해 보스 처치와 두 사람의 개인 정산을 확인했다. 사망 후 별도 재접속에서는 체력 0과 생존자 한 명이 유지됐다.
-
-- [x] 2026-12-20 [광촌과 숲의 모험 RPG 검토안](GWANGCHON_ADVENTURE_SLICE.md)과 [배치도](GWANGCHON_ROUTES.svg)를 작성했다. 기존 마을·필드에서 두 길을 고르는 도보 왕복과 밀가루 수레의 후속 의뢰를 제안한다. 제작 사양과 MMORPG 전환은 미확정이며 이번 변경은 문서에 한정한다.
-
-- [x] 2026-12-20 [첫 보스 경기장](PLAYER_PROGRESSION_FIRST_SLICE_V01.md) 네 면의 낙하를 차단했다. 대검 전사가 후퇴하는 동안 궁수가 재접속하는 2인 Iris 시험에서 양쪽에 파티원 두 명과 보스가 다시 보였고 전멸 후 재도전 입력으로 전투가 재개됐다.
-
-- [x] 2026-12-20 [마을·필드](REGION_TRAVEL.md) 입장과 포털 이동 때 장비를 복원하고 가방·우편을 소유자에게만 읽기 전용으로 표시한다. 궁수와 대검 전사 2인이 한 명씩 왕복하는 다섯 단계에서 장착 아이템 ID와 개인 기록을 대조했다.
-
-- [x] 2026-12-20 [궁수 개발 프로필](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)에 생성·장비·성장과 직업별 훈련·입문 1~3을 연결했다. [소환수 초기화](RAID_MONSTER_AI_ARCHITECTURE.md) 중 선행 화살 피해를 막았다. 로컬 Development·Memory·Iris에서 새 궁수의 입문 3 탈출, 별도 혼합 2·3·4인 첫 보스 처치와 개인 보상, 2인 재도전·재접속을 확인했다.
-
-- [x] 2026-12-20 [플레이어 외형과 장비창](ITEM_INVENTORY_PROJECTION.md)의 PlayerBaseB에 피부·헤어·옷감·눈 재질과 720픽셀 미리보기를 적용했다. Manny 89본과 기본 B·선택 A·C·D를 유지한다. UE 5.9 D3D11에서 장비창 재구성·저장·복원, Iris 2인에서 본인과 상대 얼굴 전환을 확인했다. 의상 교차는 일반 0/51시점, 대검 38/247시점이다.
-
-- [x] 2026-12-18 [대검 전사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 일반 검선과 분노 스킬의 밝기·굵기를 구분했다. 폭주 진입과 검의 열기, 착지 균열과 적중 불꽃을 다듬고 검풍이 투사체를 따라가도록 했다.
-
-- [x] 2026-12-18 [직업별 스킬 이펙트](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md) 4직업 27개 기술을 점검했다. 원소 주문과 덫·방벽은 판정 범위에 맞춰 표시하고 화염탄과 관통 사격의 꼬리는 투사체를 따른다. 집중 조준은 준비가 끝나면 손에 빛이 나고, 찌르기와 방패 방어는 동작에 맞춰 빛난다.
-
-- [x] 2026-12-17 대검 일반 공격·차지·회전은 전용 금속 궤적을 사용한다. 이 세 동작과 돌진·도약에서 적중 시 짧은 불꽃을 재생한다. 폭주 궤적과 도약 착지 균열, 타격 시점은 유지했다.
-
-- [x] 2026-12-13 [마을·필드](REGION_TRAVEL.md) 두 사용자 동시 접속 후 한 명씩 왕복하며 본인 성장과 상대 비공개를 확인했다. GAS 아바타 연결 시 행 이름이 없는 능력에서 공용 스킬 표 조회를 건너뛰어 동일 경로의 빈 행 경고가 96건에서 0건으로 줄었다.
-
-- [x] 2026-12-13 [첫 보스 일반 체력](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)을 최초 배정 인원으로 고정했다. 2·3·4인 최대 체력 333·499.5·666, 소환 기믹 후 처치와 전원 개인 보상을 확인했다.
-
-- [x] 2026-12-13 [궁수의 기본 사격과 집중 조준](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)에서 동기 로드를 제거했다. 무기 교체 및 고유 능력 회수 시 참조 해제와 활·지팡이 혼합 입력을 확인했다.
-- [x] 2026-12-13 [장비 판정 몽타주](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 비동기 요청을 서버와 입력 소유자로 한정했다. 창방패와 지팡이의 장착, 첫 공격, 상호 관찰 및 자동 수납을 확인했다.
-- [x] 2026-12-13 [수납과 기본 공격](WEAPON_AUTO_STOW.md)의 장비 수명에 맞춰 대검 수납 동기 로드를 없애고 소유자만 기본 콤보 연출을 미리 준비한다. 장비 변경·등록 해제와 원소술사 기존 발도·수납을 검사했다.
-- [x] 2026-12-13 [대검·공통 몽타주 연출](COOP_ARPG_DESIGN.md) 12종에서 Niagara 17개·사운드 25개 추가 분리. 분노 진입은 직업 정의와 함께 준비하고 관찰자는 재생 중인 몽타주만 참조한다. GAS 경고 2개를 클라이언트가 미리 읽는다. 격리 Iris 2인 입장 후 서버 977→847, 각 클라이언트 1,059→973 패키지.
-- [x] 2026-12-13 [직업 선택과 복원](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)에 직업별 성장·장비 규칙을 연결하고 [지역 이동](REGION_TRAVEL.md)에서도 인증된 캐릭터와 성장을 유지한다. 창방패 기사와 원소술사의 장비·동작·주문은 [직업별 적용 범위](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)에서 확인한다.
-- [x] 2026-12-13 [첫 보스 일반](COOP_ARPG_DESIGN.md)에서 1인 ChapterOne을 유지하고 FirstBossDuo·FirstBossParty로 2·3·4인 입장, 실제 입력 처치와 개인 정산을 확인했다. 격리 Development/Memory/Iris 결과이며 인원별 전투 보정은 바꾸지 않았다.
-- [x] 2026-12-12~13 세션 시작·멤버 확인을 월드 틱으로 옮기고 직업·연출 로딩을 분리했다. 시전 데이터에서 서버에 불필요한 아이콘·이펙트를 제외했다.
-- [x] 2026-12-13 공통 지침, 재개 요약과 기능별 문서의 중복 이력을 정리했다.
+- [x] 2026-12-20 [작업 지침](../AGENTS.md)과 [스킬](../Skills/project-rpg-skill-system/SKILL.md)을 줄이고 [레이드 AI](RAID_MONSTER_AI_ARCHITECTURE.md)·[연마](SKILL_AND_TRIPOD_MODULAR_ARCHITECTURE.md) 설계에서 실행 이력을 분리했다.
+- [x] 2026-12-20 [창방패 기사·원소술사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 선택·훈련·장비·전투와 [서버 성장](../Backend/CHARACTER_PROGRESSION_API.md)을 연결하고 훈련 창방패의 무기 종류를 바로잡았다. Development·Memory의 직업별 옵션과 로컬 라이선스 패키지가 필요하다. Iris 첫 보스 2인, 3인 전멸 후 재도전, 4직업 4인 피해·개인 정산을 확인했다.
+- [x] 2026-12-20 [궁수 생성·훈련·입문 1~3 및 첫 보스](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)를 연결했다. 경기장 낙하와 [소환수 초기화 중 화살 피해](RAID_MONSTER_AI_ARCHITECTURE.md)를 막았다. 2인 [재접속](DUNGEON_CONNECTION_RECOVERY.md)에서 같은 시도의 체력·전투 불능을 유지했다. [입문 3 복귀](DUNGEON_CLIENT_RETURN_FLOW.md)는 정산 1회와 인증 유지를 확인했다.
+- [x] 2026-12-20 [광촌·숲](GWANGCHON_ADVENTURE_SLICE.md)의 두 길 왕복과 로컬 2인 재합류를 확인했다. [배치도](GWANGCHON_ROUTES.svg)의 후속 의뢰는 제안이다. [지역 이동](REGION_TRAVEL.md) 시 장비를 복원하고 가방·우편은 소유자에게만 읽기 전용으로 표시한다.
+- [x] 2026-12-20 [PlayerBaseB 외형·장비창](ITEM_INVENTORY_PROJECTION.md)의 얼굴 4종·재질·미리보기를 개선했다. V12 저장·복원, Manny 89본 보행과 로컬 Iris 2인을 확인했다. 앞선 의상 검사에서 대검은 247시점 중 38시점에 교차가 있었다.
+- [x] 2026-12-17~18 [4직업 기술 27종](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 이펙트를 점검하고 대검 검선·분노, 투사체·방어·범위 표시를 조정했다. 17일 [무릎 위의 왕좌](THRONE_CAMPAIGN.md) 본편 7장과 후일담을 작성했다.
+- [x] 2026-12-12~13 [첫 보스 일반](COOP_ARPG_DESIGN.md)의 체력은 최초 2·3·4인 기준 333·499.5·666이다. 격리 Development·Memory·Iris에서 처치·개인 정산을 확인했다. 1인 ChapterOne은 유지한다. 직업 복원·지역 이동, 세션 틱·연출 로딩과 [무기 수납](WEAPON_AUTO_STOW.md)을 정리했다.
 
 ### 에이전트 작업 조율 (2026-10-28 사용자 지시)
 
-쓰기 전에 아래 표에 실제 수정 경로·고정 입력·공유 자원을 예약하고 재조회한다. 완료 행은 활성 예약에서 제외한다. 등록 여부만으로 판단하지 말고 실제 변경도 확인한다. 완료 시 최신 상태만 남기고 반복 실행 로그는 붙이지 않는다.
+쓰기 전 수정 경로·고정 입력·공유 자원을 예약하고 표와 실제 변경을 재확인한다. 진행·인계 조건만 갱신한다. 완료 행은 활성 예약에서 제외한다. 실행 로그는 계약에 두고, 종료된 담당명은 [부록](#검사-스크립트와-계약-문서의-참조)에 보존한다.
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
-| pb12-portrait | PlayerBaseB V12 남성 얼굴 4종 | Content/Characters/PlayerBaseB/ 메시·재질·맵 9개, Docs/ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 D3D11 표정·장비창·저장 복원, Manny 89본 보행 9시점과 로컬 2인 Iris 확인. Temp 8,226,271,547 B 정리 | 구현·검증 완료, 입력 해제. main index·ref·커밋 및 origin/main 본인분 순차 게시 후 원격 일치 시 Git 예약 해제 |
+| docs-slim-1220 | 재개 문서 단축 | AGENTS.md·로드맵·레이드 AI/스킬 연마 설계·이력·Skills/project-rpg-skill-system/ | 스킬 형식·링크·이력·조율 ID 대조 완료 | 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | gc-trail-1220 | 광촌·숲 왕복 환경 1단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap과 Gwangchon/ 에셋 17개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | UE 5.8 맵 저장·재로드, 5.9 D3D11 독립 왕복·지도와 로컬 Iris 2인 분리·재합류, 귀환 배경 보완 후 독립 왕복 확인 | 제작·검증 완료. 검증 사본 정리·입력 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제. Saved/BuildChecks/GC1220/Play/ 시연 전용 사본은 창 종료 시 자동 정리 |
-| gwangchon-plan-1220 | 광촌·숲 제작 제안과 온라인 확장 검토 | Docs/GWANGCHON_ADVENTURE_SLICE.md, Docs/GWANGCHON_ROUTES.svg, 12절 본인 공지·행 | 문서·좌표·링크와 SVG 검토 완료. 게임 빌드·실행 및 임시 파일 없음 | 문서 완료. main index·ref·커밋·origin/main 본인분 순차 게시 예약, 원격 일치 시 해제 |
-| archer-online-1215 · archer-growth-1215 · archer-equipment-1215 · archer-runtime-1215 | 궁수 온라인 성장·혼합 파티와 지역 장비 복원 | Backend 성장·장비·Town, UE 직업·전투·소환·지역·UI, Config 및 계약 문서 | UE 5.9 Editor, 궁수 활성 68건·기본 62건 성공. 훈련~입문 3, 혼합 2~4인 정산·2인 재도전·재접속, 지역 2인 왕복. 임시 검사 원복, 전용 Temp 11,312,057,233바이트 휴지통 이동 | 완료. 4인 공유 입력·검증 해제, main index·ref 및 origin/main 순차 게시 후 원격 일치 시 Git 해제 |
-| rage-blade-1218 | 대검 일반·분노 검선과 폭주·강타·검풍 | Content/Effects/GreatSword 재질 9개·Niagara 3개, Player/Anim/Montage 6개, 직업 확장 문서 및 현황 본인분 | UE5.9 격리 D3D11, 몽타주 8개 알림 66개 대조·검풍 4방향·무기 열기 확인. 임시 21,444,920,399B 정리 | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
-| skill-fx-1217 | 3인 점검·팀장 통합 4직업 27기술 | 원소 주문·활·창방패 표시 UE 14경로, Content/Effects/SkillSignals/ 9개, RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md·현황 본인분 | UE5.9 격리 D3D11 비교 12장면·수정 후 51장, 제품본 자동화 29개 통과(경고 동반 6개) | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
-| skill-fx-blade-1217 | 대검 기본·차지·회전 궤적과 5종 적중 효과 | Content/Blueprints/Character/Player/Anim/Montage/AM_{GreatSword_DefaultAttack,PlayerChargeSkill,PlayerToggleSkill} 및 Abilities/DefaultAttack/GA_Player_DefaultAttack, Skill/GA_Player{_JumpSmash,_WhirlWind,_ChargeSlash,Skill_AssultBlade} | UE 5.9 격리 D3D11 동일 자세·고정 적중점 비교, 몽타주·능력 16개 재조회. 수정 8개 해시 일치, 임시 17,819,256,079B 정리 | 완료. 원본·검증 해제, 본인분 main index·ref·커밋 및 origin/main 게시 후 원격 일치 시 Git 해제 |
-| throne-campaign-1217 | [무릎 위의 왕좌 대본](THRONE_CAMPAIGN.md) 본편 7장과 후일담 | Docs/THRONE_CAMPAIGN.md·Docs/THRONE_WORLD_SETTING.md 안내와 본인 행 | 메인 14·선택 7·선행 관계·문서 링크 15개·표 6개 확인. 문서 전용, 임시 파일 없음 | 집필 완료. 위 3경로 본인 변경만 main index·ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 해제 |
-| assets-out-1215 | Content/Assets 해체, 파일 18,520개를 용도별로 이동 | Characters·Environment·Effects·UI·Audio·Materials·Items·Development, 리디렉션·호출부·컬렉션·로컬 제외 규칙과 문서 | 전후 SHA-256 동일. UE 5.9 패키지 19,837개·참조 24,774건 일치, 구·신 경로 144건 로드, 분류 21,902개 누락·중복 없음. C++ 14개 NoLink, Temp 18,159,213,814B 정리. 기존 수정 16개·미추적·개인 팩 로컬 보존 | 완료. 검증 해제, 추적 에셋 7,755개 경로 및 본인분 main index/ref·origin/main 순차 게시 후 원격 일치 시 Git 해제 |
-| walk-hips-1214 | 버서커 전방 보행에서 오른쪽 허벅지가 골반 아래에서 비틀려 가늘어지는 현상 수정 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatWalk_F.uasset 및 본인 행 | UE 5.9 재로드·Manny 재생. 오른쪽 다리 회전 3개 트랙 보정, 1초 루프·발소리 유지. 무릎·발 위치 차이 0.04mm 미만. Saved/BuildChecks/WalkHips59 전후 비교·요약 보관, 임시 1,522,382,162B 정리 | 완료. 공유 입력·검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 해제 |
-| content-folders-1214 | 실제 Content 최상위 46→19개, 27개 팩·폴더 용도별 이동 | Effects/Packs·Characters/Packs·Environment/Packs·Assets/{Sounds,Animations,Meshes,Samples}·UI·Blueprints, StoneGolem 외부 패키지 7개, 리디렉션·호출부·컬렉션·LFS·로컬 제외 규칙과 관련 문서 | 격리 UE 5.9 이동 전후 레지스트리 19,907개·참조 25,508건 일치, 44개 로드 및 데모 월드 레이어 확인. 변경 C++ 13개 NoLink, Temp 18,205,508,055B 정리. 기존 미추적 Hitreact 및 개인 팩 게시 제외 | 완료. 검증 해제, main index/ref·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
-| content-groups-1214 | 콘텐츠 브라우저의 컬렉션에서 9개 대분류를 펼쳐 35개 동적 항목으로 검색 | Content/Collections/*.collection, 본인 행 | 원본 이동 없음. 외부 액터·오브젝트 114개 제외 로컬 패키지 21,901개 경로 검사 누락·중복 0, 격리 UE 5.9에서 공유 컬렉션 이름·색상 44개 확인. Temp 722,311B 정리 | 완료. 검증 해제, main index/ref·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
-| berserker-walk-1214 | f5bc6cce 버서커 대기 자세로 전방 걷기 루프 제작 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatWalk_F.uasset 및 본인 행 | UE 5.9 재로드·Manny 1초 61키·164.45cm/s 제자리 보행. 양발 노티파이와 루프 확인, 검끝 최저 16.8cm. Idle·이동 그래프 유지. Saved/BuildChecks/BerserkerWalk59 미리보기·요약 보관, 임시 2,382,821,339B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
-| berserker-drop-1214 | 버서커 대기 자세에서 양손을 약 2.35~3cm 내리고 검을 2.25도 더 기울임 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE5.9 재로드·Manny 121키·4초 루프에서 양손 파지 유지, 검끝 약 8.8cm 하강·최저 13.4cm. Saved/BuildChecks/BerserkerDrop59 비교·GIF·요약 보관, 임시 779,489,060B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
-| berserker-body-1214 | 05c65462 대기 자세에서 목 아래 및 검을 시계 방향 30도 회전하고 목·머리 방향 유지 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE5.9 재로드 121키·4초 루프. Manny 재생 시 머리 방향 차이 0.20도 이내, 발 이동 0.08mm 이내. Saved/BuildChecks/BerserkerBody59에 비교·GIF·요약 보관, 임시 505,544,193B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
-| region-pair-1213 | GAS 아바타 연결 시 빈 스킬 행 조회 제거 | Source/Project_RPG/Private/Ability/RPGPlayerGameplayAbility.cpp와 본인 기록 | UE5.9 Editor·기존 회귀, 2인 마을·필드 개별 왕복 5단계, RegionPair59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
-| party-hp-1213 | 첫 보스 일반 초기 인원별 체력 | RPGDungeonServerDefinition, RPGGameModeBase, RPGBossBattleGameMode, DA_DungeonServer_FirstBoss, 서버 정의·입장 검사와 성장 계약 | UE5.9 Editor·13건, 2·3·4인 Memory HTTP Iris 처치·개인 보상, 임시 검사 제거 후 2인 입장·복제, PartyHP59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
-| berserker-lower-1214 | 직전 골반 조정 취소 후 38593bb7 기준 상체·검 유지, 골반부터 양발까지 시계 방향 30도 | Content/Blueprints/Character/Player/Manny/Animations/A_Berserker_CombatIdle.uasset 및 본인 행 | UE5.9 재로드 121키·4초 루프, Manny 재생 상체와 검 소켓 위치 차이 0.1mm 미만 확인. Saved/BuildChecks/BerserkerLower59에 전후 비교·GIF·요약 보관, 임시 607,902,642B 정리 | 완료. 검증 해제, 두 경로 본인분 main index/ref·origin/main 게시 후 원격 일치 시 Git 예약 해제 |
-| docs-context-1213 | Markdown 중복·완료 기록 정리 | AGENTS.md, 로드맵·기능 문서, 스킬 재개 요약 | 문서 검토, 임시 파일 없음 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
-| bow-stream-1213 | 궁수 기본 사격과 집중 조준 스트리밍 | RPGBowBasicShotAbility, RPGBowFocusAimAbility, RPGBowStreamTest와 사격·관통 검사, 클래스 확장 계약 | UE5.9 Editor·자동화 14건, 활과 지팡이 혼합 Iris 2인, BowStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
-| combat-stream-1213 | 창방패·지팡이 판정 몽타주 비동기 준비 | RPGWeaponMontageSource, 세 능력, Loadout, ClassLoader, RPGSpearShieldTestWorld와 클래스 확장 계약 | UE5.9 Editor·자동화 24건, 혼합 장비와 두 직업별 2인 Iris, CombatStream59 임시 정리 | 완료. 이 행 포함 커밋 origin/main 일치 시 본인 예약 해제 |
-| stream-stow-1213 | 장비 수납과 기본 공격 선로딩 | RPGPlayerWeaponLoadoutComponent, RPGComboSkillAbility, RPGWeaponAutoStowTests, WEAPON_AUTO_STOW.md | UE5.9 공용 빌드와 24/24, 원소술사 Iris 2인 9단계. 2,942,745B 정리 | 완료. main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
-| streamfx-1213 | 몽타주 Niagara·사운드와 GAS 큐 선택 로드 | 대검·공통 몽타주 12종, 대검 직업 정의, RPGStreamedNiagara, RPGPlayerAnimInstance, 스킬·분노, RPGGameplayCueManager, 설정·회귀·협동 설계 | 3ab58811 격리 UE 5.9 빌드, 24/24, 시점·경로 등 131건 일치, Iris 2인 입력과 소유자·관찰자 해제. 25,985,690,247B 정리 | 완료. main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
 | item-rarity-tooltip-01 | 아이템 정의 등급과 가방·장비·우편 툴팁 색상 | RPGInventoryRuntime의 RPGInventoryTypes·RPGItemDefinition·RPGItemDefinitionCatalog, RPGInventoryProjectionViewModel·RPGInventoryProjectionItemSlotWidget·RPGRewardMailWidget·신규 RPGItemRarityTooltip 및 전용 회귀 검사, ITEM_INVENTORY_PROJECTION, 본인 로드맵 두 조각 | UE 5.8 관련 C++ 6개·격리 자동화 1건 통과. `Saved/BuildChecks/ItemRarityTooltip01`에 근거 보존, Temp 제거 | 소스·검증 예약 해제. 본인 경로와 로드맵 두 조각 `main` index/ref 및 `origin/main` 순차 게시 예약, 원격 일치 시 해제. 월드 드롭 연결은 loot-ground-contact-01의 픽업 경로 인계 대기 |
 | greatsword-eight-26 | 대검 8종 확장 1차, 빠른 횡베기 | 횡베기 시퀀스·몽타주·DA·GA, 확장 피해표·대검 직업/개발 프로필, 입문3 성장·로비 편성, 본인 행 | UE 재로드로 6종·슬롯6·0.23초 타격 확인, 백엔드 Release/성장 검증·로비 C++ 성공 | 횡베기 본인 파일 main index/ref 및 origin/main 게시. 반격·후퇴 별도 구현 중 |
 | city-channel-26 | 대도시 채널용 벨마켓 및 지역 맵 cook 규칙 | Config/DefaultGame.ini, 본인 행 | UE 월드 기본 에셋 ID를 전체 패키지 경로로 수정. Windows·WindowsServer CookList에서 로비·벨마켓·지역 맵 5개 및 벨마켓 아트 7개 확인. 벨마켓 PIE 전용 서버에서 2명 빙의·이동 복제 확인. Saved/BuildChecks/CityCook26/Result.json, 임시 27,383,833 bytes·정션 2개 정리 | 맵 준비 완료. 본인 설정·행만 main index/ref 및 origin/main 순차 게시 예약, 원격 일치 시 해제. 도시별 배정·17번째 실제 접속은 mo-region-handoff-26의 할당기·호스트 인계 대기 |
 | 탈것 등록 화면용 정의 조회 / riding-registration-options-20261114 | M3b7a 등록 물품 정의→탈것 매핑의 현재 소유 Player 읽기 API | 신규 Backend/ProjectRpg.Backend/Api/RidingRegistrationOptionsApi.cs·Backend.RidingHttpTests/RegistrationOptionsCases.cs·Scripts/Tests/Run-RidingRegistrationOptionsTests.ps1; 기존 Backend.Api/RidingApiEndpoints.cs 등록1줄·Backend.RidingHttpTests/Program.cs 모드·Riding 문서2·로드맵2조각 총8경로만 | 원본 Source/Config/Plugins/uproject·정상 Binaries/Intermediate는 trading-window-layout-20261114 고정/빌드 중으로 본인 엔진 검증 입력/편집0·초기 호출 확인 읽기만. UI 인계 조건은 해당 원본 입력 고정 해제와 최신 호출 재확인. 게시d78dae34 불변 Backend+고정4입력/러너 실제 Memory HTTP22/405·Release0오류/경고·SHA/문법 동일. Docker 엔진 비가동으로 PG 미실행/컨테이너 생성0·전역 daemon 시작0. 자기 Saved/RQ/71338ecb 사본/SDK cache/bin/obj·PID60,623,728 bytes 폐기·Temp/PID/정리 예외0·작은 Saved/BuildChecks/RidingRegistrationOptions-20261114 근거만 유지. 본인 검증/임시 입력 예약 해제·타 담당/원본 보존. HEADd78dae34=origin/main·빈 index·선행 조건부 Git 예약 원격 반영/해제 확인 후 지금 main index/ref·본인8경로/로드맵2조각만 선택 스테이징/기능 커밋/origin/main 푸시 순차 예약 | API 구현·HTTP22/405·정리 완료 · Git 게시 중 · 이 행 포함 커밋 origin/main 일치 시 본인 API/문서/Git 예약 자동 해제 · UI Source 범위만 인계 대기·조회는 즉시 소비 허가가 아님 · 타 담당 보존 |
-| 월드 NPC 대화 / narrative-npc-20261105 | 기존 상호작용 인터페이스의 NPC 대화 연결 게시 | Source/Project_RPG/{Public,Private}/Actor/Narrative/RPGNarrativeNPC.h/cpp, {Public,Private}/UI/Narrative/RPGNarrativeDialogueWidget.h/cpp, Public/Component/UI/RPGSkillWindowComponent.h의 공유 입력 조회, Public/Narrative/RPGNarrativeCoordinator.h의 pending ID 조회, Private/Tests/RPGNarrativeTests.cpp, Scripts/Tests/{Run-NarrativeFrontendTests,Run-NarrativeDialogueE2E}.ps1, Docs/NARRATIVE_RUNTIME.md·NARRATIVE_CONTENT_AUTHORING.md 본인 절/본인 조율·12절 조각 | Gitd0c0cc2+본인 UE7 사본 UHT/전체 Editor 빌드·위젯/fixture 집중 재링크·최종2915F1AE native11/실제 NPC 게임2·HTTP/PG 완료/재시작 복원 통과·본인7 SHA 불변. 자기 임시7,024,255,873 bytes/연결84·DB/자식/사본 정리·Temp/예외0. Backend/Controller/HttpWebManager/WidgetBase/공유 빌드/기존 에셋 쓰기0. HEAD96081fe7=origin/main·빈 index/타 조건부 게시 해제·활성 Git 예약 없음 재확인 후 main index/ref·본인11경로와 본인 로드맵2조각만 순차 스테이징/커밋/푸시 예약 | 구현·검증·정리 완료 · Git 게시 중 · 이 행 포함 커밋의 origin/main 일치 시 본인 UE/검사/러너/문서/Git 예약 자동 해제 · NPC를 위한 Controller 직접 수정 인계 필요 없음 · 다른 담당 경로/예약 보존 |
 | 이야기 입장 검사 / narrative-admission-20261105 | 개인 이야기 해금과 실제 던전 입장 연결 게시 | Backend/ProjectRpg.Backend/{Configuration/DungeonContentOptions.cs,Application/DungeonContentCatalog.cs,Narrative/신규 DungeonStoryAdmission.cs·NarrativeCoordinator.cs,Program.cs,Api/JoinTicketApiEndpoints.cs,Api/DungeonAdmissionApiEndpoints.cs}, NarrativeTests/{Program.cs,신규 NarrativeStoryAdmissionTests.cs}, DungeonAbandonmentTests/{Program.cs,ConnectionExpirationTests.cs,JoinTicketConsumptionSealTests.cs,JoinTicketConsumptionEvidenceTests.cs,JoinTicketConsumptionTests.cs,UnrealConsumptionRecoveryTests.cs,JoinTicketIssuanceTests.cs,신규 StoryAdmissionTestServices.cs}, Scripts/Tests/Run-NarrativeAdmissionTests.ps1, Docs/NARRATIVE_RUNTIME.md·NARRATIVE_CONTENT_AUTHORING.md 본인 절/본인 조율·12절 조각 | Gitc960b47+본인17 닫힌 사본 두 빌드0경고/0오류·Memory/실제 PG·기존 이야기/입장권 관련5그룹·실제 호스트 파티2 HTTP 완료·SHA 불변. 자기4회 임시57,483,310 bytes/자식·DB 정리·Temp/예외0. UE/Plugins/Config·공유 DLL/UBT/기존 서비스·DB 쓰기0. HEADc960b47=origin/main·빈 index/타 활성 Git 예약 없음 확인 후 main index/ref·본인20경로와 본인 로드맵2조각만 순차 스테이징/커밋/푸시 예약 | 구현·검증·정리 완료 · Git 게시 중 · 이 행 포함 커밋의 origin/main 일치 시 본인 Backend/검사/문서/Git 예약 자동 해제 · NPC 원본은 rpc-ingress-hardening-20261105 Source 고정 해제 후 InteractionInterface/Controller·Narrative/UI 호출 확인·별도 예약 인계 대기 유지 |
 | 대검 훈련 대화 / progression-intro1-entry-20261102 | Intro1 개발 로비 선택/연속 실습 입장·두 맵 개발 할당/회수 연결 | Scripts/Start-TrainingDevelopment.ps1·신규 Tests/TrainingDevelopmentContent.ps1·기존 Tests/TrainingDevelopmentSessions.ps1·Test-TrainingDevelopmentSessions.ps1·신규 Test-TrainingDevelopmentContent.ps1; Docs/PLAYER_PROGRESSION_INTRO1.md/TRAINING_DEVELOPMENT_LAUNCHER.md 본인 절/이 표·12절. 원본 Source10: Private/UI/Lobby/RPGOnlineLobbyDevelopmentProfile.h/cpp·RPGOnlineLobbyDungeonSelection.cpp·RPGOnlineLobbyMenu.cpp·RPGTutorialEntryPolicy.h/cpp·Public/UI/Lobby/RPGOnlineLobbyWidget.h·Private/UI/Lobby/RPGOnlineLobbyWidget.cpp·Private/Tests/RPGDungeonSelectionTests.cpp·기존 RPGMenuFrontendTests.cpp | Source10/PS5 원본 구현·PS36+28/독립813작업·B257 native5 Success/오류0·경고140·입력 불변. 정상111D 생산자1399/본인10 SHA 동일은 역사 증거; 이후 정상91E 사본은 Policy 실패·Widget0x8/UE3로 정상 검증 미완료. Source10·RPGOnlineLobbyWidget.h 소비 CPP/생성 코드 동일 정상 재컴파일→현재 모듈 native5 통과 필요. 공통 소스/Intermediate/원본DLL 수정0·정상 빌드 인계 대기. 본인 최소14,620,417,989 bytes/링크12 폐기·자기 임시/프로세스/정리 예외0. 모든 본인 입력/UBT/실행/Content 읽기 예약 해제·본인15 고정/타 정상 포함 허용. 280bf13=origin/main·기존 Git 해제/빈 index 재조회 후 지금 main index/ref·본인15/계약2/본인행·완료 항목만 선택 스테이징/커밋/origin/main 푸시 순차 예약·Saved검증 전용 산출물 제외 | 원본 구현·독립검증/정리 완료 · 본인 Git 쓰기 예약 중 · 이 행 포함 커밋의 origin/main 일치 확인 시 본인 문서/Git 쓰기 자동 해제 · 정상 모듈 재검증 인계 대기/타 담당 예약 유지 |
 | 던전·파티 대화 / dungeon-party-temp-cleanup-20261030 | 새 공통 지침에 따른 본인 종료 검증의 임시 사본 폐기·통합 빌드 선행 정리 | `Saved/BuildChecks/{AdmissionAbandonmentHttp,PendingAdmissionNative,PendingAdmissionIris,TelemetryMembershipBarrier,TelemetryDeadLetterPreservation,LobbyInputNavigation,LobbyStaleFocus,LobbyFocusHandoff,LobbyPreparationBack,ResultInputNavigation}-20261029/` 안의 Inputs/Objects·RuntimeProject*/User*·backend-build/캐시·일반 PCH/OBJ/LIB/EXP/DLL/PDB/덤프만. 신규 `Saved/Maintenance/DungeonPartyTempCleanup-20261030/{Cleanup.ps1,Plan.json,Result.json,DeletionJournal.jsonl}`; `Docs/ONLINE_LOBBY_UI.md`/`DUNGEON_CLIENT_RETURN_FLOW.md`/`DUNGEON_ABANDONMENT.md`의 사본 폐기 주석·이 표 본인 행/완료 항목 | 파일 합계 25.363 GiB·3,258개 삭제, 링크 34개 대상 미추적 해제, 보존 233개/원본 보호 7개 SHA256 동일·잔여/실패 0·예외 없음. 활성 담당 입력/프로세스·사용 잠금·절대 경계 재확인. 원본 Source/Content/Config/Plugins/Binaries/Intermediate·공유 DDC·다른 담당 입력 유지. 게임 빌드/실행 없음. 과거 proof/해시는 당시 증거이며 폐기한 DLL/입력 재감사·재실행 불가, 다음 실행에는 재생성 필요 | 정리 완료 · 예약 해제 · 정상 통합 빌드는 공유 UBT/Intermediate 담당 종료·인계 대기 |
-| 온라인 아이템 대화 / item-commit-ingress-20261029 | 일반 아이템 Commit의 본문 파싱 전 권한 검사·바이트 상한으로 큰/청크 요청 보호 | `Backend/ProjectRpg.Backend/Api/ItemApiEndpoints.cs`, `Backend/ProjectRpg.Backend.PickupIntentTests/{Program,ItemCommitReplayChecks}.cs`; `Backend/ITEM_API_V2.md` 본인 계약/결과 절, 이 문서 본인 행/완료 항목; `Saved/BuildChecks/ItemCommitIngress-20261029/` | 분리 Release 빌드·동적 HTTP/Memory 16종/기존 커밋·재시도와 혼용 거절 3종 확인 종료. 입력 94개/검증 DLL 불변. PG/기존 backend·UE/공유 DLL·GUI/MCP/다른 작업 유지 | 완료 · 예약 해제 · 실행 중 backend 미배포 |
-| 온라인 아이템 대화 / item-replay-integrity-20261029 | 일반 아이템 재시도의 전체 영수증 대조로 다른 본문의 성공 오인 방지 | `Backend/ProjectRpg.Backend/Application/ItemTransactionService.cs`, `Backend/ProjectRpg.Backend.PickupIntentTests/Program.cs`, 신규 `Backend/ProjectRpg.Backend.PickupIntentTests/ItemCommitReplayChecks.cs`, `Backend/ITEM_API_V2.md`의 해당 계약/결과 절; 이 문서 본인 행/완료 항목; `Saved/BuildChecks/ItemReplayIntegrity-20261029/` | 분리 Release artifacts·자체 동적 loopback HTTP 사용 종료. UE/공유 DLL·GUI/MCP·다른 backend/검사 자원 유지; 검증 입력 94개/어셈블리 불변 | 완료 · 예약 해제 · 실행 중 backend 미배포 |
 
 ### 현재 작업 범위 원칙 (2026-10-27, 사용자 합의)
 
@@ -236,10 +175,35 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 검사 스크립트와 계약 문서의 참조
 
-일부 검사에서 첫 열의 식별자를 직접 검색한다. 아래는 종료한 작업의 식별자이며 현재 예약이 아니다.
+일부 검사가 첫 열의 식별자를 직접 검색한다. 아래는 종료된 작업이다. 2026-12-20에 줄인 완료 행과 최근 변경의 원문은 `git show 67f9c384:Docs/Online_RPG_Development_Roadmap.md`에서 확인한다.
 
 | 기존 담당 식별명 | 상태 |
 |---|---|
+| pb12-portrait | 종료 |
+| gwangchon-plan-1220 | 종료 |
+| archer-online-1215 · archer-growth-1215 · archer-equipment-1215 · archer-runtime-1215 | 종료 |
+| rage-blade-1218 | 종료 |
+| skill-fx-1217 | 종료 |
+| skill-fx-blade-1217 | 종료 |
+| throne-campaign-1217 | 종료 |
+| assets-out-1215 | 종료 |
+| walk-hips-1214 | 종료 |
+| content-folders-1214 | 종료 |
+| content-groups-1214 | 종료 |
+| berserker-walk-1214 | 종료 |
+| berserker-drop-1214 | 종료 |
+| berserker-body-1214 | 종료 |
+| region-pair-1213 | 종료 |
+| party-hp-1213 | 종료 |
+| berserker-lower-1214 | 종료 |
+| docs-context-1213 | 종료 |
+| bow-stream-1213 | 종료 |
+| combat-stream-1213 | 종료 |
+| stream-stow-1213 | 종료 |
+| streamfx-1213 | 종료 |
+| 월드 NPC 대화 / narrative-npc-20261105 | 종료 |
+| 온라인 아이템 대화 / item-commit-ingress-20261029 | 종료 |
+| 온라인 아이템 대화 / item-replay-integrity-20261029 | 종료 |
 | 탈것 Dash 몽타주 / riding-dash-presentation-20261117 | 종료 |
 | 탈것 승차 자세 입력 / riding-rider-pose-20261117 | 종료 |
 | 플레이어 HUD 정돈 / player-hud-layout-20261117 | 종료 |
