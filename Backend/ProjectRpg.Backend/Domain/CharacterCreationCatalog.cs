@@ -68,6 +68,7 @@ public sealed class CharacterCreationMenu
     }
 
     public IReadOnlyList<CharacterCreationOption> Options { get; }
+    internal IEnumerable<CharacterProgressionProfile> Profiles => byId.Values.Select(recipe => recipe.Profile);
 
     // Only an omitted class selects the legacy default. Aliases are for restoring existing saves.
     public CharacterCreationRecipe? Resolve(string? classId) =>
@@ -83,16 +84,30 @@ public static class CharacterCreationCatalog
             "대검의 차지 공격과 회전 공격으로 빈틈을 공략하는 근접 전투 직업입니다.",
             FirstSliceStarterEquipment.Create)
     ];
-    private static readonly CharacterCreationRecipe[] AllRecipes =
-    [
-        .. StandardRecipes,
-        new(BowArcherProgression.Rules, "궁수",
-            "후퇴 사격으로 거리를 벌리고 집중 조준과 연속 사격으로 적을 압박하는 원거리 직업입니다.",
-            FirstSliceStarterEquipment.CreateBowArcher)
-    ];
+    private static readonly CharacterCreationRecipe BowArcher = new(BowArcherProgression.Rules, "궁수",
+        "후퇴 사격으로 거리를 벌리고 집중 조준과 연속 사격으로 적을 압박하는 원거리 직업입니다.",
+        FirstSliceStarterEquipment.CreateBowArcher);
+    private static readonly CharacterCreationRecipe SpearShieldKnight = new(SpearShieldKnightProgression.Rules, "창방패 기사",
+        "창으로 진격하고 방패로 공격을 받아치며 방벽을 펼쳐 아군을 지킵니다.",
+        FirstSliceStarterEquipment.CreateSpearShieldKnight);
+    private static readonly CharacterCreationRecipe Elementalist = new(ElementalistProgression.Rules, "원소술사",
+        "서리 파동으로 적을 늦추고 화염과 냉기 주문을 연계해 원소 융합을 일으킵니다.",
+        FirstSliceStarterEquipment.CreateElementalist);
+
     public static CharacterCreationMenu Standard { get; } = new(StandardRecipes);
-    public static CharacterCreationMenu LocalDevelopment { get; } = new(AllRecipes);
-    internal static IEnumerable<CharacterProgressionProfile> Profiles => AllRecipes.Select(recipe => recipe.Profile);
+    public static CharacterCreationMenu LocalDevelopment { get; } = SelectLocal(
+        enableBowArcher: true, enableSpearShieldKnight: true, enableElementalist: true);
+    internal static IEnumerable<CharacterProgressionProfile> Profiles => LocalDevelopment.Profiles;
+
+    // Hosts check Development + Memory before enabling each locally installed job.
+    public static CharacterCreationMenu SelectLocal(bool enableBowArcher, bool enableSpearShieldKnight, bool enableElementalist)
+    {
+        List<CharacterCreationRecipe> selected = [.. StandardRecipes];
+        if (enableBowArcher) selected.Add(BowArcher);
+        if (enableSpearShieldKnight) selected.Add(SpearShieldKnight);
+        if (enableElementalist) selected.Add(Elementalist);
+        return new CharacterCreationMenu([.. selected]);
+    }
 
     public static CharacterCreationRecipe Default { get; } = Standard.Resolve(null)
         ?? throw new InvalidDataException("Missing default character creation recipe.");

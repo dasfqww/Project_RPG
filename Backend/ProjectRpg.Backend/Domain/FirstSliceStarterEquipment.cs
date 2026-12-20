@@ -9,6 +9,12 @@ public static class FirstSliceStarterEquipment
     public static IReadOnlyList<ItemRecord> CreateBowArcher(Guid characterId) =>
         Create(characterId, FirstSliceEquipmentModel.StarterBow);
 
+    public static IReadOnlyList<ItemRecord> CreateSpearShieldKnight(Guid characterId) =>
+        Create(characterId, FirstSliceEquipmentModel.StarterSpearShield);
+
+    public static IReadOnlyList<ItemRecord> CreateElementalist(Guid characterId) =>
+        Create(characterId, FirstSliceEquipmentModel.StarterStaff);
+
     private static IReadOnlyList<ItemRecord> Create(Guid characterId, FirstSliceEquipmentModel weapon)
     {
         if (characterId == Guid.Empty) throw new ArgumentException("A starter requires a character ID.", nameof(characterId));

@@ -520,17 +520,27 @@ UE는 요약이 없는 구형 응답도 캐릭터 신원 정보로 처리하되 
 `RPGPlayerClassDefinition:GreatSwordWarrior` 한 항목만 제공한다.
 미인증은 401, 관리자·서버 등 플레이어가 아닌 자격은 403이다.
 
-로컬 라이선스 에셋을 설치한 서버와 클라이언트로 궁수를 시험하는 경우에만 백엔드 시작 시
-`CharacterCreation__EnableLocalBowArcher=true`를 설정한다. `Development` 환경과 `Memory` 저장소가
+로컬 라이선스 에셋을 설치한 서버와 클라이언트로 시험할 직업만 백엔드 시작 시 켠다.
+각 설정은 독립적이고 기본값은 꺼짐이다. 하나라도 켜면 `Development` 환경과 `Memory` 저장소가
 모두 필요하며, 어느 한 조건이라도 맞지 않으면 백엔드가 시작을 거부한다. 이 설정은 에셋이나
 라이선스를 제공하지 않는다. 백엔드는 시작할 때 정한 같은 목록으로 조회와 생성을 처리한다.
 
-개발 목록의 헌터 계열 궁수는 `RPGPlayerClassDefinition:BowArcher`, 성장 프로필은
-`FirstSlice.BowArcher.v1`이다. 생성 시 후퇴 사격·연속 사격을 첫 두 칸에 편성하고,
-훈련 완료 시 집중 조준과 관통 사격, 입문 1 완료 시 올가미 덫을 해금한다.
-집중 조준은 고유 능력이며 새 장착 스킬은 빈 슬롯에 자동 배치하지 않는다.
-대검과 같은 SP 곡선과 8칸 저장 형식을 사용한다. 궁수의 연마 선택지는 비어 있으며
-각 스킬의 `tripods`에는 `["",""]`만 허용한다.
+| 계열과 직업 | 개발 환경 변수 | 직업 키 | 생성 시 1·2번 슬롯 | 훈련 후 습득 | 입문 1 후 습득 | 훈련 후 고유 능력 |
+|---|---|---|---|---|---|---|
+| 헌터 · 궁수 | `CharacterCreation__EnableLocalBowArcher=true` | `BowArcher` | 후퇴 사격·연속 사격 | 관통 사격 | 올가미 덫 | 집중 조준 |
+| 전사 · 창방패 기사 | `CharacterCreation__EnableLocalSpearShieldKnight=true` | `SpearShieldKnight` | 진격 찌르기·받아치기 | 관통 연격 | 방벽 전개 | 방패 자세 |
+| 마법사 · 원소술사 | `CharacterCreation__EnableLocalElementalist=true` | `Elementalist` | 서리 파동·화염 지대 | 얼음창 | 없음 | 원소 융합 |
+
+생성 요청의 `classId`는 `RPGPlayerClassDefinition:<직업 키>`, 성장 조회의 `profileId`는
+`FirstSlice.<직업 키>.v1`이다. 예를 들어 창방패 기사는 `RPGPlayerClassDefinition:SpearShieldKnight`와
+`FirstSlice.SpearShieldKnight.v1`을 쓴다. 대검 전사와 같은 SP 곡선과 8칸 저장 형식을 사용한다.
+새로 습득한 스킬은 직접 편성해 저장하며 기본 공격과 고유 능력은 편성 대상에서 제외한다.
+세 개발 직업의 연마 선택지는 비어 있고 각 스킬의 `tripods`에는 `["",""]`만 허용한다.
+
+시작 무기는 각각 `GameItem.Equipment.Weapon.Bow`, `GameItem.Equipment.Weapon.SpearShield`,
+`GameItem.Equipment.Weapon.Staff`이다. 모두 `RPGItemDefinition` 버전 1이며 창과 방패는 한 아이템이다.
+생성 시 주무기 9번 칸과 공용 상의·장갑을 캐릭터 귀속 +0으로 저장한다. 시작 무기의 공격력 기여는
+단계당 3이다. 기존 캐릭터 장비와 목표 장비 제작 목록은 유지한다.
 
 새 로비는 해당 목록에서 선택한 ID를 기존 생성 API에 함께 보낸다.
 

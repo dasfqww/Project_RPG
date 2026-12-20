@@ -17,13 +17,21 @@ internal static class EquipmentCommandCases
             ?? throw new InvalidOperationException("Set RPG_EQUIPMENT_PACKAGE_MANIFEST to the actual authored manifest.");
         using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(manifestPath));
         JsonElement[] assets = manifest.RootElement.GetProperty("assets").EnumerateArray().ToArray();
-        // The bow is authored under Item/Weapons, outside the original seven-item progression pack.
-        Require(assets.Length == 7 && FirstSliceEquipmentDefinitions.All.Count == 8, "Definition set differs.");
-        Require(FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", "GameItem.Equipment.Weapon.Bow", 1, out var bow)
-            && bow.Model == FirstSliceEquipmentModel.StarterBow && bow.EquipmentSlotIndex == 9 && !bow.IsTarget
-            && !FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", bow.DefinitionName, 2, out _)
-            && !FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", bow.DefinitionName.ToLowerInvariant(), 1, out _),
-            "Bow identity, version, slot or starter classification differs.");
+        // Three weapons are authored separately from the original seven-item progression pack.
+        Require(assets.Length == 7 && FirstSliceEquipmentDefinitions.All.Count == 10, "Definition set differs.");
+        foreach (var (name, model) in new[]
+        {
+            ("GameItem.Equipment.Weapon.Bow", FirstSliceEquipmentModel.StarterBow),
+            ("GameItem.Equipment.Weapon.SpearShield", FirstSliceEquipmentModel.StarterSpearShield),
+            ("GameItem.Equipment.Weapon.Staff", FirstSliceEquipmentModel.StarterStaff)
+        })
+        {
+            Require(FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", name, 1, out var weaponDefinition)
+                && weaponDefinition.Model == model && weaponDefinition.EquipmentSlotIndex == 9 && !weaponDefinition.IsTarget
+                && !FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", name, 2, out _)
+                && !FirstSliceEquipmentDefinitions.TryResolve("RPGItemDefinition", name.ToLowerInvariant(), 1, out _),
+                $"{name} identity, version, slot or starter classification differs.");
+        }
         foreach (JsonElement asset in assets)
         {
             JsonElement properties = asset.GetProperty("properties");
@@ -50,7 +58,7 @@ internal static class EquipmentCommandCases
         Require(oreProperties.GetProperty("definition_version").GetInt32() == FirstSliceEquipmentDefinitions.DefinitionVersion
             && oreProperties.GetProperty("max_stack_size").GetInt32() == FirstSliceEquipmentDefinitions.OreMaximumStackSize,
             "Server cost definition disagrees with the actual material package.");
-        groups.Add("exact_pack_and_bow_ids_versions_slots_and_legacy_refusal");
+        groups.Add("exact_pack_and_weapon_ids_versions_slots_and_legacy_refusal");
 
         int plans = 0;
         foreach (FirstSliceEquipmentDefinition definition in FirstSliceEquipmentDefinitions.All)

@@ -95,11 +95,14 @@ builder.Services.AddHttpClient<ISteamTicketValidator, SteamTicketValidator>(clie
 string storageProvider = builder.Configuration["Storage:Provider"]
     ?? throw new InvalidOperationException("Storage:Provider is required.");
 var characterCreation = CharacterCreationCatalog.Standard;
-if (builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalBowArcher"))
+bool enableBowArcher = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalBowArcher");
+bool enableSpearShieldKnight = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalSpearShieldKnight");
+bool enableElementalist = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalElementalist");
+if (enableBowArcher || enableSpearShieldKnight || enableElementalist)
 {
     if (!builder.Environment.IsDevelopment() || !string.Equals(storageProvider, "Memory", StringComparison.OrdinalIgnoreCase))
-        throw new InvalidOperationException("Local BowArcher creation requires Development and Memory storage.");
-    characterCreation = CharacterCreationCatalog.LocalDevelopment;
+        throw new InvalidOperationException("Local class creation requires Development and Memory storage.");
+    characterCreation = CharacterCreationCatalog.SelectLocal(enableBowArcher, enableSpearShieldKnight, enableElementalist);
 }
 if (string.Equals(storageProvider, "Postgres", StringComparison.OrdinalIgnoreCase))
 {

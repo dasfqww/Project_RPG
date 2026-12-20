@@ -12,7 +12,9 @@ public enum FirstSliceEquipmentModel
     CirculationGreatSword,
     TargetChest,
     TargetGloves,
-    StarterBow
+    StarterBow,
+    StarterSpearShield,
+    StarterStaff
 }
 
 public enum FirstSliceEquipmentSlot

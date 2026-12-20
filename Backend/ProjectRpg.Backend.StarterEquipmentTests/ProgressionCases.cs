@@ -6,6 +6,7 @@ internal static class ProgressionCases
     public static async Task RunAsync()
     {
         VerifyProfileSelection();
+        VerifyLocalMenus();
         InMemoryGameRepository game = new();
         const string steam = "76561198000000991", server = "progression-server", worker = "progression-worker";
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -251,7 +252,79 @@ internal static class ProgressionCases
             && (await game.GetStoredProgressionSummariesAsync(steam, default))[bow].ClassId == archer.ClassId
             && (await Read()).SkillSlots.SequenceEqual(slots),
             "Archer growth must preserve SP and slots through the boss without awarding sword skills or changing a sibling.");
+
+        await VerifyJob("SpearShieldKnight", "Warrior", [
+            "Player.Ability.Skill.SpearShield.Advance", "Player.Ability.Skill.SpearShield.Counter",
+            "Player.Ability.Skill.SpearShield.Flurry", "Player.Ability.Skill.SpearShield.Barrier"], [4, 4, 4, 4]);
+        await VerifyJob("Elementalist", "Mage", [
+            "Player.Ability.Skill.Elementalist.FrostWave", "Player.Ability.Skill.Elementalist.FireZone",
+            "Player.Ability.Skill.Elementalist.IceSpear"], [7, 4, 1]);
+        Require((await Read(bow)).SkillSlots.SequenceEqual(bowCommand.SkillSlots)
+            && (await Read()).SkillSlots.SequenceEqual(slots), "Sibling loadouts changed after local class progression.");
         Console.WriteLine("CharacterProgression: creation, settlement authority/deduplication, unlocks, save ownership, SP/tripods/slots, replay, failure, cap and concurrent revision checks passed.");
+
+        async Task VerifyJob(string job, string family, string[] tags, int[] levels)
+        {
+            string classId = $"RPGPlayerClassDefinition:{job}";
+            var choice = local.Resolve(classId) ?? throw new InvalidOperationException($"Missing {job} recipe.");
+            Guid hero = (await game.CreateCharacterAsync(steam, job, now, default, choice)).CharacterId;
+            var current = await Read(hero);
+            string[] starting = [tags[0], tags[1], "", "", "", "", "", ""];
+            Require(choice.Option.FamilyId == family && current.ClassId == classId && current.ProfileId == $"FirstSlice.{job}.v1"
+                && !FirstSliceProgression.IdentityUnlocked(current) && FirstSliceProgression.TotalSP(current) == 0
+                && current.Skills.Select(s => s.SkillTag).SequenceEqual(tags.Take(2)) && current.SkillSlots.SequenceEqual(starting),
+                $"Unexpected {job} initial growth.");
+            foreach (var dungeon in new[] { FirstSliceProgression.Training, FirstSliceProgression.Intro1,
+                FirstSliceProgression.Intro2, FirstSliceProgression.Intro3 })
+            {
+                Require(FirstSliceProgression.CanEnter(current, dungeon, "Normal"), $"Locked {job} practice.");
+                await Clear(dungeon, target: hero);
+                current = await Read(hero);
+                int count = dungeon == FirstSliceProgression.Training ? 3 : tags.Length;
+                Require(FirstSliceProgression.IdentityUnlocked(current) && current.SkillSlots.SequenceEqual(starting)
+                    && current.Skills.Select(s => s.SkillTag).SequenceEqual(tags.Take(count)),
+                    $"Incorrect {job} unlocks or implicit hotbar changes after {dungeon}.");
+            }
+            Require(current.Experience == 400 && FirstSliceProgression.TotalSP(current) == 12
+                && FirstSliceProgression.CanEnter(current, FirstSliceProgression.Boss, "Normal"), $"Invalid {job} boss readiness.");
+            string[] hotbar = Enumerable.Repeat("", 8).ToArray();
+            Array.Copy(tags, 0, hotbar, hotbar.Length - tags.Length, tags.Length);
+            var edit = new SkillConfigurationCommand(Guid.NewGuid(), current.Revision,
+                current.Skills.Select((s, i) => s with { Level = levels[i] }).ToArray(), hotbar);
+            await Reject(() => game.CommitSkillConfigurationAsync(hero, otherSteam, edit, now, default), "character_not_owned");
+            await Reject(() => game.CommitSkillConfigurationAsync(hero, steam, edit with
+            {
+                Skills = [new(BowArcherProgression.RapidShot, 1, ["", ""]), .. edit.Skills.Skip(1)]
+            }, now, default), "invalid_acquired_skills");
+            await Reject(() => game.CommitSkillConfigurationAsync(hero, steam, edit with
+            {
+                Skills = [edit.Skills[0] with { Tripods = ["FullCharge", ""] }, .. edit.Skills.Skip(1)]
+            }, now, default), "invalid_tripod_selection");
+            var committed = await game.CommitSkillConfigurationAsync(hero, steam, edit, now, default);
+            var replay = await game.CommitSkillConfigurationAsync(hero, steam, edit, now, default);
+            Require(committed.Revision == current.Revision + 1 && replay.Revision == committed.Revision, $"Duplicate {job} commit.");
+            await Clear(FirstSliceProgression.Boss, target: hero);
+            var restored = await Read(hero);
+            Require(restored.Experience == 500 && restored.Revision == committed.Revision + 1
+                && FirstSliceProgression.UsedSP(restored) == 12 && restored.SkillSlots.SequenceEqual(hotbar)
+                && restored.Skills.Select(s => s.Level).SequenceEqual(levels)
+                && (await game.GetStoredProgressionSummariesAsync(steam, default))[hero].ClassId == classId,
+                $"{job} must retain its class, skills and hotbar across settlement and reload.");
+        }
+    }
+
+    private static void VerifyLocalMenus()
+    {
+        string[] ids = [BowArcherProgression.ClassId, SpearShieldKnightProgression.ClassId, ElementalistProgression.ClassId];
+        for (int mask = 0; mask < 8; mask++)
+        {
+            var menu = CharacterCreationCatalog.SelectLocal((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+            var allowed = ids.Where((_, i) => (mask & (1 << i)) != 0).Prepend(FirstSliceProgression.ClassId).ToArray();
+            Require(menu.Options.Select(option => option.ClassId).SequenceEqual(allowed)
+                && menu.Resolve(null) == CharacterCreationCatalog.Default && menu.Resolve(FirstSliceProgression.LegacyClassId) is null
+                && ids.All(id => (menu.Resolve(id) is not null) == allowed.Contains(id) && menu.Resolve(id.ToLowerInvariant()) is null),
+                "Local job flags must independently control both menu visibility and exact creation IDs.");
+        }
     }
 
     private static void VerifyProfileSelection()

@@ -29,6 +29,8 @@ public static class FirstSliceEquipmentDefinitions
             new("GameItem.Equipment.Progression.Starter.Chest", FirstSliceEquipmentModel.StarterChest, FirstSliceEquipmentSlot.Chest),
             new("GameItem.Equipment.Progression.Starter.Gloves", FirstSliceEquipmentModel.StarterGloves, FirstSliceEquipmentSlot.Gloves),
             new("GameItem.Equipment.Weapon.Bow", FirstSliceEquipmentModel.StarterBow, FirstSliceEquipmentSlot.Weapon),
+            new("GameItem.Equipment.Weapon.SpearShield", FirstSliceEquipmentModel.StarterSpearShield, FirstSliceEquipmentSlot.Weapon),
+            new("GameItem.Equipment.Weapon.Staff", FirstSliceEquipmentModel.StarterStaff, FirstSliceEquipmentSlot.Weapon),
             new("GameItem.Equipment.Progression.Target.EnduranceGreatSword", FirstSliceEquipmentModel.EnduranceGreatSword, FirstSliceEquipmentSlot.Weapon, IsTarget: true),
             new("GameItem.Equipment.Progression.Target.CirculationGreatSword", FirstSliceEquipmentModel.CirculationGreatSword, FirstSliceEquipmentSlot.Weapon, IsTarget: true),
             new("GameItem.Equipment.Progression.Target.Chest", FirstSliceEquipmentModel.TargetChest, FirstSliceEquipmentSlot.Chest, IsTarget: true),
