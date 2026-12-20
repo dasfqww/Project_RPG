@@ -32,6 +32,7 @@ struct FCartState
     UPROPERTY() uint8 Secured = 0;
     UPROPERTY() uint8 Wave = 0;
     UPROPERTY() uint8 Threats = 0;
+    UPROPERTY() bool bWickReturned = false;
     UPROPERTY() TArray<int32> Helpers;
     UPROPERTY() TArray<FString> Names;
 };
@@ -58,6 +59,9 @@ public:
     UPROPERTY(Replicated) TObjectPtr<AGwangchonCart> Cart;
     UPROPERTY(Replicated) FGuid Key;
     UPROPERTY(Replicated) uint8 Slot = 0;
+    // Owner-only practice. 0 empty, 1 fibre, 2 twisted wick, 3 delivered.
+    UPROPERTY(Replicated) uint8 Wick = 0;
+    FString Prompt() const;
     UPROPERTY(Replicated) int32 Attempt = 0;
     bool bInterrupted = false;
     bool bWorking = false;
@@ -75,6 +79,7 @@ public:
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     bool Available(const AGwangchonTask& Task) const;
     void StartWork();
+    void OfferTask(APlayerController* PC, uint8 Slot);
 #if !UE_BUILD_SHIPPING
     void Preview(FString Command);
 #endif
@@ -84,6 +89,8 @@ private:
     UPROPERTY(Replicated) FCartState State;
     UPROPERTY() TSubclassOf<ARPGNonPlayerCharacter> Creature;
     UPROPERTY() TObjectPtr<UPointLightComponent> Lamp;
+    UPROPERTY() TObjectPtr<UPointLightComponent> Beacon;
+    void DressBank();
     TArray<TWeakObjectPtr<AGwangchonTask>> Tasks;
     TArray<TWeakObjectPtr<ARPGNonPlayerCharacter>> Pack;
     TSet<TWeakObjectPtr<ARPGNonPlayerCharacter>> Ready;

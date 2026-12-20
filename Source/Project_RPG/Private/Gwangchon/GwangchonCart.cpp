@@ -25,7 +25,8 @@
 namespace
 {
     const FVector Wagon(57200, 825, 140);
-    const FVector Lash[] = { FVector(57020, 506, 140), FVector(57400, 554, 140) };
+    const FVector Sites[] = { FVector(57020, 506, 140), FVector(57400, 554, 140),
+        FVector(54615, -1820, 320), FVector(57020, 506, 140) };
 
     bool Living(ARPGPlayer* P)
     {
@@ -68,6 +69,7 @@ void AGwangchonTask::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
     DOREPLIFETIME(ThisClass, Cart);
     DOREPLIFETIME(ThisClass, Key);
     DOREPLIFETIME(ThisClass, Slot);
+    DOREPLIFETIME(ThisClass, Wick);
     DOREPLIFETIME(ThisClass, Attempt);
 }
 
@@ -108,7 +110,7 @@ void AGwangchonTask::ServerWork_Implementation(APawn* Pawn, FGuid Expected)
     bWorking = true;
     Worker = Pawn;
     FinishAt = GetWorld()->GetTimeSeconds() + 2;
-    Cart->StartWork();
+    if (Slot < 2) Cart->StartWork();
     ClientWork(Pawn, 2, false);
 }
 
@@ -135,8 +137,15 @@ void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Com
     if (!PC || !P || PC->GetPawn() != P) return;
     auto* Progress = PC->FindComponentByClass<URPGInteractionProgressComponent>();
     if (!Progress) return;
-    if (Seconds > 0) Progress->BeginInteraction(P, this, InteractableData.Action, Seconds);
+    if (Seconds > 0) Progress->BeginInteraction(P, this, FText::FromString(Prompt()), Seconds);
     else Progress->EndInteraction(Completed ? ERPGActionProgressEndReason::Completed : ERPGActionProgressEndReason::Cancelled);
+}
+
+FString AGwangchonTask::Prompt() const
+{
+    if (Slot == 3) return TEXT("등불에 심지 끼우기");
+    if (Slot == 2) return Wick == 0 ? TEXT("부들 섬유 채취") : TEXT("섬유 한 올로 등심지 꼬기");
+    return Slot == 0 ? TEXT("앞짐 고정") : TEXT("뒷짐 고정");
 }
 
 AGwangchonCart::AGwangchonCart()
@@ -181,7 +190,10 @@ void AGwangchonCart::BeginPlay()
             TEXT("/Game/Blueprints/Character/NPC/Gruntling/Guardian/BP_Gruntling_Guardian.BP_Gruntling_Guardian_C"));
     }
     if (GetNetMode() != NM_DedicatedServer)
+    {
+        DressBank();
         AHUD::OnHUDPostRender.AddUObject(this, &ThisClass::Draw);
+    }
 }
 
 void AGwangchonCart::EndPlay(EEndPlayReason::Type Reason)
@@ -200,7 +212,7 @@ void AGwangchonCart::Cleanup()
         if (T->bWorking) T->ClientWork(T->Worker.Get(), 0, false);
         T->Worker.Reset();
         T->bWorking = T->bInterrupted = false;
-        T->Key.Invalidate();
+        T->Key = FGuid::NewGuid();
         T->ForceNetUpdate();
     }
     for (auto& N : Pack) if (N.IsValid())
@@ -229,7 +241,11 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
     }
     switch (Phase)
     {
-    case ECartPhase::Normal: State.Until = At + 300; break;
+    case ECartPhase::Normal:
+        State.Until = At + 300;
+        State.bWickReturned = false;
+        for (auto& Task : Tasks) if (Task.IsValid()) Task->Wick = 0;
+        break;
     case ECartPhase::Danger:
         if (Previous != ECartPhase::Delayed) HardStop = At + 600;
         State.Until = FMath::Min(At + 180, HardStop);
@@ -297,6 +313,8 @@ void AGwangchonCart::Tick(float DeltaSeconds)
 
 bool AGwangchonCart::Available(const AGwangchonTask& Task) const
 {
+    if (Task.Slot == 2) return Task.Wick < 2;
+    if (Task.Slot == 3) return State.Phase == ECartPhase::Restored && Task.Wick == 2 && Now() < State.Until;
     return State.Phase == ECartPhase::Danger && State.Attempt == Task.Attempt &&
         Task.Slot < 2 && !(State.Secured & (1 << Task.Slot)) && (!HasAuthority() || Now() < State.Until);
 }
@@ -312,6 +330,20 @@ void AGwangchonCart::StartWork()
 void AGwangchonCart::FinishWork(AGwangchonTask& Task)
 {
     if (!HasAuthority() || !Available(Task)) return;
+    if (Task.Slot >= 2)
+    {
+        const uint8 Next = Task.Wick + 1;
+        if (Next == 3) State.bWickReturned = true;
+        for (auto& Site : Tasks) if (Site.IsValid() && Site->GetOwner() == Task.GetOwner())
+        {
+            Site->Wick = Next;
+            Site->Key = FGuid::NewGuid();
+            Site->ForceNetUpdate();
+        }
+        UE_LOG(LogTemp, Display, TEXT("Freight wick=%d"), Next);
+        ForceNetUpdate();
+        return;
+    }
     State.Secured |= 1 << Task.Slot;
     Help(Cast<APlayerController>(Task.GetOwner())->GetPawn<ARPGPlayer>(), TEXT("lash"));
     UE_LOG(LogTemp, Display, TEXT("Freight lash=%d mask=%d"), Task.Slot, State.Secured);
@@ -362,24 +394,32 @@ void AGwangchonCart::UpdatePlayers()
             }
             continue;
         }
+        if (FVector::Dist2D(P->GetActorLocation(), Sites[2]) < 850)
+        {
+            OfferTask(PC, 2);
+            OfferTask(PC, 3);
+            if (!Observed.Contains(P)) Observe(*P);
+        }
         if (Distance > 2600) continue;
         if (State.Phase == ECartPhase::Normal && Now() >= State.Until && Distance <= 1960)
             SetPhase(ECartPhase::Danger, Now());
         if (State.Phase != ECartPhase::Danger) continue;
         if (!Observed.Contains(P)) Observe(*P);
         for (uint8 Slot = 0; Slot < 2; ++Slot)
-        {
-            if (State.Secured & (1 << Slot)) continue;
-            if (Tasks.ContainsByPredicate([&](const auto& T){ return T.IsValid() && T->GetOwner() == PC && T->Slot == Slot; })) continue;
-            FActorSpawnParameters Params;
-            Params.Owner = PC;
-            auto* Task = GetWorld()->SpawnActor<AGwangchonTask>(Lash[Slot], FRotator::ZeroRotator, Params);
-            if (!Task) continue;
-            Task->Slot = Slot;
-            Task->Cart = this;
-            Task->Key = FGuid::NewGuid();
-            Task->Attempt = State.Attempt;
-            Tasks.Add(Task);
-        }
+            if (!(State.Secured & (1 << Slot))) OfferTask(PC, Slot);
     }
+}
+
+void AGwangchonCart::OfferTask(APlayerController* PC, uint8 Slot)
+{
+    if (Tasks.ContainsByPredicate([&](const auto& T){ return T.IsValid() && T->GetOwner() == PC && T->Slot == Slot; })) return;
+    FActorSpawnParameters Params;
+    Params.Owner = PC;
+    auto* Task = GetWorld()->SpawnActor<AGwangchonTask>(Sites[Slot], FRotator::ZeroRotator, Params);
+    if (!Task) return;
+    Task->Slot = Slot;
+    Task->Cart = this;
+    Task->Key = FGuid::NewGuid();
+    Task->Attempt = State.Attempt;
+    Tasks.Add(Task);
 }

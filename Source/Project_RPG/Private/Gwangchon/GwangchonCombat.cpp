@@ -33,7 +33,7 @@ void AGwangchonCart::Observe(ARPGPlayer& Player)
         .AddWeakLambda(this, [this, WeakPlayer](const FOnAttributeChangeData& Change)
         {
             auto* P = WeakPlayer.Get();
-            if (!P || State.Phase != ECartPhase::Danger) return;
+            if (!P) return;
             if (Change.NewValue < Change.OldValue)
             {
                 for (auto& T : Tasks)

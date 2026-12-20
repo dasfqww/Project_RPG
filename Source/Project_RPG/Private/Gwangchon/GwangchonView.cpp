@@ -1,6 +1,8 @@
 #include "GwangchonCart.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/Canvas.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
@@ -17,6 +19,41 @@ namespace
         if (auto* S = LoadObject<USoundBase>(nullptr, Path))
             UGameplayStatics::PlaySoundAtLocation(World, S, At, Gain, Pitch);
     }
+}
+
+void AGwangchonCart::DressBank()
+{
+    auto Dress = [&](const TCHAR* MeshPath, FVector At, float Scale)
+    {
+        if (auto* Mesh = LoadObject<UStaticMesh>(nullptr, MeshPath))
+        {
+            auto* Prop = NewObject<UStaticMeshComponent>(this);
+            Prop->SetCanEverAffectNavigation(false);
+            Prop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Prop->SetStaticMesh(Mesh);
+            Prop->SetWorldLocation(At);
+            Prop->SetWorldScale3D(FVector(Scale));
+            Prop->RegisterComponent();
+        }
+    };
+    const FVector Bank(54615,-1820,220);
+    for (const auto* Mesh : {
+        TEXT("/Game/Maps/RegionTravel/Gwangchon/Autumn/SM_RushCedar.SM_RushCedar"),
+        TEXT("/Game/Maps/RegionTravel/Gwangchon/Autumn/SM_RushFoliage.SM_RushFoliage") })
+    {
+        Dress(Mesh, Bank, 1.35f);
+        Dress(Mesh, Bank + FVector(-72, -13, 0), .93f);
+        Dress(Mesh, Bank + FVector(65, -32, 0), 1.12f);
+    }
+    const FVector Stand(56710,365,15);
+    Dress(TEXT("/Game/Maps/RegionTravel/Gwangchon/SM_PackLantern.SM_PackLantern"), Stand, 1.15f);
+    Beacon = NewObject<UPointLightComponent>(this);
+    Beacon->SetWorldLocation(Stand + FVector(0,0,153));
+    Beacon->SetCastShadows(false);
+    Beacon->SetLightColor(FLinearColor(1,.43f,.09f));
+    Beacon->SetAttenuationRadius(600);
+    Beacon->SetIntensity(0);
+    Beacon->RegisterComponent();
 }
 
 void AGwangchonCart::Present()
@@ -63,6 +100,8 @@ void AGwangchonCart::Present()
         NextSound = Now() + 7.5f;
         CartSound(GetWorld(), TEXT("/Game/Audio/Character/Footsteps/SW_Footstep_Wood_03.SW_Footstep_Wood_03"), GetActorLocation(), .6f*Gain, .44f);
     }
+    if (Beacon)
+        Beacon->SetIntensity(Repaired && State.bWickReturned ? 4000.f + 200.f*FMath::Sin(5.f*Now()) : 0.f);
     Lamp->SetIntensity(Repaired ? 2600.f + 150.f*FMath::Sin(6.f*Now()) : 0);
 }
 
@@ -71,7 +110,9 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
     if (!HUD || HUD->GetWorld() != GetWorld() || !HUD->bShowHUD || !Canvas) return;
     auto* PC = HUD->GetOwningPlayerController();
     APawn* P = PC ? PC->GetPawn() : nullptr;
-    if (!P || P->GetDistanceTo(this) > 1650 || State.Phase == ECartPhase::Normal) return;
+    if (!P) return;
+    const bool Bank = FVector::Dist2D(P->GetActorLocation(), FVector(54615,-1820,320)) < 510;
+    if (!Bank && (P->GetDistanceTo(this) > 1650 || State.Phase == ECartPhase::Normal)) return;
     const float Scale = FMath::Clamp(Canvas->SizeY/820.f, .78f, 1.4f);
     const float X = 22*Scale, Y = Canvas->SizeY*.29f;
     const FLinearColor Gold(1,.68f,.24f);
@@ -85,6 +126,22 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
         HUD->DrawText(S, Color, X+14*Scale, Y+(9+Row*25)*Scale, GEngine->GetMediumFont(), Scale);
     };
     HUD->DrawRect(FLinearColor(.017f,.024f,.026f,.84f), X,Y, 300*Scale, 91*Scale);
+    if (Bank)
+    {
+        for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
+        {
+            if (It->GetOwner() != PC || It->Slot != 2) continue;
+            Line(0,TEXT("물가의 부들  ·  등심지"),Gold);
+            const TCHAR* Steps[] = { TEXT("부들로 길가의 등불을 밝혀 보세요"), TEXT("부들 섬유 1개  →  등심지 1개"),
+                TEXT("등심지 1개  ·  수레가 복구되면"), TEXT("길가의 등불을 밝혔습니다") };
+            Line(1, Steps[FMath::Min(int32(It->Wick),3)], FLinearColor::White);
+            if (It->Wick == 2) Line(2,TEXT("수레 앞짐 옆에서 심지 전달"),Mint);
+            else if (It->Wick < 2)
+                Line(2,It->CanOfferInteraction() ? FString(TEXT("[G]  ")) + It->Prompt() : FString(TEXT("물가의 부들에 다가가세요")),Mint);
+            break;
+        }
+        return;
+    }
     HUD->DrawRect(Done ? Mint : Gold, X,Y, 3*Scale, 91*Scale);
     Line(0,FString::Printf(TEXT("광촌의 밀가루 수레     %02d:%02d"), Seconds/60, Seconds%60), Done ? Mint : Gold);
     if (Danger)
@@ -94,7 +151,7 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
         FString Hint = State.Secured == 3 ? TEXT("남은 짐승을 몰아내세요") : TEXT("수레 앞과 뒤의 포대를 묶으세요");
         for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
         {
-            if (It->GetOwner() != PC || !Available(**It)) continue;
+            if (It->GetOwner() != PC || It->Slot >= 2 || !Available(**It)) continue;
             if (It->CanOfferInteraction()) Hint = TEXT("[G]  포대 고정  ·  2초");
             FVector2D Screen;
             if (P->GetDistanceTo(*It) <= 900 && PC->ProjectWorldLocationToScreen(It->GetActorLocation(), Screen))
@@ -105,8 +162,13 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
     }
     else if (Done)
     {
-        Line(1,Helped ? TEXT("운송 재개  ·  함께 지켜 낸 밀가루") : TEXT("운송 재개  ·  모험가들이 지킨 짐"),Mint);
-        Line(2,FString::Join(State.Names,TEXT(" · ")).Left(26), FLinearColor::White);
+
+        FString Hint = State.bWickReturned ? TEXT("물가의 심지로 길가도 밝혔습니다") : TEXT("물가 샛길에서 등심지를 만들어 보세요");
+        for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
+            if (It->GetOwner() == PC && It->Slot == 3 && It->Wick == 2)
+                Hint = It->CanOfferInteraction() ? TEXT("[G]  운송 등불에 심지 끼우기") : TEXT("수레 앞짐 옆에서 심지 전달");
+        Line(1,FString(TEXT("운송 재개  ·  ")) + FString::Join(State.Names,TEXT(" · ")).Left(19),Mint);
+        Line(2,Hint, FLinearColor::White);
     }
     else
     {
