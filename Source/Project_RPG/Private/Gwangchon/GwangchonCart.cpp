@@ -1,0 +1,385 @@
+#include "GwangchonCart.h"
+#include "AbilitySystemComponent.h"
+#include "Attribute/RPGAttributeSet.h"
+#include "Character/RPGPlayer.h"
+#include "Character/RPGNonPlayerCharacter.h"
+#include "Components/SphereComponent.h"
+#include "Component/Combat/PawnCombatComponent.h"
+#include "Item/Weapon/RPGWeaponBase.h"
+#include "Components/PointLightComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerState.h"
+#include "Kismet/GameplayStatics.h"
+#include "Net/UnrealNetwork.h"
+#include "RPGGameplayTags.h"
+#include "Component/UI/RPGInteractionProgressComponent.h"
+#include "Riding/RPGRidingTimedInteractionLease.h"
+#include "Riding/RPGRidingComponent.h"
+#include "Combat/RPGCombatControlTypes.h"
+
+namespace
+{
+    const FVector Wagon(57200, 825, 140);
+    const FVector Lash[] = { FVector(57020, 506, 140), FVector(57400, 554, 140) };
+
+    bool Living(ARPGPlayer* P)
+    {
+        if (!IsValid(P) || !P->IsPlayerControlled() || !P->GetPlayerState() ||
+            !P->GetController() || P->GetController()->GetPawn() != P) return false;
+        auto* ASC = P->GetAbilitySystemComponent();
+        const auto* Stats = ASC ? ASC->GetSet<URPGAttributeSet>() : nullptr;
+        return Stats && ASC->GetAvatarActor() == P && Stats->GetCurrentHealth() > 0 &&
+            !ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death);
+    }
+}
+
+void UGwangchonField::OnWorldBeginPlay(UWorld& World)
+{
+    Super::OnWorldBeginPlay(World);
+    if (World.GetNetMode() != NM_Client && UGameplayStatics::GetCurrentLevelName(&World) == TEXT("L_PortalField"))
+        World.SpawnActor<AGwangchonCart>(Wagon, FRotator::ZeroRotator);
+}
+
+AGwangchonTask::AGwangchonTask()
+{
+    bReplicates = true;
+    bOnlyRelevantToOwner = true;
+    auto* Sphere = CreateDefaultSubobject<USphereComponent>(TEXT("Reach"));
+    SetRootComponent(Sphere);
+    Sphere->InitSphereRadius(123);
+    Sphere->SetCanEverAffectNavigation(false);
+    Sphere->SetCollisionObjectType(ECC_WorldDynamic);
+    Sphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Sphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Sphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+    InteractableData.InteractableType = EInteractableType::Device;
+    InteractableData.InteractionDuration = 0;
+    InteractableData.Action = FText::FromString(TEXT("밀가루 포대 묶기"));
+}
+
+void AGwangchonTask::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ThisClass, Cart);
+    DOREPLIFETIME(ThisClass, Key);
+    DOREPLIFETIME(ThisClass, Slot);
+    DOREPLIFETIME(ThisClass, Attempt);
+}
+
+bool AGwangchonTask::CanOfferInteraction() const
+{
+    auto* PC = Cast<APlayerController>(GetOwner());
+    return IsValid(Cart) && Cart->Available(*this) && PC && PC->GetPawn() &&
+        FVector::DistSquared(PC->GetPawn()->GetActorLocation(), GetActorLocation()) <= FMath::Square(165.);
+}
+
+bool AGwangchonTask::CanApproveRidingTimedInteraction(APlayerController* PC) const
+{
+    if (!PC || PC != GetOwner() || !CanOfferInteraction() || bInterrupted) return false;
+    auto* P = Cast<ARPGPlayer>(PC->GetPawn());
+    if (!HasAuthority()) return true;
+    if (!Living(P) || P->GetCharacterMovement()->MovementMode == MOVE_None) return false;
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(CartReach), false, P);
+    Query.AddIgnoredActor(this);
+    return !GetWorld()->LineTraceTestByChannel(P->GetPawnViewLocation(), GetActorLocation(), ECC_WorldStatic, Query);
+}
+
+// Region and standalone avatars need not have an authenticated mount session.
+// A tap requests a server clock. A second tap never advances or restarts it.
+void AGwangchonTask::Interact(APlayerController* PC)
+{
+    if (PC && PC == GetOwner() && CanOfferInteraction()) ServerWork(PC->GetPawn(), Key);
+}
+
+void AGwangchonTask::ServerWork_Implementation(APawn* Pawn, FGuid Expected)
+{
+    auto* PC = Cast<APlayerController>(GetOwner());
+    if (bWorking || !PC || !IsValid(Pawn) || PC->GetPawn() != Pawn || !Key.IsValid() || Key != Expected ||
+        !CanApproveRidingTimedInteraction(PC) || RPGCombatControl::IsActionBlocked(Pawn)) return;
+    const auto* Riding = Pawn->FindComponentByClass<URPGRidingComponent>();
+    if (!Riding || Riding->GetRidingState().Mode != ERPGRidingMode::OnFoot ||
+        FRPGRidingTimedInteractionLease::HasPending(Pawn)) return;
+    FootRevision = Riding->GetRidingState().Key.StateRevision;
+    bWorking = true;
+    Worker = Pawn;
+    FinishAt = GetWorld()->GetTimeSeconds() + 2;
+    Cart->StartWork();
+    ClientWork(Pawn, 2, false);
+}
+
+void AGwangchonTask::UpdateWork()
+{
+    if (!bWorking) return;
+    auto* PC = Cast<APlayerController>(GetOwner());
+    auto* P = Worker.Get();
+    const auto* R = P ? P->FindComponentByClass<URPGRidingComponent>() : nullptr;
+    const bool Valid = PC && P && PC->GetPawn() == P && R && R->GetRidingState().Mode == ERPGRidingMode::OnFoot &&
+        R->GetRidingState().Key.StateRevision == FootRevision && !FRPGRidingTimedInteractionLease::HasPending(P) &&
+        CanApproveRidingTimedInteraction(PC) && !RPGCombatControl::IsActionBlocked(P);
+    if (Valid && GetWorld()->GetTimeSeconds() < FinishAt) return;
+    bWorking = bInterrupted = false;
+    Worker.Reset();
+    if (PC) ClientWork(P, 0, Valid);
+    if (Valid) Cart->FinishWork(*this);
+    else UE_LOG(LogTemp, Display, TEXT("Freight cancelled slot=%d"), Slot);
+}
+
+void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Completed)
+{
+    auto* PC = Cast<APlayerController>(GetOwner());
+    if (!PC || !P || PC->GetPawn() != P) return;
+    auto* Progress = PC->FindComponentByClass<URPGInteractionProgressComponent>();
+    if (!Progress) return;
+    if (Seconds > 0) Progress->BeginInteraction(P, this, InteractableData.Action, Seconds);
+    else Progress->EndInteraction(Completed ? ERPGActionProgressEndReason::Completed : ERPGActionProgressEndReason::Cancelled);
+}
+
+AGwangchonCart::AGwangchonCart()
+{
+    bReplicates = true;
+    bAlwaysRelevant = true;
+    SetNetUpdateFrequency(5);
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = .1f;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Clearing")));
+    Lamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Signal"));
+    Lamp->SetupAttachment(GetRootComponent());
+    Lamp->SetRelativeLocation(FVector(-189,-174,55));
+    Lamp->SetLightColor(FLinearColor(1,.46f,.11f));
+    Lamp->SetCastShadows(false);
+    Lamp->SetAttenuationRadius(610.f);
+    Lamp->SetIntensity(0);
+}
+
+void AGwangchonCart::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(ThisClass, State);
+}
+
+float AGwangchonCart::Now() const
+{
+    auto* GS = GetWorld()->GetGameState();
+    return GS ? GS->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+void AGwangchonCart::BeginPlay()
+{
+    Super::BeginPlay();
+    if (HasAuthority())
+    {
+        State.Until = Now() + 300;
+#if !UE_BUILD_SHIPPING
+        if (FParse::Param(FCommandLine::Get(), TEXT("CartDemo"))) State.Until = Now();
+#endif
+        Creature = LoadClass<ARPGNonPlayerCharacter>(nullptr,
+            TEXT("/Game/Blueprints/Character/NPC/Gruntling/Guardian/BP_Gruntling_Guardian.BP_Gruntling_Guardian_C"));
+    }
+    if (GetNetMode() != NM_DedicatedServer)
+        AHUD::OnHUDPostRender.AddUObject(this, &ThisClass::Draw);
+}
+
+void AGwangchonCart::EndPlay(EEndPlayReason::Type Reason)
+{
+    AHUD::OnHUDPostRender.RemoveAll(this);
+    if (HasAuthority() && !GetWorld()->bIsTearingDown) Cleanup();
+    Super::EndPlay(Reason);
+}
+
+void AGwangchonCart::Cleanup()
+{
+    // The controller retains focus between taps. Keep its two targets alive for
+    // this connection and invalidate their attempt tokens instead of dangling focus.
+    for (auto& T : Tasks) if (T.IsValid())
+    {
+        if (T->bWorking) T->ClientWork(T->Worker.Get(), 0, false);
+        T->Worker.Reset();
+        T->bWorking = T->bInterrupted = false;
+        T->Key.Invalidate();
+        T->ForceNetUpdate();
+    }
+    for (auto& N : Pack) if (N.IsValid())
+    {
+        N->RetireEncounterSummon();
+        if (auto* Combat = N->GetPawnCombatComponent())
+            for (auto* Weapon : Combat->GetRegisteredStartupWeapons())
+                if (IsValid(Weapon)) Weapon->Destroy();
+        N->Destroy();
+    }
+    Pack.Reset();
+    Ready.Reset();
+    State.Threats = 0;
+}
+
+void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
+{
+    const ECartPhase Previous = State.Phase;
+    Cleanup();
+    State.Phase = Phase;
+    if (Phase != ECartPhase::Restored)
+    {
+        State.Secured = State.Wave = 0;
+        State.Helpers.Reset();
+        State.Names.Reset();
+    }
+    switch (Phase)
+    {
+    case ECartPhase::Normal: State.Until = At + 300; break;
+    case ECartPhase::Danger:
+        if (Previous != ECartPhase::Delayed) HardStop = At + 600;
+        State.Until = FMath::Min(At + 180, HardStop);
+        ++State.Attempt;
+        for (auto& Task : Tasks) if (Task.IsValid())
+        {
+            Task->Key = FGuid::NewGuid();
+            Task->Attempt = State.Attempt;
+            Task->ForceNetUpdate();
+        }
+        bLocalClock = false;
+        SpawnWave();
+        break;
+    case ECartPhase::Delayed: State.Until = FMath::Min(At + 60, HardStop); break;
+    case ECartPhase::Restored: State.Until = At + 900; break;
+    }
+    UE_LOG(LogTemp, Display, TEXT("Freight phase=%d attempt=%d until=%.1f participants=%d"), int(Phase), State.Attempt, State.Until, State.Helpers.Num());
+    ForceNetUpdate();
+}
+
+#if !UE_BUILD_SHIPPING
+static FAutoConsoleCommandWithWorldAndArgs PreviewFreight(
+    TEXT("rpg.Freight"), TEXT("Field authority only: reset, arm, start, skip"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        if (!World || World->GetNetMode() == NM_Client || Args.Num() != 1) return;
+        for (TActorIterator<AGwangchonCart> It(World); It; ++It) It->Preview(Args[0]);
+    }));
+
+void AGwangchonCart::Preview(FString Command)
+{
+    if (!HasAuthority()) return;
+    if (Command == TEXT("reset") || Command == TEXT("arm")) SetPhase(ECartPhase::Normal, Now());
+    if (Command == TEXT("start")) SetPhase(ECartPhase::Danger, Now());
+    if (Command == TEXT("arm") || Command == TEXT("skip")) State.Until = Now();
+    ForceNetUpdate();
+}
+#endif
+
+void AGwangchonCart::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (HasAuthority())
+    {
+        const float Time = Now();
+
+        if ((State.Phase == ECartPhase::Danger || State.Phase == ECartPhase::Delayed) && Time >= HardStop)
+            SetPhase(ECartPhase::Normal, HardStop);
+        if (Time >= State.Until)
+        {
+            switch (State.Phase)
+            {
+            case ECartPhase::Danger: SetPhase(ECartPhase::Delayed, State.Until); break;
+            case ECartPhase::Delayed: SetPhase(ECartPhase::Danger, State.Until); break;
+            case ECartPhase::Restored: SetPhase(ECartPhase::Normal, State.Until); break;
+            default: break;
+            }
+        }
+        UpdatePlayers();
+        for (auto& Task : Tasks) if (Task.IsValid()) Task->UpdateWork();
+        if (State.Phase == ECartPhase::Danger) UpdatePack();
+    }
+    if (GetNetMode() != NM_DedicatedServer) Present();
+}
+
+bool AGwangchonCart::Available(const AGwangchonTask& Task) const
+{
+    return State.Phase == ECartPhase::Danger && State.Attempt == Task.Attempt &&
+        Task.Slot < 2 && !(State.Secured & (1 << Task.Slot)) && (!HasAuthority() || Now() < State.Until);
+}
+
+void AGwangchonCart::StartWork()
+{
+    if (bLocalClock) return;
+    bLocalClock = true;
+    State.Until = FMath::Min(Now() + 90, State.Until);
+    ForceNetUpdate();
+}
+
+void AGwangchonCart::FinishWork(AGwangchonTask& Task)
+{
+    if (!HasAuthority() || !Available(Task)) return;
+    State.Secured |= 1 << Task.Slot;
+    Help(Cast<APlayerController>(Task.GetOwner())->GetPawn<ARPGPlayer>(), TEXT("lash"));
+    UE_LOG(LogTemp, Display, TEXT("Freight lash=%d mask=%d"), Task.Slot, State.Secured);
+    if (State.Wave == 1) SpawnWave();
+    ForceNetUpdate();
+}
+
+void AGwangchonCart::Help(ARPGPlayer* P, const TCHAR* Action)
+{
+    if (!HasAuthority() || State.Phase != ECartPhase::Danger || Now() >= State.Until || !Living(P) ||
+        FVector::DistSquared(P->GetActorLocation(), Wagon) > FMath::Square(2650.)) return;
+    APlayerState* PS = P->GetPlayerState();
+    if (State.Helpers.Contains(PS->GetPlayerId())) return;
+    State.Helpers.Add(PS->GetPlayerId());
+    State.Names.Add(GetNetMode() == NM_Standalone ? FString(TEXT("나")) : PS->GetPlayerName().Left(16));
+    UE_LOG(LogTemp, Display, TEXT("Freight helper=%d action=%s"), PS->GetPlayerId(), Action);
+    ForceNetUpdate();
+}
+
+void AGwangchonCart::UpdatePlayers()
+{
+    Tasks.RemoveAll([](auto& T)
+    {
+        if (T.IsValid() && !IsValid(T->GetOwner())) T->Destroy();
+        return !T.IsValid();
+    });
+    for (auto It = Observed.CreateIterator(); It; ++It) if (!It->IsValid()) It.RemoveCurrent();
+    for (auto It = Fallen.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+    for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        auto* PC = It->Get();
+        auto* P = PC ? Cast<ARPGPlayer>(PC->GetPawn()) : nullptr;
+        if (!IsValid(P) || !P->GetAbilitySystemComponent()) continue;
+        const double Distance = FVector::Dist2D(P->GetActorLocation(), Wagon);
+        if (!Living(P))
+        {
+            auto* ASC = P->GetAbilitySystemComponent();
+            if (!Observed.Contains(P) || !ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)) continue;
+            const float DiedAt = Fallen.FindOrAdd(P, Now());
+            if (Now() < DiedAt + 5) continue;
+            const auto* Stats = ASC->GetSet<URPGAttributeSet>();
+            if (Stats && Stats->GetMaxHealth() > 0 && P->TeleportTo(FVector(51700,0,180), FRotator::ZeroRotator))
+            {
+                ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), Stats->GetMaxHealth());
+                ASC->RemoveLooseGameplayTag(RPGGameplayTags::Shared_Status_Death);
+                if (P->RestoreEncounterPresentation()) P->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+                Fallen.Remove(P);
+            }
+            continue;
+        }
+        if (Distance > 2600) continue;
+        if (State.Phase == ECartPhase::Normal && Now() >= State.Until && Distance <= 1960)
+            SetPhase(ECartPhase::Danger, Now());
+        if (State.Phase != ECartPhase::Danger) continue;
+        if (!Observed.Contains(P)) Observe(*P);
+        for (uint8 Slot = 0; Slot < 2; ++Slot)
+        {
+            if (State.Secured & (1 << Slot)) continue;
+            if (Tasks.ContainsByPredicate([&](const auto& T){ return T.IsValid() && T->GetOwner() == PC && T->Slot == Slot; })) continue;
+            FActorSpawnParameters Params;
+            Params.Owner = PC;
+            auto* Task = GetWorld()->SpawnActor<AGwangchonTask>(Lash[Slot], FRotator::ZeroRotator, Params);
+            if (!Task) continue;
+            Task->Slot = Slot;
+            Task->Cart = this;
+            Task->Key = FGuid::NewGuid();
+            Task->Attempt = State.Attempt;
+            Tasks.Add(Task);
+        }
+    }
+}
