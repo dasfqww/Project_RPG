@@ -133,7 +133,10 @@ float ARPGIntroRescueGameMode::GetPiercingPracticeStagger(const APawn* Source, c
 }
 void ARPGIntroRescueGameMode::Tick(float Delta)
 {
-    Super::Tick(Delta);if(bEnding||!HasAuthority()||!IsRunningDedicatedServer())return;const double Now=GetWorld()->GetTimeSeconds();
+    Super::Tick(Delta);
+    // A departure after the party gate submits the result cannot fail that attempt.
+    if (bEnding || !HasAuthority() || !IsRunningDedicatedServer() || HasSubmittedPracticeCompletion()) return;
+    const double Now=GetWorld()->GetTimeSeconds();
     if(Phase==ERPGRescuePhase::Failed){if(Now>=Deadline)ClearAttempt();return;}
     TArray<FParticipant> Current;
     bool bReady=IsBackendDungeonDifficultyReady()&&GetConfirmedDungeonContentId()==TEXT("Progression.Intro3");

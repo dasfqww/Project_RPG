@@ -36,6 +36,8 @@ protected:
 	virtual void UnbindPracticeObjectives(UActorComponent* Objectives);
 	/** Called only by the typed server objective delegate, never a client completion RPC. */
 	void NotifyPracticeProgressChanged();
+	/** The party gate has handed the result to the existing settlement path. */
+	bool HasSubmittedPracticeCompletion() const { return bCompletionSubmitted; }
 
 private:
 	friend struct FRPGPracticeCompletionTestAccess;

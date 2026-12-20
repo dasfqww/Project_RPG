@@ -21,7 +21,12 @@
 2. 인증된 HTTP 요청으로 현재 백엔드 세션을 다시 읽는다.
 3. 같은 세션·캐릭터이며 상태가 `Cleared` 또는 `Failed`일 때만 복귀한다.
 4. `ReturningToLobby` 동안 중복 입력/캐릭터 변경/세션 초기화를 차단한다.
-5. 로컬 맵이 로드되면 `Idle`, 이동 실패 시 `Error / lobby_travel_failed`로 전이한다.
+5. 원래 연결과 로컬 컨트롤러를 다시 확인하고 [계획 종료 통지와 로비 이동](DUNGEON_CONNECTION_RECOVERY.md)을 같은 core tick에 처리한다. 대기 중 다른 연결로 교체되면 복귀를 중단한다.
+6. 로컬 맵이 로드되면 `Idle`, 이동 실패 시 `Error / lobby_travel_failed`로 전이한다.
+
+입문 3의 서버는 파티 완료 검사를 통과해 정산을 제출한 시점부터 해당 시도의 목표 판정을 멈춘다.
+제출 전에는 참가자 이탈·교체와 안전지점 이탈을 계속 검사한다. 정산 요청의 재시도와 보상 확정은
+기존 정산 경로가 담당하며 클라이언트 복귀에는 위의 최신 HTTP 확인이 필요하다.
 
 `Waiting`, `Loading`, `InProgress`, `SettlementPending`은 복귀를 허용하지 않는다.
 특히 `SettlementPending`은 활성 세션으로 취급하여 새 캐릭터/던전을 선택하지 못하게 한다.

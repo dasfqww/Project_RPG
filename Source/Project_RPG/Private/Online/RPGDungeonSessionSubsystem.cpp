@@ -759,7 +759,12 @@ bool URPGDungeonSessionSubsystem::QueueLocalRecovery(UWorld* World, const FStrin
 	{
 		PlannedDisconnectConnection = Driver->ServerConnection;
 		PlannedDisconnectDeadline = FPlatformTime::Seconds() + 2.0;
-		Controller->ServerRequestDungeonLobbyDisconnect();
+		// Only CompleteLobbyReturn queues a successful, HTTP-confirmed return
+		// with no recovery reason. Keep its owner until the local travel tick.
+		if (ReasonCode.IsEmpty())
+			PendingPlayerController = Controller;
+		else
+			Controller->ServerRequestDungeonLobbyDisconnect();
 	}
 	// Engine failure handlers also schedule ?closed/default-map travel. Defer to
 	// the next core tick so their callback ordering cannot overwrite this route.
@@ -790,15 +795,35 @@ bool URPGDungeonSessionSubsystem::TickLocalRecovery(float)
 		}
 	}
 	if (UNetConnection* Connection = PlannedDisconnectConnection.Get();
-		IsValid(World) && Connection && Connection->GetConnectionState() == USOCK_Open
-		&& FPlatformTime::Seconds() < PlannedDisconnectDeadline)
+		IsValid(World) && Connection && Connection->GetConnectionState() == USOCK_Open)
 	{
-		// Bounded wait, not a permanent client-side exemption. An unreachable
-		// server still permits local emergency recovery after the deadline.
 		UNetDriver* Driver = World->GetNetDriver();
 		if (IsValid(Driver) && Driver == Connection->GetDriver() && Driver->ServerConnection == Connection)
-			return true;
+		{
+			if (!LocalRecoveryReason.IsEmpty())
+			{
+				// Unfinished membership still requires the bounded close handshake.
+				if (FPlatformTime::Seconds() < PlannedDisconnectDeadline) return true;
+			}
+			else
+			{
+				// After settlement, waiting for USOCK_Closed runs another client
+				// net tick against a closed socket. Send the intent on the original
+				// channel and queue local travel together, before that next tick.
+				auto* Owner = Cast<ARPGPlayerController>(PendingPlayerController.Get());
+				if (!IsValid(Owner) || Owner != Connection->PlayerController || Owner->GetWorld() != World
+					|| !Owner->IsLocalController() || Owner->GetNetConnection() != Connection)
+				{
+					CancelLocalRecovery();
+					FailOperation(TEXT("lobby_recovery_connection_changed"));
+					return false;
+				}
+				Owner->ServerRequestDungeonLobbyDisconnect();
+				Connection->FlushNet();
+			}
+		}
 	}
+	PendingPlayerController.Reset();
 	LocalRecoveryTicker.Reset();
 	LocalRecoveryWorld.Reset();
 	PlannedDisconnectConnection.Reset();
@@ -871,8 +896,7 @@ void URPGDungeonSessionSubsystem::CompleteLobbyReturn(const FRPGDungeonSession& 
 		FailOperation(TEXT("return_controller_unavailable"));
 		return;
 	}
-	// Same planned socket-close handshake as the emergency button. Backend
-	// terminal-state validation above remains mandatory for this normal return.
+	// Only a verified terminal session can leave without waiting for the remote close.
 	if (QueueLocalRecovery(PlayerController->GetWorld(), FString(), PlayerController))
 		BroadcastSessionChanged();
 }
