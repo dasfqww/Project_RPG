@@ -56,6 +56,34 @@ void AGwangchonCart::DressBank()
     Beacon->RegisterComponent();
 }
 
+// Keep the authored collision and navigation in place. Only the visible
+// carriage tilts. The hanging lamp pivots at the top of its mesh bounds.
+void AGwangchonCart::AnimateWagon()
+{
+    if (!Coach.IsValid()) return;
+    const bool Lean = State.Phase == ECartPhase::Danger || State.Phase == ECartPhase::Delayed;
+    const float Loose = Lean ? 2.f - FMath::CountBits(uint32(State.Secured)) : 0.f;
+    const float Time = Now();
+    const float Age = FMath::Max(0.f, Time - SettleAt);
+    const float Bob = Age < 2.5f ? FMath::Exp(-1.7f*Age)*FMath::Sin(Age*10.f) : 0.f;
+    const float Target = Loose*(2.9f + .24f*FMath::Sin(Time*3.6f));
+    Roll = FMath::Lerp(Roll, Target, .42f);
+    FTransform Pose = RestPose;
+    Pose.ConcatenateRotation(FQuat(RestPose.GetUnitAxis(EAxis::X), FMath::DegreesToRadians(Roll + Bob)));
+    Pose.AddToTranslation(FVector(0, 0, .88f*Roll + Bob*3));
+    Coach->SetWorldTransform(Pose);
+    if (Swing.IsValid())
+    {
+        const auto Bounds = Swing->GetStaticMesh()->GetBounds();
+        const float Scale = 17.f/FMath::Max(float(Bounds.BoxExtent.Z),1.f);
+        const auto Hinge = Pose.TransformPosition(FVector(74,-69,191));
+        const float Angle = (.055f + .09f*Loose)*FMath::Sin(Time*4.1f) + .18f*Bob;
+        const FQuat Rotation = Pose.GetRotation()*FQuat(FVector::ForwardVector, Angle);
+        Swing->SetWorldTransform(FTransform(Rotation,
+            Hinge - Rotation.RotateVector((Bounds.Origin + FVector(0,0,Bounds.BoxExtent.Z))*Scale), FVector(Scale)));
+    }
+}
+
 void AGwangchonCart::Present()
 {
     if (Loaded.IsEmpty())
@@ -63,6 +91,29 @@ void AGwangchonCart::Present()
         for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
         {
             if (It->ActorHasTag(TEXT("Freight.Delivered"))) Loaded.Add(*It);
+            auto* Body = It->GetStaticMeshComponent();
+            if (!Coach.IsValid() && Body && Body->GetStaticMesh() && It->GetDistanceTo(this) < 400 &&
+                Body->GetStaticMesh()->GetFName() == TEXT("SM_FlourWagon"))
+            {
+                auto Part = [&](UStaticMesh* Mesh)
+                {
+                    auto* Piece = NewObject<UStaticMeshComponent>(this);
+                    Piece->SetCanEverAffectNavigation(false);
+                    Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                    Piece->SetStaticMesh(Mesh);
+                    Piece->SetWorldTransform(Body->GetComponentTransform());
+                    Piece->RegisterComponent();
+                    return Piece;
+                };
+                Coach = Part(Body->GetStaticMesh());
+                RestPose = Body->GetComponentTransform();
+                for (int32 Index = 0; Index < Body->GetNumMaterials(); ++Index)
+                    Coach->SetMaterial(Index, Body->GetMaterial(Index));
+                Body->SetVisibility(false);
+                if (auto* Lantern = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Environment/Packs/RuinedCrypt/Environment/Lantern_01/sm_Lantern_01_01.sm_Lantern_01_01")))
+                    Swing = Part(Lantern);
+                UE_LOG(LogTemp, Display, TEXT("Freight carriage ready lamp=%d"), Swing.IsValid());
+            }
             if (It->ActorHasTag(TEXT("Freight.Delayed"))) Delayed.Add(*It);
         }
         if (Loaded.IsEmpty()) return;
@@ -74,6 +125,7 @@ void AGwangchonCart::Present()
     const float Gain = P ? FMath::Clamp(1.2f - P->GetDistanceTo(this)/2600.f, 0.f, 1.f) : 0.f;
     if (Visual != LastVisual)
     {
+        if (Repaired && LastVisual != INDEX_NONE) SettleAt = Now();
         const bool Tidy = Repaired || State.Phase == ECartPhase::Normal;
         for (auto& A : Delayed) if (A.IsValid()) A->SetActorHiddenInGame(Tidy || (State.Secured & 1));
         for (auto& A : Loaded) if (A.IsValid())
@@ -95,6 +147,7 @@ void AGwangchonCart::Present()
         UE_LOG(LogTemp, Display, TEXT("Freight view=%d wave=%d lash=%d loaded=%d delayed=%d"),
             int(State.Phase), State.Wave, State.Secured, Loaded.Num(), Delayed.Num());
     }
+    if (Gain > 0) AnimateWagon();
     if (Trouble && Gain > 0 && Now() > NextSound)
     {
         NextSound = Now() + 7.5f;
@@ -167,7 +220,7 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
         for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
             if (It->GetOwner() == PC && It->Slot == 3 && It->Wick == 2)
                 Hint = It->CanOfferInteraction() ? TEXT("[G]  운송 등불에 심지 끼우기") : TEXT("수레 앞짐 옆에서 심지 전달");
-        Line(1,FString(TEXT("운송 재개  ·  ")) + FString::Join(State.Names,TEXT(" · ")).Left(19),Mint);
+        Line(1,FString(Helped ? TEXT("참여 성공  ·  ") : TEXT("운송 재개  ·  ")) + FString::Join(State.Names,TEXT(" · ")).Left(19),Mint);
         Line(2,Hint, FLinearColor::White);
     }
     else

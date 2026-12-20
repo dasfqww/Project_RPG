@@ -205,7 +205,7 @@ void AGwangchonCart::EndPlay(EEndPlayReason::Type Reason)
 
 void AGwangchonCart::Cleanup()
 {
-    // The controller retains focus between taps. Keep its two targets alive for
+    // The controller retains focus between taps. Keep its targets alive for
     // this connection and invalidate their attempt tokens instead of dangling focus.
     for (auto& T : Tasks) if (T.IsValid())
     {
@@ -381,7 +381,8 @@ void AGwangchonCart::UpdatePlayers()
         if (!Living(P))
         {
             auto* ASC = P->GetAbilitySystemComponent();
-            if (!Observed.Contains(P) || !ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)) continue;
+            if (!Observed.Contains(P) || Distance > 2700 ||
+                !ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)) continue;
             const float DiedAt = Fallen.FindOrAdd(P, Now());
             if (Now() < DiedAt + 5) continue;
             const auto* Stats = ASC->GetSet<URPGAttributeSet>();
@@ -394,6 +395,7 @@ void AGwangchonCart::UpdatePlayers()
             }
             continue;
         }
+        Fallen.Remove(P);
         if (FVector::Dist2D(P->GetActorLocation(), Sites[2]) < 850)
         {
             OfferTask(PC, 2);

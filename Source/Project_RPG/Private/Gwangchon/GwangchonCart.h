@@ -91,6 +91,11 @@ private:
     UPROPERTY() TObjectPtr<UPointLightComponent> Lamp;
     UPROPERTY() TObjectPtr<UPointLightComponent> Beacon;
     void DressBank();
+    void AnimateWagon();
+    TWeakObjectPtr<UStaticMeshComponent> Coach, Swing;
+    FTransform RestPose;
+    float SettleAt = -100;
+    float Roll = 0;
     TArray<TWeakObjectPtr<AGwangchonTask>> Tasks;
     TArray<TWeakObjectPtr<ARPGNonPlayerCharacter>> Pack;
     TSet<TWeakObjectPtr<ARPGNonPlayerCharacter>> Ready;
