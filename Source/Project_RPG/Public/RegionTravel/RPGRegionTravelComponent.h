@@ -20,6 +20,7 @@ public:
 	void BeginTransfer(ARPGRegionGate* Source, ACharacter* Character);
 	bool HoldForServerTravel(ACharacter& Character);
 	void ReleaseServerTravel();
+	bool IsClientTravelPending() const { return bManagedRegionWaiting || ClientId != 0 || bAwaitingArrival; }
 	UFUNCTION(Client, Reliable)
 	void ClientManagedRegionNotice(const FText& Message);
 	/** Level package confirmed for this controller's current pawn. None denotes the persistent region. */
@@ -63,6 +64,7 @@ private:
 	int32 ClientId = 0;
 	bool bReadySent = false;
 	bool bAwaitingArrival = false;
+	bool bManagedRegionWaiting = false;
 	FVector ExpectedLocation = FVector::ZeroVector;
 	double ArrivalDeadline = 0;
 	FName ClientSource;

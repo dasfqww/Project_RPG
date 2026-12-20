@@ -61,6 +61,7 @@ void URPGRegionTravelComponent::ClientSetManagedRegionWaiting_Implementation(boo
 {
 	auto* PC = CastChecked<APlayerController>(GetOwner());
 	if (!PC->IsLocalController()) return;
+	bManagedRegionWaiting = bWaiting;
 	if (bWaiting)
 	{
 		if (auto* Notice = GetOrCreateFallbackNotice(*PC))

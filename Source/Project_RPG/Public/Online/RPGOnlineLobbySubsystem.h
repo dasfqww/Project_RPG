@@ -25,6 +25,9 @@ public:
 	bool IsSeparateGameplayLobbyController(const APlayerController* Controller) const;
 	bool OpenCharacterSelection(APlayerController* Controller);
 	bool EnterGameplayLobby(APlayerController* Controller);
+	bool IsRegionController(const APlayerController* Controller) const;
+	bool CanReturnFromRegion(APlayerController* Controller) const;
+	bool ReturnFromRegion(APlayerController* Controller);
 	bool IsFrontendTravelPending() const;
 	bool HasFrontendTravelFailed() const;
 	UFUNCTION(BlueprintPure, Category = "RPG|Online|Lobby")

@@ -5,6 +5,14 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PendingNetGame.h"
+#include "GameFramework/Pawn.h"
+#include "Component/RPGInventoryProjectionComponent.h"
+#include "RegionTravel/RPGRegionTravelComponent.h"
+#include "Progression/RPGEquipmentMutationSubsystem.h"
+#include "Narrative/RPGNarrativeCoordinator.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Manager/HttpWebManager.h"
@@ -20,6 +28,18 @@
 
 namespace
 {
+	bool HasBlockingLocalTransaction(const APlayerController* Controller)
+	{
+		ULocalPlayer* Player = Controller ? Controller->GetLocalPlayer() : nullptr;
+		if (!Player) return false;
+		auto* Shop = Player->GetSubsystem<URPGShopSubsystem>();
+		auto* Riding = Player->GetSubsystem<URPGRidingCollectionSubsystem>();
+		auto* Trades = Player->GetSubsystem<URPGTradeSubsystem>();
+		auto* Auctions = Player->GetSubsystem<URPGAuctionSubsystem>();
+		return (Shop && Shop->BlocksTransitions()) || (Riding && Riding->BlocksTransitions())
+			|| (Trades && Trades->BlocksTransitions()) || (Auctions && Auctions->BlocksTransitions());
+	}
+
 	bool HasUnresolvedLogoutSession(const FRPGDungeonSession& Session)
 	{
 		if (Session.DungeonSessionId.IsEmpty()) return !Session.State.IsEmpty();
@@ -114,6 +134,63 @@ bool URPGOnlineLobbySubsystem::EnterGameplayLobby(APlayerController* Controller)
 		&& OpenFrontendMap(Controller, LobbyMapPackage);
 }
 
+bool URPGOnlineLobbySubsystem::IsRegionController(const APlayerController* Controller) const
+{
+	const UWorld* World = IsValid(Controller) ? Controller->GetWorld() : nullptr;
+	if (bShuttingDown || !World || !World->IsGameWorld() || World->bIsTearingDown
+		|| World->GetNetMode() != NM_Client || World->GetGameInstance() != GetGameInstance()
+		|| !Controller->IsLocalController() || Controller->IsActorBeingDestroyed()) return false;
+
+	const FString Map = World->WorldType == EWorldType::PIE
+		? UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) : World->GetOutermost()->GetName();
+	return Map == TEXT("/Game/Maps/RegionTravel/L_Town") || Map == TEXT("/Game/Maps/RegionTravel/L_PortalField")
+		|| Map == TEXT("/Game/Maps/L_Bellmarket") || Map == TEXT("/Game/Maps/L_Crownward");
+}
+
+bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller) const
+{
+	if (!IsRegionController(Controller) || IsFrontendTravelPending() || !LobbyMapPackage.StartsWith(TEXT("/Game/"))) return false;
+	UGameInstance* GI = GetGameInstance();
+	UWorld* World = Controller->GetWorld();
+	ULocalPlayer* Player = Controller->GetLocalPlayer();
+	const FWorldContext* Context = GEngine ? GEngine->GetWorldContextFromWorld(World) : nullptr;
+	if (!GI || GI->GetWorld() != World || !Player || Player->GetPlayerController(World) != Controller
+		|| !IsValid(Controller->GetPawn()) || Controller->GetPawn()->GetController() != Controller
+		|| !Context || Context->PendingNetGame || !Context->TravelURL.IsEmpty()) return false;
+	const UNetDriver* Driver = World->GetNetDriver();
+	const UNetConnection* Server = IsValid(Driver) ? Driver->ServerConnection.Get() : nullptr;
+	if (!IsValid(Server) || Server->GetConnectionState() != USOCK_Open || Server->PlayerController != Controller) return false;
+
+	// The server confirms a channel seat through its owner-only projection, never a dungeon credential.
+	const auto* Inventory = Controller->FindComponentByClass<URPGInventoryProjectionComponent>();
+	const auto* Region = Controller->FindComponentByClass<URPGRegionTravelComponent>();
+	if (!IsValid(Inventory) || !Inventory->IsReadOnlyRegion() || Inventory->GetLoadState() != ERPGInventoryProjectionLoadState::Ready
+		|| !IsValid(Region) || Region->IsClientTravelPending()) return false;
+
+	const auto* Web = GI->GetSubsystem<UHttpWebManager>();
+	const auto* Auth = GI->GetSubsystem<URPGSteamAuthSubsystem>();
+	const auto* Flow = GI->GetSubsystem<URPGDungeonSessionSubsystem>();
+	const auto* Steam = GI->GetSubsystem<URPGSteamLobbySubsystem>();
+	if (!Web || !Web->HasAccessToken() || Web->GetAuthenticatedSteamId().IsEmpty() || Web->IsPlayerProgressionRequestInFlight()
+		|| !Auth || Auth->IsLoginRequestInFlight() || !Steam || Steam->IsLobbyRequestInFlight()
+		|| !Flow || Flow->GetSelectedCharacterId().IsEmpty() || Flow->IsRequestInFlight()
+		|| Flow->GetFlowState() == ERPGDungeonClientFlowState::Connecting
+		|| HasUnresolvedLogoutSession(Flow->GetCurrentDungeonSession()) || Flow->HasUnresolvedDungeonAbandonment()
+		|| Flow->HasUnresolvedDeparture() || Flow->HasDepartureRecoveryError()) return false;
+
+	const auto* Equipment = GI->GetSubsystem<URPGEquipmentMutationSubsystem>();
+	const auto* Narrative = Player->GetSubsystem<URPGNarrativeCoordinator>();
+	return !(Equipment && (Equipment->IsRequestInFlight() || Equipment->IsItemsReadInFlight()))
+		&& !(Narrative && (Narrative->IsBusy() || Narrative->HasPendingChoice()))
+		&& !HasBlockingLocalTransaction(Controller);
+}
+
+bool URPGOnlineLobbySubsystem::ReturnFromRegion(APlayerController* Controller)
+{
+	// Leaving the connection releases the seat in server Logout. Keep the account and selected character.
+	return CanReturnFromRegion(Controller) && OpenFrontendMap(Controller, LobbyMapPackage);
+}
+
 bool URPGOnlineLobbySubsystem::OpenFrontendMap(APlayerController* Controller, const FString& Package)
 {
 	if (IsFrontendTravelPending()) return false;
@@ -143,14 +220,7 @@ bool URPGOnlineLobbySubsystem::IsLogoutAllowed(const bool bLocalLobby, const boo
 
 bool URPGOnlineLobbySubsystem::CanLogoutFromBackend(const APlayerController* Controller) const
 {
-    auto* Shop = Controller && Controller->GetLocalPlayer() ? Controller->GetLocalPlayer()->GetSubsystem<URPGShopSubsystem>() : nullptr;
-    if (Shop && Shop->BlocksTransitions()) return false;
-    auto* Riding = Controller && Controller->GetLocalPlayer() ? Controller->GetLocalPlayer()->GetSubsystem<URPGRidingCollectionSubsystem>() : nullptr;
-    if (Riding && Riding->BlocksTransitions()) return false;
-	auto* Trades = Controller && Controller->GetLocalPlayer() ? Controller->GetLocalPlayer()->GetSubsystem<URPGTradeSubsystem>() : nullptr;
-	if (Trades && Trades->BlocksTransitions()) return false;
-	auto* Auctions = Controller && Controller->GetLocalPlayer() ? Controller->GetLocalPlayer()->GetSubsystem<URPGAuctionSubsystem>() : nullptr;
-	if (Auctions && Auctions->BlocksTransitions()) return false;
+	if (HasBlockingLocalTransaction(Controller)) return false;
 	UGameInstance* GI = GetGameInstance();
 	const auto* Web = GI ? GI->GetSubsystem<UHttpWebManager>() : nullptr;
 	const auto* Auth = GI ? GI->GetSubsystem<URPGSteamAuthSubsystem>() : nullptr;

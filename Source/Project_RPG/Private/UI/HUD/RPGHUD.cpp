@@ -25,6 +25,9 @@
 #include "Component/UI/PlayerUIComponent.h"
 #include "Engine/World.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/GameInstance.h"
+#include "Online/RPGOnlineLobbySubsystem.h"
+#include "Widgets/SBoxPanel.h"
 #include "GameFramework/PlayerController.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Blueprint/UserWidget.h"
@@ -41,7 +44,39 @@ namespace
         auto* MailLabel = Cast<UTextBlock>(HUD.GetWidgetFromName(TEXT("RewardMailLabel")));
         auto* MailSlot = MailButton ? Cast<UCanvasPanelSlot>(MailButton->Slot) : nullptr;
         auto* Canvas = MailButton ? Cast<UCanvasPanel>(MailButton->GetParent()) : nullptr;
-        if (!Minimap || !MailLabel || !MailSlot || !Canvas || Minimap->GetParent() != Canvas) return;
+        const TWeakObjectPtr<APlayerController> Owner(HUD.GetOwningPlayer());
+        UGameInstance* Instance = HUD.GetGameInstance();
+        const TWeakObjectPtr<URPGOnlineLobbySubsystem> Lobby(Instance ? Instance->GetSubsystem<URPGOnlineLobbySubsystem>() : nullptr);
+        const bool bRegion = Lobby.IsValid() && Lobby->IsRegionController(Owner.Get());
+        if (!MailLabel || !MailSlot || !Canvas || (!Minimap && !bRegion) || (Minimap && Minimap->GetParent() != Canvas)) return;
+
+        const TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
+        if (bRegion)
+        {
+            Menu->AddSlot().AutoHeight()
+            [
+                SNew(SButton)
+                .IsEnabled_Lambda([Lobby, Owner]() { return Lobby.IsValid() && Lobby->CanReturnFromRegion(Owner.Get()); })
+                .OnClicked_Lambda([Lobby, Owner]()
+                {
+                    if (auto* Frontend = Lobby.Get()) Frontend->ReturnFromRegion(Owner.Get());
+                    return FReply::Handled();
+                })
+                [
+                    SNew(STextBlock)
+                    .Text(NSLOCTEXT("RPGTownChannelMenu", "ReturnToLobby", "준비 로비로 돌아가기"))
+                    .Font(MailLabel->GetFont())
+                    .Margin(FMargin(8.f))
+                ]
+            ];
+        }
+        Menu->AddSlot().AutoHeight()
+        [
+            SNew(STextBlock)
+            .Text(NSLOCTEXT("RPGTownChannelMenu", "Unavailable", "변경할 수 있는 채널이 없습니다."))
+            .Font(MailLabel->GetFont())
+            .Margin(FMargin(8.f))
+        ];
 
         constexpr float MenuWidth = 124.f;
         constexpr float Gap = 8.f;
@@ -55,16 +90,11 @@ namespace
             .ButtonContent()
             [
                 SNew(STextBlock)
-                .Text(NSLOCTEXT("RPGTownChannelMenu", "Label", "채널 변경"))
+                .Text(bRegion ? NSLOCTEXT("RPGTownChannelMenu", "RegionLabel", "지역 메뉴")
+                    : NSLOCTEXT("RPGTownChannelMenu", "Label", "채널 변경"))
                 .Font(MailLabel->GetFont())
             ]
-            .MenuContent()
-            [
-                SNew(STextBlock)
-                .Text(NSLOCTEXT("RPGTownChannelMenu", "Unavailable", "변경할 수 있는 채널이 없습니다."))
-                .Font(MailLabel->GetFont())
-                .Margin(FMargin(8.f))
-            ]);
+            .MenuContent()[Menu]);
 
         auto* MenuSlot = Canvas->AddChildToCanvas(Host);
         MenuSlot->SetLayout(MailSlot->GetLayout());
