@@ -96,14 +96,27 @@ namespace
 
 	const FSoftObjectPath* LocalClassPath(FName ClassId)
 	{
-		// Process opt-in and installed assets are fixed at startup. Never re-probe the filesystem on UI refresh.
-		// Keep the entry even when disabled, so primary asset discovery cannot bypass the local gate.
-		static const TMap<FName, FSoftObjectPath> Paths = {
-			{ TEXT("BowArcher"), FindLocalBowArcher() },
-			{ TEXT("SpearShieldKnight"), FindLocalCombatClass(true) },
-			{ TEXT("Elementalist"), FindLocalCombatClass(false) }
-		};
-		return Paths.Find(ClassId);
+		// Probe each optional installation once, only when its class is requested.
+		// An empty local path is still a gate. Only ordinary classes fall back to the asset manager.
+		static const FName BowId(TEXT("BowArcher"));
+		static const FName KnightId(TEXT("SpearShieldKnight"));
+		static const FName ElementId(TEXT("Elementalist"));
+		if (ClassId == BowId)
+		{
+			static const FSoftObjectPath Bow = FindLocalBowArcher();
+			return &Bow;
+		}
+		if (ClassId == KnightId)
+		{
+			static const FSoftObjectPath Knight = FindLocalCombatClass(true);
+			return &Knight;
+		}
+		if (ClassId == ElementId)
+		{
+			static const FSoftObjectPath Element = FindLocalCombatClass(false);
+			return &Element;
+		}
+		return nullptr;
 	}
 }
 
