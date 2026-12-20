@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 [광촌의 얼굴 2단계](GWANGCHON_ADVENTURE_SLICE.md)에서 제빵소·운송 창고·광차 수리대와 물가 굽이를 다듬었다. 낮과 밤, 두 길 왕복, 로컬 Iris 2인 재합류를 확인했다. 수레와 창고·빵 매대는 개발용으로 지연과 복구를 전환한다.
+
 - [x] 2026-12-20 [직업별 설치 확인](../Source/Project_RPG/Private/PlayerClass/RPGPlayerClassLoader.cpp)을 첫 요청까지 미룬다. 전체 설치 환경에서 대검 첫 조회의 선택 직업 패키지 검사는 150회에서 0회로 줄었다. 창방패 62회·궁수 26회·원소술사 62회는 해당 직업 최초 조회에만 수행한다. 비활성 직업 차단을 유지하고 UE 5.9 자동화 88건을 통과했다.
 
 - [x] 2026-12-20 《무릎 위의 왕좌》 동부 초원 편 [반란군 구함](THRONE_EASTERN_STEPPE.md)에 사흘벌의 말 거래와 군량의 출처, 가위새 추격전과 마부의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
@@ -79,6 +81,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| gc-face-1220 | 광촌의 얼굴 2단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap 및 Gwangchon/Autumn/ 86개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | 분리 5.8 저작·5.9 D3D11·Iris 2인. GC2/Temp 549,268,164 B 정리. GC2/Play 사용자 창 22747은 종료 후 자동 정리 | 제작·검증 완료. 미니맵은 기존 변경 보존, 시연 사본에만 적용. 파일·입력 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
 | pb14-shoulder | 대검 전사 어깨·기본 상의 조정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 장비창·보행 및 의상 298시점 확인. V14/Temp/ 6,930,529,007 B 정리 완료 | 입력·검증 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
 | throne-east-1220 | 《무릎 위의 왕좌》 동부 초원과 군량 수레, 마부의 후일담 | Docs/THRONE_EASTERN_STEPPE.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 39개, 표 12개 및 본편·서쪽 바다 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | pb13-warrior | 대검 전사 체형 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, RPGPlayerAppearance.h·cpp, RPGPlayerAppearanceTests.cpp와 장비 계약·현황 본인분 | 격리 UE 5.9 장비창·로컬 Iris 2인 확인. 임시 7,429,414,193 B 정리 | 완료. 입력·검증 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
