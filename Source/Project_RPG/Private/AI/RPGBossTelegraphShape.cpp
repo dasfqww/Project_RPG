@@ -1,6 +1,36 @@
 #include "AI/RPGBossTelegraphShape.h"
 
+#include "Components/PrimitiveComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
+
+FVector FRPGBossTelegraphFootprint::ProjectToGround(const AActor& Source, FVector Center)
+{
+	// Arena floors can be movable. Ignore characters, triggers and non-walkable props.
+	FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(BossTelegraphGround), false, &Source);
+	TArray<FHitResult> Hits;
+	if (const UWorld* World = Source.GetWorld())
+	{
+		World->LineTraceMultiByObjectType(Hits, Center + FVector(0., 0., 100.),
+			Center - FVector(0., 0., 500.), Objects, Params);
+		for (const FHitResult& Hit : Hits)
+		{
+			const UPrimitiveComponent* Surface = Hit.GetComponent();
+			if (Surface && !Hit.bStartPenetrating && Hit.ImpactNormal.Z >= .5 &&
+				Surface->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block)
+			{
+				Center.Z = Hit.ImpactPoint.Z;
+				return Center;
+			}
+		}
+	}
+	// An actor origin can be higher above the floor than the entire projection depth.
+	Center.Z -= Source.GetSimpleCollisionHalfHeight();
+	return Center;
+}
 
 bool FRPGBossTelegraphFootprint::Build(const FRPGBossTelegraphGeometry& Geometry, FRPGBossTelegraphFootprint& Out)
 {
@@ -37,7 +67,7 @@ bool FRPGBossTelegraphFootprint::Build(const FRPGBossTelegraphGeometry& Geometry
 	Out.ShapeTransform = Transform;
 	Out.Center = Center;
 	Out.DecalRotation = FRotator(-90.f, Transform.Rotator().Yaw, 0.f);
-	Out.DecalSize = FVector(100.f, Extent.Y, Extent.X);
+	Out.DecalSize = FVector(ProjectionDepth, Extent.Y, Extent.X);
 	return true;
 }
 

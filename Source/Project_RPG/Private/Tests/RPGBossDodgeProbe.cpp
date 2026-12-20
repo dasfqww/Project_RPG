@@ -165,7 +165,8 @@ void URPGBossMapE2EProbeComponent::TickDodgeLocalInput()
 		DodgeInputSubsystem->StartContinuousInputInjectionForAction(DodgeRollAction.Get(), FInputActionValue(true), {}, {});
 		UE_LOG(LogTemp, Display, TEXT("RAIDMAP_E2E_DODGE_INPUT Sequence=%d EnhancedInput=1 ManualActivation=0 LastInput=%s"), DodgeSequence, *Player->GetLastMovementInputVector().ToString());
 	}
-	if (Now - DodgeInputStartTime >= .4)
+	// A long frame must not start and stop the roll before Enhanced Input can sample it.
+	else if (Now - DodgeInputStartTime >= .4)
 	{
 		DodgeInputSubsystem->StopContinuousInputInjectionForAction(DodgeMoveAction.Get());
 		DodgeInputSubsystem->StopContinuousInputInjectionForAction(DodgeRollAction.Get());
@@ -209,7 +210,7 @@ void URPGBossMapE2EProbeComponent::TickDodgeObserver()
 	const double Now = GetWorld()->GetGameState()->GetServerWorldTimeSeconds();
 	if (Now < DodgeEndTime + .2) { return; }
 	const float Clearance = FVector::Dist2D(Player->GetActorLocation(), DodgeCenter);
-	if (FVector::Dist2D(Player->GetActorLocation(), DodgeOrigin) <= 100.f || Clearance <= 200.f + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 25.f ||
+	if (FVector::Dist2D(Player->GetActorLocation(), DodgeOrigin) <= 100.f || Clearance <= 260.f + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 25.f ||
 		!FMath::IsNearlyEqual(GetHP(Player->GetAbilitySystemComponent()), DodgeHealth)) { return; }
 	if (!bDodgeObserverCompleted)
 	{
@@ -251,7 +252,13 @@ void URPGBossMapE2EProbeComponent::TickDodgeServer()
 			if (const auto* Attack = Cast<URPGBossTelegraphedStrikeAbility>(Spec.Ability); Attack && Attack->ActionTag == Telegraph.ActionTag && Spec.IsActive()) { DodgeStrikeHandle = Spec.Handle; }
 		}
 		if (!DodgeStrikeHandle.IsValid()) { Fail(TEXT("RaidDodgeStrikeNotActive")); return; }
-		if (FVector::Dist2D(DodgeOrigin, DodgeCenter) > 200.f) { Fail(TEXT("RaidDodgeTargetAlreadyOutsideStrike")); return; }
+		FRPGBossTelegraphFootprint Footprint;
+		if (!FRPGBossTelegraphFootprint::Build(Telegraph.Geometry, Footprint) ||
+			Footprint.Shape.Type != ERPGHitQueryShape::Sector ||
+			!FRPGHitQueryMath::IsPointInsideShape(Footprint.ShapeTransform, Footprint.Shape, DodgeOrigin))
+		{
+			Fail(TEXT("RaidDodgeTargetAlreadyOutsideStrike")); return;
+		}
 		DodgeStrikeEndedHandle = Boss->GetAbilitySystemComponent()->OnAbilityEnded.AddUObject(this, &ThisClass::HandleDodgeStrikeEnded);
 		for (const auto& PC : ReadyClients)
 		{
@@ -303,11 +310,14 @@ void URPGBossMapE2EProbeComponent::TickDodgeServer()
 	{
 		if (Roll->IsActive()) { return; }
 		const FGameplayAbilitySpec* Strike = Boss->GetAbilitySystemComponent()->FindAbilitySpecFromHandle(DodgeStrikeHandle);
+		// The hit resolves at telegraph expiry. Await the authored recovery before checking GAS end.
+		// The scenario deadline still catches a stuck ability, and the health guard runs every tick.
+		if (Strike && Strike->IsActive() && !Telegraph.bActive && Telegraph.Sequence == DodgeSequence) { return; }
 		const float Clearance = FVector::Dist2D(Player->GetActorLocation(), DodgeCenter);
 		if (!bDodgeObservedActive || !bDodgeObservedAuthorization || !bDodgeObservedMontage || !bDodgeEndedNaturally || Roll->IsActive() ||
 			Security->IsMovementAuthorizationActive() || !Strike || Strike->IsActive() || !bDodgeStrikeEndedNaturally ||
 			Telegraph.Sequence != DodgeSequence || Telegraph.bActive ||
-			Clearance <= 200.f + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 25.f || FVector::Dist2D(Player->GetActorLocation(), DodgeOrigin) <= 100.f)
+			Clearance <= 260.f + Player->GetCapsuleComponent()->GetScaledCapsuleRadius() + 25.f || FVector::Dist2D(Player->GetActorLocation(), DodgeOrigin) <= 100.f)
 		{
 			Fail(TEXT("RaidDodgeDidNotEscapeAuthoredStrike")); return;
 		}

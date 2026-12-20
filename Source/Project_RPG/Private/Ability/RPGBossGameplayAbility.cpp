@@ -8,7 +8,9 @@
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatReactionComponent.h"
 #include "FunctionLibrary/RPGAbilityFunctionLibrary.h"
+#include "AIController.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
@@ -146,6 +148,7 @@ void URPGBossGameplayAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 	bContextOpen = true;
 	bDamageAppliedThisExecution = false;
 	bAreaDamageResolvedThisExecution = false;
+	bSecondDamageWindowOpened = false;
 	TelegraphEncounterId = 0;
 	TelegraphSequence = 0;
 	const bool bPatternCaptured = Boss.IsValid() && Boss->GetPatternExecutor()->CaptureExecution(Handle, this, PatternExecution);
@@ -159,6 +162,29 @@ void URPGBossGameplayAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 	Boss->OnBossStateChanged.AddUniqueDynamic(this, &ThisClass::OnBossStateChanged);
 	// Captured context must be available before Blueprint ActivateAbility runs.
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+}
+
+bool URPGBossGameplayAbility::LockBossAttackFrame(FTransform& OutFrame)
+{
+	if (!IsBossExecutionValid() || !ExecutionTarget.IsValid()) return false;
+	const uint64 Serial = ExecutionSerial;
+	APawn* Source = BossPawn.Get();
+	if (AAIController* AI = Cast<AAIController>(BossController.Get())) AI->StopMovement();
+	// Aborting a path can synchronously cancel the BT task.
+	if (Serial != ExecutionSerial || !IsBossExecutionValid()) return false;
+	if (UPawnMovementComponent* Move = Source->GetMovementComponent()) Move->StopMovementImmediately();
+
+	const FVector Origin = Source->GetActorLocation();
+	const FVector Delta = ExecutionTarget->GetActorLocation() - Origin;
+	if (Origin.ContainsNaN() || Delta.ContainsNaN()) return false;
+	const FRotator Facing(0., Delta.SizeSquared2D() < UE_SMALL_NUMBER
+		? Source->GetActorRotation().Yaw : Delta.Rotation().Yaw, 0.);
+	BossController->SetControlRotation(Facing);
+	Source->SetActorRotation(Facing);
+	if (Serial != ExecutionSerial || !IsBossExecutionValid()) return false;
+	Source->ForceNetUpdate();
+	OutFrame = FTransform(Facing, Origin);
+	return true;
 }
 
 int32 URPGBossGameplayAbility::StartBossTelegraph(FGameplayTag ActionTag, FVector AimLocation, float WindupSeconds)
@@ -260,9 +286,11 @@ bool URPGBossGameplayAbility::ExecuteTargetedServerDamage(const FTransform& Quer
 	return true;
 }
 
-bool URPGBossGameplayAbility::BeginAdditionalTargetedDamageWindow()
+bool URPGBossGameplayAbility::BeginSecondDamageWindow()
 {
-	if (bApplyingDamage || bAreaDamageResolvedThisExecution || !IsBossExecutionValid()) return false;
+	if (bApplyingDamage || bSecondDamageWindowOpened || !IsBossExecutionValid()) return false;
+	bSecondDamageWindowOpened = true;
+	bAreaDamageResolvedThisExecution = false;
 	bDamageAppliedThisExecution = false;
 	return true;
 }

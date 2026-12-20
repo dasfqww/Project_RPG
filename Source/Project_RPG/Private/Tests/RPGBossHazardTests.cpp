@@ -112,9 +112,18 @@ bool FRPGBossHazardTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Hazard cast activates on server"), Boss->ASC->TryActivateAbility(Handle));
 	Advance(.06f);
 	TestEqual(TEXT("Windup cannot hurt"), First->Attributes->GetCurrentHealth(), 1000.f);
+	const auto Warning = Boss->Boss->GetTelegraphState();
+	TestTrue(TEXT("Ground warning is a locked circle on the marked participant"),
+		Warning.Geometry.QueryTransform.GetLocation().Equals(First->GetActorLocation()) &&
+		Warning.Geometry.Shape.AngleDegrees == 360.f && Warning.Geometry.Shape.Radius == 200.f);
+	Ability->Radius = 1.f;
+	First->SetActorLocation(FVector(170.f, 0.f, 0.f));
 	Advance(.08f);
 	if (!TestEqual(TEXT("Cast creates one persistent area"), Hazards().Num(), 1)) { return false; }
 	TWeakObjectPtr<ARPGBossPersistentHazard> Area = Hazards()[0];
+	TestTrue(TEXT("Spawned area uses the original center and radius"),
+		Area->GetHazardState().Center.Equals(Warning.AimLocation) && Area->GetHazardState().Radius == 200.f);
+	Ability->Radius = 200.f;
 	TestFalse(TEXT("Casting ability releases BT before the area ends"), Ability->IsActive());
 	TestTrue(TEXT("State has a persistent phase/encounter/deadline"), Area->GetHazardState().EncounterId == Boss->Boss->GetBossState().EncounterId &&
 		Area->GetHazardState().CastSequence > 0 && Area->GetHazardState().EndServerTime > Area->GetHazardState().StartServerTime && Area->GetIsReplicated());

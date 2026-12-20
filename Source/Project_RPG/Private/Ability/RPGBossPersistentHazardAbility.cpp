@@ -59,6 +59,15 @@ bool URPGBossPersistentHazardAbility::CanActivateAbility(FGameplayAbilitySpecHan
 		IsValid(Targets) && IsTargetInRange(Avatar, Targets->GetCurrentTarget()) && HasHazardCapacity(Avatar);
 }
 
+FRPGHitQueryShape URPGBossPersistentHazardAbility::GroundShape(float InRadius)
+{
+	FRPGHitQueryShape Shape;
+	Shape.Type = ERPGHitQueryShape::Sector;
+	Shape.AngleDegrees = 360.f;
+	Shape.Radius = Shape.HalfHeight = InRadius;
+	return Shape;
+}
+
 void URPGBossPersistentHazardAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo, FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData)
@@ -76,8 +85,8 @@ void URPGBossPersistentHazardAbility::ActivateAbility(FGameplayAbilitySpecHandle
 	}
 	LockedCenter = Target->GetActorLocation();
 	FRPGHitQueryProfile WarningProfile;
-	WarningProfile.Shape.Type = ERPGHitQueryShape::Sphere;
-	WarningProfile.Shape.Radius = Radius;
+	LockedRadius = Radius;
+	WarningProfile.Shape = GroundShape(LockedRadius);
 	const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag,
 		FTransform(FQuat::Identity, LockedCenter), WarningProfile, WindupSeconds);
 	if (!IsActive() || GetBossExecutionSerial() != StartedSerial) { return; }

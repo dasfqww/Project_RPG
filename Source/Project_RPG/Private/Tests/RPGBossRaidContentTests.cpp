@@ -73,8 +73,10 @@ bool FRPGBossRaidContentTest::RunTest(const FString& Parameters)
 		FMath::IsNearlyEqual(StrikeDefaults->PatternCooldownSeconds, 4.f) && StrikeDefaults->PatternCooldownTag == StrikeCooldown);
 	TestTrue(TEXT("Authored heavy has its independent eight second cooldown"),
 		FMath::IsNearlyEqual(HeavyDefaults->PatternCooldownSeconds, 8.f) && HeavyDefaults->PatternCooldownTag == HeavyCooldown);
-	TestFalse(TEXT("Standard strike remains single-target"), StrikeClass->GetDefaultObject<URPGBossTelegraphedStrikeAbility>()->bHitAllThreatParticipants);
-	TestTrue(TEXT("Heavy strike damages area participants"), HeavyClass->GetDefaultObject<URPGBossTelegraphedStrikeAbility>()->bHitAllThreatParticipants);
+	TestTrue(TEXT("Standard strike sweeps the front"), StrikeDefaults->HitShape.Type == ERPGHitQueryShape::Sector &&
+		StrikeDefaults->HitShape.AngleDegrees < 180.f && StrikeDefaults->HitShape.LocalOffset.IsNearlyZero());
+	TestTrue(TEXT("Uppercut starts at the boss and extends forward"), HeavyDefaults->HitShape.Type == ERPGHitQueryShape::Box &&
+		HeavyDefaults->HitShape.BoxHalfExtent.X == HeavyDefaults->HitShape.LocalOffset.X);
 	int32 PhaseTasks = 0;
 	TFunction<void(const UBTCompositeNode*)> VerifyTasks = [&](const UBTCompositeNode* Composite)
 	{
@@ -95,6 +97,8 @@ bool FRPGBossRaidContentTest::RunTest(const FString& Parameters)
 	for (UClass* AttackClass : { StrikeClass, HeavyClass })
 	{
 		const URPGBossTelegraphedStrikeAbility* Attack = AttackClass->GetDefaultObject<URPGBossTelegraphedStrikeAbility>();
+		TestTrue(TEXT("Melee damages all eligible participants in the advertised shape"),
+			Attack->bHitAllThreatParticipants && Attack->bUseCustomHitShape && !Attack->bTargetGroundAtPlayer);
 		const UAnimMontage* Montage = Attack->PresentationMontage;
 		if (!TestNotNull(TEXT("Raid strike has a cosmetic montage"), Montage)) { return false; }
 		TestFalse(TEXT("Raid montage cannot drive root motion"), Montage->HasRootMotion());
@@ -216,9 +220,11 @@ bool FRPGBossRaidContentTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("Out-of-reach attack cannot consume its configured cooldown"),
 			Boss->ASC->HasMatchingGameplayTag(CastChecked<URPGBossTelegraphedStrikeAbility>(Instance)->PatternCooldownTag));
 		Target->SetActorLocation(Boss->GetActorLocation() + FVector(Reach, 0.f, 0.f));
-		TestTrue(TEXT("Authored reach remains allowed"), Instance->CanActivateAbility(AttackHandle, Boss->ASC->AbilityActorInfo.Get()));
-		Target->SetActorLocation(Boss->GetActorLocation() + FVector(Reach + BoundsExtent.Size() * .5, 0.f, 0.f));
-		TestTrue(TEXT("Damage validator bounds allowance is preserved"), Instance->CanActivateAbility(AttackHandle, Boss->ASC->AbilityActorInfo.Get()));
+		TestFalse(TEXT("Security ceiling does not authorize an out-of-range melee cast"),
+			Instance->CanActivateAbility(AttackHandle, Boss->ASC->AbilityActorInfo.Get()));
+		const auto* Attack = CastChecked<URPGBossTelegraphedStrikeAbility>(Instance);
+		Target->SetActorLocation(Boss->GetActorLocation() + FVector(Attack->MaximumActivationDistance, 0.f, 0.f));
+		TestTrue(TEXT("Edge of melee range allows activation"), Instance->CanActivateAbility(AttackHandle, Boss->ASC->AbilityActorInfo.Get()));
 	}
 	Target->SetActorLocation(FVector(100.f, 0.f, 0.f));
 	if (!TestTrue(TEXT("Phase one BT chooses standard strike"), AwaitTelegraph(TEXT("Boss.Action.SwordMan.Strike"))))
@@ -232,7 +238,7 @@ bool FRPGBossRaidContentTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Windup cannot deal early damage"), Target->Attributes->GetCurrentHealth(), 1000.f);
 	Advance(.6f);
 	TestEqual(TEXT("Saved standard strike applies shared damage GE once"), Target->Attributes->GetCurrentHealth(), 980.f);
-	TestEqual(TEXT("Standard strike does not hit the nearby participant"), NearbyParticipant->Attributes->GetCurrentHealth(), 1000.f);
+	TestEqual(TEXT("Standard strike hits the non-aggro participant in front"), NearbyParticipant->Attributes->GetCurrentHealth(), 980.f);
 	if (!TestTrue(TEXT("Next standard attack begins"), AwaitTelegraph(TEXT("Boss.Action.SwordMan.Strike")))) { return false; }
 	Boss->SetTestHealth(69.f);
 	TestEqual(TEXT("Saved threshold enters phase two"), Boss->Boss->GetBossState().PhaseIndex, 1);
@@ -241,12 +247,12 @@ bool FRPGBossRaidContentTest::RunTest(const FString& Parameters)
 	Advance(1.8f);
 	TestTrue(TEXT("Natural heavy commits the authored GAS cooldown"), Boss->ASC->HasMatchingGameplayTag(HeavyCooldown));
 	TestEqual(TEXT("Saved heavy strike applies its own damage"), Target->Attributes->GetCurrentHealth(), 945.f);
-	TestEqual(TEXT("Saved heavy strike also hits the non-aggro participant"), NearbyParticipant->Attributes->GetCurrentHealth(), 965.f);
+	TestEqual(TEXT("Saved heavy strike also hits the non-aggro participant"), NearbyParticipant->Attributes->GetCurrentHealth(), 945.f);
 	if (!TestTrue(TEXT("Heavy cooldown selects a natural standard strike fallback"), AwaitTelegraph(TEXT("Boss.Action.SwordMan.Strike")))) { return false; }
 	TestTrue(TEXT("Heavy remains on cooldown while fallback executes"), Boss->ASC->HasMatchingGameplayTag(HeavyCooldown));
 	Advance(1.4f);
 	TestEqual(TEXT("Phase two fallback keeps standard strike damage"), Target->Attributes->GetCurrentHealth(), 925.f);
-	TestEqual(TEXT("Phase two fallback remains single-target"), NearbyParticipant->Attributes->GetCurrentHealth(), 965.f);
+	TestEqual(TEXT("Phase two fallback hits each participant once"), NearbyParticipant->Attributes->GetCurrentHealth(), 925.f);
 	if (!TestTrue(TEXT("Next heavy attack begins"), AwaitTelegraph(TEXT("Boss.Action.SwordMan.HeavyStrike")))) { return false; }
 	TestTrue(TEXT("Server wipes encounter"), Boss->Boss->MarkWiped());
 	TestFalse(TEXT("Wipe clears the active telegraph"), Boss->Boss->GetTelegraphState().bActive);

@@ -6,7 +6,7 @@
 
 class UAnimMontage;
 
-/** A reusable targeted strike: lock the server aim point, publish a windup, then query once. */
+/** Server-owned strike. Each damage window publishes its own immutable hit shape. */
 UCLASS(Blueprintable)
 class PROJECT_RPG_API URPGBossTelegraphedStrikeAbility : public URPGBossGameplayAbility
 {
@@ -26,9 +26,9 @@ public:
 	bool bUseCustomHitShape = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike|Shape", meta = (EditCondition = "bUseCustomHitShape"))
 	FRPGHitQueryShape HitShape;
-	/** Source-centred slashes/cones versus target-centred impacts; aim yaw is locked at activation. */
+	/** Only targeted ground effects opt in. Melee always starts at the boss. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike|Shape")
-	bool bCenterHitShapeOnSource = false;
+	bool bTargetGroundAtPlayer = false;
 
 	/** Opt-in area impact. All eligible threat participants inside the locked warning can be hit. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike")
@@ -57,9 +57,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike|Presentation", meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
 	float RecoverySeconds = 0.f;
 
-	/** Optional second targeted impact during the existing recovery, in seconds after the first. */
+	/** Optional second impact during recovery, in seconds after the first. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike", meta = (ClampMin = "0.0", ClampMax = "5.0", Units = "s"))
 	float SecondImpactDelaySeconds = 0.f;
+
+	/** A follow-up can cover a different area without turning or acquiring a new target. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike|Shape", meta = (EditCondition = "SecondImpactDelaySeconds > 0"))
+	FRPGHitQueryShape SecondHitShape;
 
 protected:
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -71,11 +75,13 @@ protected:
 		FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
-	bool BuildStrikeHitProfile(FRPGHitQueryProfile& Out) const;
+	bool BuildStrikeHitProfile(FRPGHitQueryProfile& Out, bool bSecondImpact = false) const;
 	FRPGHitQueryProfile LockedHitProfile;
 	FTransform LockedQueryTransform = FTransform::Identity;
 	FTimerHandle StrikeTimer;
-	FVector LockedAimLocation = FVector::ZeroVector;
+	FRPGHitQueryProfile LockedSecondProfile;
+	float LockedSecondDelay = 0.f;
+	bool bLockedArea = false;
 	int32 LockedTelegraphSequence = 0;
 	int32 LockedEncounterId = 0;
 	TWeakObjectPtr<UAnimMontage> ExecutionMontage;

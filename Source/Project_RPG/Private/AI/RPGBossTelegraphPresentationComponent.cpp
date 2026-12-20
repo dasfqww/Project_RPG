@@ -118,15 +118,9 @@ void URPGBossTelegraphPresentationComponent::RefreshPresentation()
 	{
 		DynamicMaterial = UMaterialInstanceDynamic::Create(Material, this);
 		Indicator->SetDecalMaterial(DynamicMaterial);
-		Indicator->DecalSize = bShaped ? Footprint.DecalSize : FVector(100.f, Style->Radius, Style->Radius);
-		FVector Location = bShaped ? Footprint.Center : Telegraph.AimLocation;
-		FHitResult Ground;
-		FCollisionQueryParams Query(SCENE_QUERY_STAT(BossTelegraphGround), false, GetOwner());
-		if (GetWorld()->LineTraceSingleByObjectType(Ground, Location + FVector(0.f, 0.f, 100.f),
-			Location - FVector(0.f, 0.f, 500.f), FCollisionObjectQueryParams(ECC_WorldStatic), Query))
-		{
-			Location = Ground.ImpactPoint;
-		}
+		Indicator->DecalSize = bShaped ? Footprint.DecalSize : FVector(FRPGBossTelegraphFootprint::ProjectionDepth, Style->Radius, Style->Radius);
+		const FVector Location = FRPGBossTelegraphFootprint::ProjectToGround(*GetOwner(),
+			bShaped ? Footprint.Center : Telegraph.AimLocation);
 		// Deliberately unattached: the locked aim must not follow boss movement.
 		Indicator->SetWorldLocationAndRotation(Location, bShaped ? Footprint.DecalRotation : FRotator(-90.f, 0.f, 0.f));
 		DynamicMaterial->SetVectorParameterValue(TEXT("TelegraphColor"), Style->Color);

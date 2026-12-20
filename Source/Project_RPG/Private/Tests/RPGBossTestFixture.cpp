@@ -413,6 +413,7 @@ void ARPGBossNetworkTestGameMode::Tick(float DeltaSeconds)
 		TimedStrikeAbility->ActionTag = TAG_BossTestTelegraph;
 		TimedStrikeAbility->WindupSeconds = 2.f;
 		TimedStrikeAbility->Radius = 75.f;
+		TimedStrikeAbility->bTargetGroundAtPlayer = true;
 		TimedStrikeAbility->DamageEffectClass = URPGBossTestDamageEffect::StaticClass();
 		TimedStrikeAbility->BaseDamage.Value = 31.f;
 		StartBossAbilityTestTree(CastChecked<AAIController>(StartupBoss->GetController()), TimedStrikeProbe,

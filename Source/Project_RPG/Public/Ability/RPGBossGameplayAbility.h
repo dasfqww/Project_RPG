@@ -78,6 +78,9 @@ protected:
 	 * activation; targeted damage helpers never acquire a replacement target. */
 	virtual bool RequiresExecutionTarget() const { return true; }
 
+	/** Stop approach and face the captured target once. Local shape offsets use this horizontal frame. */
+	bool LockBossAttackFrame(FTransform& OutFrame);
+
 	/** Publish the server-owned windup for this execution; returns zero when rejected. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Boss|Ability|Telegraph")
 	int32 StartBossTelegraph(FGameplayTag ActionTag, FVector AimLocation, float WindupSeconds);
@@ -98,9 +101,9 @@ protected:
 	bool ExecuteTargetedServerDamage(const FTransform& QueryTransform, const FRPGHitQueryProfile& HitProfile,
 		TSubclassOf<UGameplayEffect> DamageEffectClass, const FScalableFloat& BaseDamage,
 		const FRPGSkillSecurityProfile& SecurityProfile, FRPGHitQueryResult& OutHit);
-	bool BeginAdditionalTargetedDamageWindow();
+	bool BeginSecondDamageWindow();
 
-	/** One server query per execution; each living threat participant in the area can be hit once.
+	/** One server query per damage window; each living threat participant in the area can be hit once.
 	 * Commit first. A miss consumes the area strike too. Reset/cancellation/phase change stops the loop.
 	 * Killing the aimed target does not spare the other participants in this already-resolved impact. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Boss|Ability|Damage")
@@ -142,6 +145,7 @@ private:
 	bool bDamageAppliedThisExecution = false;
 	bool bAreaDamageResolvedThisExecution = false;
 	bool bApplyingDamage = false;
+	bool bSecondDamageWindowOpened = false;
 	int32 TelegraphEncounterId = 0;
 	int32 TelegraphSequence = 0;
 

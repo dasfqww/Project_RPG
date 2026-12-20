@@ -4,6 +4,7 @@
 #include "AI/RPGBossAIComponent.h"
 #include "AI/RPGBossThreatComponent.h"
 #include "AI/RPGBossTelegraphPresentationComponent.h"
+#include "AI/RPGBossTelegraphShape.h"
 #include "AbilitySystemComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Combat/RPGCombatReactionComponent.h"
@@ -54,13 +55,14 @@ bool ARPGBossPersistentHazard::InitializeFromCast(const URPGBossPersistentHazard
 	FVector Center, int32 CastSequence, const FGameplayEffectSpecHandle& DamageSpec)
 {
 	FString Error;
+	const float CastRadius = IsValid(Caster) ? Caster->GetLockedRadius() : 0.f;
 	APawn* Source = IsValid(Caster) ? Cast<APawn>(Caster->GetAvatarActorFromActorInfo()) : nullptr;
 	URPGBossAIComponent* BossStateComponent = Source ? Source->FindComponentByClass<URPGBossAIComponent>() : nullptr;
 	URPGBossThreatComponent* Targets = Source ? Source->FindComponentByClass<URPGBossThreatComponent>() : nullptr;
 	UAbilitySystemComponent* ASC = Source ? URPGAbilityFunctionLibrary::NativeGetWarriorASCFromActor(Source) : nullptr;
 	if (!HasAuthority() || !GetIsReplicated() || bInitialized || HasActorBegunPlay() || !Source || !Source->HasAuthority() || !ASC ||
 		!Caster->IsActive() || !Caster->IsBossExecutionValid() || !BossStateComponent || !Targets || CastSequence <= 0 ||
-		Center.ContainsNaN() || !Caster->ActionTag.IsValid() || !FMath::IsFinite(Caster->Radius) || Caster->Radius <= 0.f || Caster->Radius > 2500.f ||
+		Center.ContainsNaN() || !Caster->ActionTag.IsValid() || !FMath::IsFinite(CastRadius) || CastRadius <= 0.f || CastRadius > 2500.f ||
 		!IsTimingValid(Caster->DurationSeconds, Caster->PulseInterval) || !Caster->SecurityProfile.bRequireAuthorityHitQuery ||
 		FMath::CeilToInt(Caster->DurationSeconds / Caster->PulseInterval) > Caster->SecurityProfile.MaximumHitsPerActivation ||
 		!Caster->SecurityProfile.IsValid(&Error) || !DamageSpec.IsValid() || !DamageSpec.Data->Def ||
@@ -79,7 +81,7 @@ bool ARPGBossPersistentHazard::InitializeFromCast(const URPGBossPersistentHazard
 	State.CastSequence = CastSequence;
 	State.ActionTag = Caster->ActionTag;
 	State.Center = Center;
-	State.Radius = Caster->Radius;
+	State.Radius = CastRadius;
 	State.StartServerTime = ServerNow();
 	State.EndServerTime = State.StartServerTime + Caster->DurationSeconds;
 	State.PulseInterval = Caster->PulseInterval;
@@ -138,8 +140,8 @@ void ARPGBossPersistentHazard::Pulse()
 	FRPGHitQueryContext Query;
 	Query.SourceActor = State.SourcePawn;
 	Query.QueryTransform = FTransform(State.Center);
-	Query.Profile.Shape.Type = ERPGHitQueryShape::Sphere;
-	Query.Profile.Shape.Radius = State.Radius;
+	Query.Profile.Shape = URPGBossPersistentHazardAbility::GroundShape(State.Radius);
+	Query.Profile.Filter.TargetPointMode = ERPGHitQueryTargetPointMode::ActorOrigin;
 	Query.Profile.Filter.TeamRule = ERPGHitQueryTeamRule::HostileOnly;
 	Query.Profile.Filter.MaxResults = FrozenSecurity.MaximumTargetsPerQuery;
 	TArray<FRPGHitQueryResult> Hits;
@@ -212,12 +214,8 @@ void ARPGBossPersistentHazard::RefreshPresentation()
 		Indicator->RegisterComponent();
 		IndicatorMaterial = UMaterialInstanceDynamic::Create(Material, this);
 		Indicator->SetDecalMaterial(IndicatorMaterial);
-		Indicator->DecalSize = FVector(100.f, State.Radius, State.Radius);
-		FVector GroundLocation = State.Center;
-		FHitResult Ground;
-		FCollisionQueryParams Trace(SCENE_QUERY_STAT(BossHazardGround), false, State.SourcePawn);
-		if (GetWorld()->LineTraceSingleByObjectType(Ground, State.Center + FVector(0.f, 0.f, 100.f),
-			State.Center - FVector(0.f, 0.f, 500.f), FCollisionObjectQueryParams(ECC_WorldStatic), Trace)) { GroundLocation = Ground.ImpactPoint; }
+		Indicator->DecalSize = FVector(FRPGBossTelegraphFootprint::ProjectionDepth, State.Radius, State.Radius);
+		const FVector GroundLocation = FRPGBossTelegraphFootprint::ProjectToGround(*State.SourcePawn, State.Center);
 		Indicator->SetWorldLocationAndRotation(GroundLocation, FRotator(-90.f, 0.f, 0.f));
 		IndicatorMaterial->SetVectorParameterValue(TEXT("TelegraphColor"), Selected->Color);
 	}

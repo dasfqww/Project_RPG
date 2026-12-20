@@ -10,7 +10,13 @@ reload and verify: otherwise generated child nodes can retain transient flags.
 """
 import math
 
+import sys
+from pathlib import Path
+
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ConfigureRaidBossAreaStrike as melee
 
 ROOT = "/Game/Blueprints/Character/NPC/Raid/SwordManCombo"
 SOURCE = "/Game/Blueprints/Character/NPC/Raid/SwordManSummonMechanic"
@@ -18,16 +24,14 @@ BASE = "/Game/Blueprints/Character/NPC/SwordMan"
 VARIANT = "/Game/Blueprints/Character/NPC/Raid/SwordManVariant"
 MODE = "/Game/Blueprints/GameMode/BP_BossBattleGameMode"
 ANIMATIONS = "/Game/Characters/Packs/BossyEnemy/Animations/RootMotion/Attacks/"
-# Source hit times for Uppercut/SwingAndSlam match the existing raid presentation.
-# Swing timing is an initial authoring value and needs visual tuning.
-ATTACKS = (("Boss_Attack_Swing_RM", 2.05, 1.2),
-           ("Boss_Attack_Uppercut_RM", 2.896176, 1.4),
-           ("Boss_Attack_SwingAndSlam_RM", 1.644185, 1.6))
+ATTACKS = (("Boss_Attack_Swing_RM", 1.2),
+           ("Boss_Attack_Uppercut_RM", 1.4),
+           ("Boss_Attack_SwingAndSlam_RM", 1.6))
 MINIMUM_RECOVERY_SECONDS = 0.35
 MAXIMUM_RECOVERY_SECONDS = 5.0
 FINISHER_FOLLOW_THROUGH_RATE = 1.5
-# Start of the slam collision window in the original SwordMan montage.
-FINISHER_SLAM_SOURCE_TIME = 3.919738
+# Existing segment boundary. The sword passes through the front during the faster segment.
+FINISHER_SPLIT = 1.644185
 NAMES = {"boss": "BP_RaidSwordManCombo", "controller": "AIC_RaidSwordManCombo",
          "definition": "DA_RaidSwordManCombo", "startup": "DA_RaidSwordManComboStartUp",
          "summon": "GA_RaidSwordManComboSummon", "blackboard": "BB_RaidSwordManCombo",
@@ -181,7 +185,7 @@ def create_tree(bundle, attacks, tree=None):
 
 
 def set_finisher_follow_through(montage):
-    _, hit_time, _ = ATTACKS[-1]
+    hit_time = FINISHER_SPLIT
     tracks = list(montage.get_editor_property("slot_anim_tracks"))
     check(len(tracks) == 1, "Expected one SwordMan finisher slot")
     track = tracks[0].get_editor_property("anim_track")
@@ -198,7 +202,7 @@ def set_finisher_follow_through(montage):
           windup.get_editor_property("anim_play_rate") == 1.0 and
           windup.get_editor_property("looping_count") == 1, "Unexpected SwordMan finisher source timing")
 
-    # Keep the source pose at impact unchanged and accelerate only the remaining frames.
+    # Preserve the original segment boundary. Contact times are measured separately.
     windup.set_editor_property("anim_end_time", hit_time)
     # StartPos is visible but read-only through set_editor_property.
     check(follow_through.import_text(f"(StartPos={hit_time})"), "Could not place the finisher follow-through")
@@ -226,7 +230,7 @@ def montage_recovery_seconds(montage, play_rate, windup):
 
 def create_attacks(tools):
     attacks = []
-    for i, (source_name, hit_time, windup) in enumerate(ATTACKS, 1):
+    for i, (source_name, windup) in enumerate(ATTACKS, 1):
         folder = ROOT + "/Presentation"
         seq = tools.duplicate_asset("A_GreatswordSlash" + str(i), folder, load(ANIMATIONS + source_name))
         check(seq, "Could not copy compatible sword attack")
@@ -243,18 +247,16 @@ def create_attacks(tools):
         bp = tools.duplicate_asset("GA_GreatswordSlash" + str(i), ROOT + "/GameplayAbility", load(BASE + "/GameplayAbility/GA_RaidSwordMan_Strike"))
         check(bp, "Could not create combo ability")
         cdo = default(bp)
-        play_rate = hit_time / windup
-        for name, value in {"presentation_montage": montage, "presentation_play_rate": play_rate,
-                            "windup_seconds": windup, "recovery_seconds": montage_recovery_seconds(montage, play_rate, windup),
+        for name, value in {"presentation_montage": montage, "windup_seconds": windup,
                             "PatternCooldownSeconds": 0.0, "MinimumActivationDistance": 0.0,
-                            "MaximumActivationDistance": 400.0, "base_damage": unreal.ScalableFloat(value=12.0 + (i - 1) * 3.0)}.items():
+                            "base_damage": unreal.ScalableFloat(value=12.0 + (i - 1) * 3.0)}.items():
             cdo.set_editor_property(name, value)
         if i == len(ATTACKS):
-            cdo.set_editor_property("second_impact_delay_seconds", (FINISHER_SLAM_SOURCE_TIME - hit_time) /
-                                    (FINISHER_FOLLOW_THROUGH_RATE * play_rate * montage.get_editor_property("rate_scale")))
             security = cdo.get_editor_property("security_profile")
             security.set_editor_property("maximum_hits_per_activation", max(2, security.get_editor_property("maximum_hits_per_activation")))
             cdo.set_editor_property("security_profile", security)
+        for name, value in melee.attack_values(cdo, "Slash" + str(i)).items():
+            cdo.set_editor_property(name, value)
         compile_bp(bp)
         for asset in (seq, montage, bp):
             save(asset)
@@ -290,9 +292,11 @@ def verify(bundle, attacks):
         check(seq.get_editor_property("skeleton") == skeleton and not seq.get_editor_property("enable_root_motion") and
               seq.get_editor_property("force_root_lock") and not unreal.AnimationLibrary.get_animation_notify_events(seq) and
               not unreal.AnimationLibrary.get_animation_notify_events(montage), "Unsafe combo animation")
+        for key, expected in melee.attack_values(cdo, "Slash" + str(i)).items():
+            check(not melee.differs(cdo.get_editor_property(key), expected), "Unexpected combo attack " + key)
         expected_length = seq.get_play_length()
         if i == len(ATTACKS):
-            _, hit_time, windup = ATTACKS[-1]
+            hit_time = FINISHER_SPLIT
             tracks = montage.get_editor_property("slot_anim_tracks")
             check(len(tracks) == 1, "Expected one SwordMan finisher slot")
             segments = tracks[0].get_editor_property("anim_track").get_editor_property("anim_segments")
@@ -307,15 +311,6 @@ def verify(bundle, attacks):
                       abs(segment.get_editor_property("anim_end_time") - end) < .001 and
                       abs(segment.get_editor_property("anim_play_rate") - rate) < .001,
                       "SwordMan finisher segment timing mismatch")
-            check(abs(cdo.get_editor_property("windup_seconds") - windup) < .001 and
-                  abs(cdo.get_editor_property("presentation_play_rate") * montage.get_editor_property("rate_scale") *
-                      seq.get_editor_property("rate_scale") * windup - hit_time) < .001,
-                  "SwordMan finisher impact no longer matches damage timing")
-            delay = (FINISHER_SLAM_SOURCE_TIME - hit_time) / (FINISHER_FOLLOW_THROUGH_RATE *
-                cdo.get_editor_property("presentation_play_rate") * montage.get_editor_property("rate_scale"))
-            check(abs(cdo.get_editor_property("second_impact_delay_seconds") - delay) < .001 and
-                  cdo.get_editor_property("security_profile").get_editor_property("maximum_hits_per_activation") >= 2 and
-                  not cdo.get_editor_property("hit_all_threat_participants"), "SwordMan slam damage window mismatch")
             expected_length = hit_time + (expected_length - hit_time) / FINISHER_FOLLOW_THROUGH_RATE
         check(abs(montage.get_play_length() - expected_length) < .02 and cdo.get_editor_property("PatternCooldownSeconds") == 0.0,
               "Combo length/cooldown mismatch")
@@ -360,7 +355,7 @@ def main(apply=False):
         tools = unreal.AssetToolsHelpers.get_asset_tools()
         sources = {key: load(path) for key, path in SOURCES.items()}
         skeleton = default(sources["boss"]).get_editor_property("mesh").get_editor_property("skeletal_mesh_asset").get_editor_property("skeleton")
-        check(all(load(ANIMATIONS + name).get_editor_property("skeleton") == skeleton for name, _, _ in ATTACKS), "Attack skeleton mismatch")
+        check(all(load(ANIMATIONS + name).get_editor_property("skeleton") == skeleton for name, _ in ATTACKS), "Attack skeleton mismatch")
         bundle = {key: tools.duplicate_asset(NAMES[key], ROOT, source) for key, source in sources.items()}
         check(all(bundle.values()), "Partial bundle: inspect new folder before retrying")
         compile_bp(bundle["summon"])

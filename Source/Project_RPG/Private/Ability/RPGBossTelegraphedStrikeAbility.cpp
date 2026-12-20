@@ -27,10 +27,11 @@ namespace
 	}
 }
 
-bool URPGBossTelegraphedStrikeAbility::BuildStrikeHitProfile(FRPGHitQueryProfile& Out) const
+bool URPGBossTelegraphedStrikeAbility::BuildStrikeHitProfile(FRPGHitQueryProfile& Out, bool bSecondImpact) const
 {
 	Out = {};
-	if (bUseCustomHitShape) Out.Shape = HitShape;
+	if (bSecondImpact) Out.Shape = SecondHitShape;
+	else if (bUseCustomHitShape) Out.Shape = HitShape;
 	else
 	{
 		if (!FMath::IsFinite(Radius) || Radius <= 0.f || Radius > 2500.f) return false;
@@ -38,6 +39,8 @@ bool URPGBossTelegraphedStrikeAbility::BuildStrikeHitProfile(FRPGHitQueryProfile
 		Out.Shape.Radius = Radius;
 	}
 	Out.Filter.TeamRule = ERPGHitQueryTeamRule::HostileOnly;
+	// The decal describes the position of the character, independent of capsule/body size.
+	Out.Filter.TargetPointMode = ERPGHitQueryTargetPointMode::ActorOrigin;
 	Out.Filter.MaxResults = 0;
 	FRPGBossTelegraphGeometry Geometry;
 	Geometry.bEnabled = true;
@@ -63,10 +66,12 @@ bool URPGBossTelegraphedStrikeAbility::CanActivateAbility(FGameplayAbilitySpecHa
 		FMath::IsFinite(Damage) && Damage > 0.f && SecurityProfile.bRequireAuthorityHitQuery &&
 		FMath::IsFinite(RecoverySeconds) && RecoverySeconds >= 0.f && RecoverySeconds <= 5.f &&
 		FMath::IsFinite(SecondImpactDelaySeconds) && (SecondImpactDelaySeconds == 0.f ||
-			(!bHitAllThreatParticipants && SecondImpactDelaySeconds >= .01f &&
+			(BuildStrikeHitProfile(Profile, true) && SecondImpactDelaySeconds >= .01f &&
 			 SecondImpactDelaySeconds < RecoverySeconds && SecurityProfile.MaximumHitsPerActivation >= 2)) &&
 		(!PresentationMontage || (!PresentationMontage->HasRootMotion() &&
-			FMath::IsFinite(PresentationPlayRate) && PresentationPlayRate >= .01f && PresentationPlayRate <= 10.f)) &&
+			FMath::IsFinite(PresentationPlayRate) && PresentationPlayRate >= .01f && PresentationPlayRate <= 10.f &&
+			PresentationMontage->RateScale > 0.f && PresentationMontage->GetPlayLength() >
+			(WindupSeconds + SecondImpactDelaySeconds) * PresentationPlayRate * PresentationMontage->RateScale)) &&
 		SecurityProfile.IsValid(&ProfileError) && Damage <= SecurityProfile.MaximumDamagePerHit &&
 		Effect && Effect->DurationPolicy == EGameplayEffectDurationType::Instant && Effect->Period.GetValueAtLevel(1.f) == 0.f &&
 		Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags) &&
@@ -92,15 +97,20 @@ void URPGBossTelegraphedStrikeAbility::ActivateAbility(FGameplayAbilitySpecHandl
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
-	LockedAimLocation = Target->GetActorLocation();
+	FTransform Frame;
+	const bool bHasFrame = LockBossAttackFrame(Frame);
+	if (!IsActive() || GetBossExecutionSerial() != StartedSerial) return;
 	LockedEncounterId = GetBossExecutionEncounterId();
-	if (!BuildStrikeHitProfile(LockedHitProfile))
+	LockedSecondDelay = SecondImpactDelaySeconds;
+	bLockedArea = bHitAllThreatParticipants;
+	if (!bHasFrame || !BuildStrikeHitProfile(LockedHitProfile) ||
+		(LockedSecondDelay > 0.f && !BuildStrikeHitProfile(LockedSecondProfile, true)))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
-	const FRotator AimRotation = (LockedAimLocation - Avatar->GetActorLocation()).GetSafeNormal2D().Rotation();
-	LockedQueryTransform = FTransform(AimRotation, bCenterHitShapeOnSource ? Avatar->GetActorLocation() : LockedAimLocation);
+	LockedQueryTransform = Frame;
+	if (bTargetGroundAtPlayer) LockedQueryTransform.SetLocation(Target->GetActorLocation());
 	const int32 StartedSequence = StartBossTelegraphForHitQuery(ActionTag, LockedQueryTransform, LockedHitProfile, WindupSeconds);
 	if (!IsActive() || GetBossExecutionSerial() != StartedSerial) { return; }
 	LockedTelegraphSequence = StartedSequence;
@@ -124,7 +134,8 @@ void URPGBossTelegraphedStrikeAbility::ActivateAbility(FGameplayAbilitySpecHandl
 	{
 		FGameplayCueParameters Parameters;
 		Parameters.Instigator = GetAvatarActorFromActorInfo();
-		Parameters.Location = LockedAimLocation;
+		Parameters.Location = FRPGHitQueryMath::ResolveShapeTransform(LockedQueryTransform, LockedHitProfile.Shape).GetLocation();
+		Parameters.Normal = LockedQueryTransform.GetUnitAxis(EAxis::X);
 		ASC->ExecuteGameplayCue(WindupCueTag, Parameters);
 	}
 }
@@ -143,12 +154,12 @@ void URPGBossTelegraphedStrikeAbility::ResolveStrike(uint64 StartedSerial, bool 
 	}
 	// End listeners may cancel or restart this per-actor ability. Never hit on behalf of the old execution.
 	if (!IsActive() || GetBossExecutionSerial() != StartedSerial || !IsBossExecutionValid()) { return; }
-	if (bSecondImpact && !BeginAdditionalTargetedDamageWindow())
+	if (bSecondImpact && !BeginSecondDamageWindow())
 	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 		return;
 	}
-	if (bHitAllThreatParticipants)
+	if (bLockedArea)
 	{
 		TArray<FRPGHitQueryResult> Hits;
 		ExecuteAreaServerDamage(LockedQueryTransform, LockedHitProfile,
@@ -162,20 +173,21 @@ void URPGBossTelegraphedStrikeAbility::ResolveStrike(uint64 StartedSerial, bool 
 	}
 	if (IsActive() && GetBossExecutionSerial() == StartedSerial)
 	{
-		if (!bSecondImpact && SecondImpactDelaySeconds > 0.f && IsBossExecutionValid())
+		if (!bSecondImpact && LockedSecondDelay > 0.f && IsBossExecutionValid())
 		{
-			const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag, LockedQueryTransform, LockedHitProfile, SecondImpactDelaySeconds);
+			LockedHitProfile = LockedSecondProfile;
+			const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag, LockedQueryTransform, LockedHitProfile, LockedSecondDelay);
 			if (!IsActive() || GetBossExecutionSerial() != StartedSerial) return;
 			if (Sequence != 0)
 			{
 				LockedTelegraphSequence = Sequence;
 				GetWorld()->GetTimerManager().SetTimer(StrikeTimer,
 					FTimerDelegate::CreateWeakLambda(this, [this, StartedSerial]() { ResolveStrike(StartedSerial, true); }),
-					SecondImpactDelaySeconds, false);
+					LockedSecondDelay, false);
 				return;
 			}
 		}
-		const float RemainingRecovery = RecoverySeconds - (bSecondImpact ? SecondImpactDelaySeconds : 0.f);
+		const float RemainingRecovery = RecoverySeconds - (bSecondImpact ? LockedSecondDelay : 0.f);
 		if (RemainingRecovery > 0.f && IsBossExecutionValid())
 		{
 			GetWorld()->GetTimerManager().SetTimer(StrikeTimer,

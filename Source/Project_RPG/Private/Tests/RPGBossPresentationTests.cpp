@@ -4,6 +4,7 @@
 #include "Character/RPGBossCharacter.h"
 #include "Tests/RPGBossTestFixture.h"
 #include "Components/DecalComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/Button.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
@@ -99,7 +100,13 @@ bool FRPGBossPresentationTest::RunTest(const FString& Parameters)
 		if (!TestNotNull(TEXT("Styled server attack"), AttackClass)) { return false; }
 		const URPGBossTelegraphedStrikeAbility* Attack = AttackClass->GetDefaultObject<URPGBossTelegraphedStrikeAbility>();
 		TestTrue(TEXT("Presentation uses server action tag"), Defaults->Styles[Index].ActionTag == Attack->ActionTag);
-		TestEqual(TEXT("Presentation radius matches server query"), Defaults->Styles[Index].Radius, Attack->Radius);
+		FRPGBossTelegraphGeometry Geometry;
+		Geometry.bEnabled = Attack->bUseCustomHitShape;
+		Geometry.Shape = Attack->HitShape;
+		FRPGBossTelegraphFootprint Footprint;
+		TestTrue(TEXT("Saved attack has a projectable footprint"), FRPGBossTelegraphFootprint::Build(Geometry, Footprint));
+		TestEqual(TEXT("Forward extent comes from the query"), Footprint.DecalSize.Z,
+			Attack->HitShape.Type == ERPGHitQueryShape::Box ? Attack->HitShape.BoxHalfExtent.X : double(Attack->HitShape.Radius));
 		UMaterialInterface* Material = Defaults->Styles[Index].Material.LoadSynchronous();
 		if (!TestNotNull(TEXT("Saved decal material"), Material)) { return false; }
 		TestTrue(TEXT("Decal material domain"), Material->GetMaterial()->MaterialDomain == MD_DeferredDecal);
@@ -147,7 +154,17 @@ bool FRPGBossPresentationTest::RunTest(const FString& Parameters)
 	World->GetWorldSettings()->NotifyBeginPlay();
 	ARPGBossTestPawn* Boss = World->SpawnActor<ARPGBossTestPawn>();
 	Boss->Boss->StartEncounter();
-	const int32 Sequence = Boss->Boss->BeginTelegraph(Defaults->Styles[0].ActionTag, FVector(100.f, 20.f, 0.f), 10.f);
+	// A boss origin 122 cm above a movable arena used to leave the decal entirely in midair.
+	AActor* Platform = World->SpawnActor<AActor>();
+	UBoxComponent* Floor = NewObject<UBoxComponent>(Platform);
+	Platform->SetRootComponent(Floor);
+	Floor->InitBoxExtent(FVector(300., 300., 10.));
+	Floor->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Floor->SetCollisionObjectType(ECC_WorldDynamic);
+	Floor->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+	Floor->SetWorldLocation(FVector(100., 20., -10.));
+	Floor->RegisterComponent();
+	const int32 Sequence = Boss->Boss->BeginTelegraph(Defaults->Styles[0].ActionTag, FVector(100.f, 20.f, 122.f), 10.f);
 	// Register after the snapshot exists, exercising the same read-on-bind path as late join.
 	URPGBossTelegraphPresentationComponent* View = NewObject<URPGBossTelegraphPresentationComponent>(Boss);
 	View->Styles = Defaults->Styles;
@@ -158,6 +175,8 @@ bool FRPGBossPresentationTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Indicator is local, not a replicated subobject"), Decal->GetIsReplicated());
 	TestEqual(TEXT("Standard radius sets decal half-extent"), Decal->DecalSize.Y, 200.0);
 	const FVector LockedLocation = Decal->GetComponentLocation();
+	TestTrue(TEXT("Movable floor receives a centered decal at the advertised XY"),
+		LockedLocation.Equals(FVector(100., 20., 0.), .1));
 	Boss->SetActorLocation(FVector(1000.f, 0.f, 0.f));
 	TestTrue(TEXT("Boss movement cannot drag locked aim"), Decal->GetComponentLocation().Equals(LockedLocation));
 	Boss->Boss->EndTelegraph(1, Sequence);

@@ -79,9 +79,16 @@ void URPGBossDashAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, con
 	FrozenRadius = HitRadius;
 	FrozenDistanceLimit = MaximumDistance;
 	FrozenSecurity = SecurityProfile;
-	const FVector Start = SourceCharacter->GetActorLocation();
-	const FVector Delta = AimTarget->GetActorLocation() - Start;
-	LockedAim = Start + Delta.GetSafeNormal2D() * FMath::Min(Delta.Size2D(), MaximumDistance);
+	FTransform Frame;
+	const bool bHasFrame = LockBossAttackFrame(Frame);
+	if (!IsActive() || GetBossExecutionSerial() != Serial) return;
+	if (!bHasFrame) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return; }
+	const double Distance = FVector::Dist2D(AimTarget->GetActorLocation(), Frame.GetLocation());
+	LockedPath.bEnabled = true;
+	LockedPath.QueryTransform = Frame;
+	LockedPath.Shape.Type = ERPGHitQueryShape::LineSweep;
+	LockedPath.Shape.Length = FMath::Min(Distance, double(FrozenDistanceLimit));
+	LockedPath.Shape.Radius = FrozenRadius;
 	LockedEncounter = GetBossExecutionEncounterId();
 	HitParticipants.Reset();
 	DamageTemplate = DamageEffectClass ? MakeEnemyDamageEffectSpecHandle(DamageEffectClass, BaseDamage) : FGameplayEffectSpecHandle();
@@ -92,16 +99,9 @@ void URPGBossDashAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, con
 	SourceCharacter->ReceiveControllerChangedDelegate.AddUniqueDynamic(this, &ThisClass::OnControllerChanged);
 	AimTarget->ReceiveControllerChangedDelegate.AddUniqueDynamic(this, &ThisClass::OnControllerChanged);
 	SourceCharacter->OnDestroyed.AddUniqueDynamic(this, &ThisClass::OnSourceDestroyed);
-	if (AAIController* AI = Cast<AAIController>(SourceController.Get())) { AI->StopMovement(); }
-	if (!IsDashContextValid(Serial, true)) { if (IsActive() && GetBossExecutionSerial() == Serial) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); } return; }
-	SourceCharacter->GetCharacterMovement()->StopMovementImmediately();
 	FRPGHitQueryProfile WarningProfile;
-	const FVector WarningDelta = LockedAim - Start;
-	WarningProfile.Shape.Type = WarningDelta.IsNearlyZero() ? ERPGHitQueryShape::Sphere : ERPGHitQueryShape::LineSweep;
-	WarningProfile.Shape.Radius = FrozenRadius;
-	WarningProfile.Shape.Length = WarningDelta.Size();
-	const FTransform WarningTransform(WarningDelta.GetSafeNormal2D().Rotation(), Start);
-	const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag, WarningTransform, WarningProfile, WindupSeconds);
+	WarningProfile.Shape = LockedPath.Shape;
+	const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag, LockedPath.QueryTransform, WarningProfile, WindupSeconds);
 	if (!IsActive() || GetBossExecutionSerial() != Serial) { return; }
 	LockedSequence = Sequence;
 	if (Sequence == 0) { EndAbility(Handle, ActorInfo, ActivationInfo, true, true); return; }
@@ -142,8 +142,13 @@ void URPGBossDashAbility::ReleaseDash(uint64 Serial)
 	if (!IsActive() || GetBossExecutionSerial() != Serial) { return; }
 	if (!IsDashContextValid(Serial, true)) { EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return; }
 	LastLocation = SourceCharacter->GetActorLocation();
-	const FVector Direction = (LockedAim - LastLocation).GetSafeNormal2D();
-	const float Distance = FVector::Dist2D(LastLocation, LockedAim);
+	// A shove during windup cannot create a new, unmarked charge lane.
+	if (FVector::DistSquared2D(LastLocation, LockedPath.QueryTransform.GetLocation()) > 1.)
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true); return;
+	}
+	const FVector Direction = LockedPath.QueryTransform.GetUnitAxis(EAxis::X);
+	const float Distance = LockedPath.Shape.Length;
 	const AGameStateBase* Clock = GetWorld()->GetGameState();
 	FRPGBossDashState Snapshot;
 	Snapshot.bActive = true;
@@ -215,6 +220,7 @@ void URPGBossDashAbility::ResolveSegment(FVector Start, FVector End, uint64 Seri
 	Query.Profile.Shape.Length = Segment.Size();
 	Query.Profile.Shape.Radius = FrozenRadius;
 	Query.Profile.Filter.TeamRule = ERPGHitQueryTeamRule::HostileOnly;
+	Query.Profile.Filter.TargetPointMode = ERPGHitQueryTargetPointMode::ActorOrigin;
 	Query.Profile.Filter.bRequireLineOfSight = true;
 	Query.Profile.Filter.MaxResults = FrozenSecurity.MaximumTargetsPerQuery;
 	for (const TWeakObjectPtr<APawn>& Pawn : HitParticipants) { if (Pawn.IsValid()) { Query.AlreadyHitActors.Add(Pawn.Get()); } }
@@ -236,6 +242,8 @@ void URPGBossDashAbility::ResolveSegment(FVector Start, FVector End, uint64 Seri
 		APawn* Pawn = Cast<APawn>(Hits[Index].TargetActor);
 		if (!IsValid(Pawn) || Hits[Index].HitResult.GetActor() != Pawn || !Controllers[Index].IsValid() ||
 			Pawn->GetController() != Controllers[Index].Get() || HitParticipants.Contains(Pawn) || TargetSelection->GetThreatForTarget(Pawn) <= 0.0) { continue; }
+		// Collision sliding may shorten or deflect actual motion. Never hit outside the warning.
+		if (!FRPGHitQueryMath::IsPointInsideShape(LockedPath.QueryTransform, LockedPath.Shape, Hits[Index].QueryPoint)) continue;
 		HitParticipants.Add(Pawn); // Consume before synchronous GE callbacks; no reentrant duplicate.
 		const FGameplayEffectSpecHandle Spec(new FGameplayEffectSpec(*Template.Data));
 		ACharacter* const Source = SourceCharacter.Get();

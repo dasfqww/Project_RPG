@@ -58,16 +58,14 @@ void URPGBossGrabAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle, con
 	if (!IsActive()) return;
 	const uint64 Serial = GetBossExecutionSerial();
 	ACharacter* BossCharacter = CastChecked<ACharacter>(GetAvatarActorFromActorInfo());
-	const auto* Threats = BossCharacter->FindComponentByClass<URPGBossThreatComponent>();
-	const APawn* Aim = Threats ? Threats->GetCurrentTarget() : nullptr;
-	if (!IsBossExecutionValid() || !Aim) { Finish(true); return; }
-	const FRotator Direction = (Aim->GetActorLocation() - BossCharacter->GetActorLocation()).GetSafeNormal2D().Rotation();
-	if (!CommitAbility(Handle, Info, Activation)) { Finish(true); return; }
+	FTransform Frame;
+	const bool bReady = IsBossExecutionValid() && CommitAbility(Handle, Info, Activation) &&
+		GetBossExecutionSerial() == Serial && LockBossAttackFrame(Frame);
 	if (!IsActive() || GetBossExecutionSerial() != Serial) return;
-	BossCharacter->SetActorRotation(Direction);
+	if (!bReady) { Finish(true); return; }
 	CatchQuery = {};
 	CatchQuery.SourceActor = BossCharacter;
-	CatchQuery.QueryTransform = FTransform(Direction, BossCharacter->GetActorLocation());
+	CatchQuery.QueryTransform = Frame;
 	auto& Profile = CatchQuery.Profile;
 	Profile.Shape.Type = ERPGHitQueryShape::Box;
 	Profile.Shape.BoxHalfExtent = FVector(Reach * .5f, 46.f, 100.f);
@@ -215,9 +213,16 @@ void URPGBossGrabAbility::Slam(APawn& Victim)
 {
 	FRPGHitQueryContext Query;
 	Query.SourceActor = GetAvatarActorFromActorInfo();
-	Query.QueryTransform.SetLocation(Victim.GetActorLocation());
-	Query.Profile.Shape.Type = ERPGHitQueryShape::Sphere;
+	// This is the already attached victim, not a new ground attack at the player's position.
+	auto* BossCharacter = Cast<ACharacter>(Query.SourceActor);
+	if (!BossCharacter || Victim.GetAttachParentActor() != BossCharacter) return;
+	const FVector Hilt = URPGBossGrabHold::GetBladePoint(*BossCharacter, 0.f);
+	const FVector Blade = URPGBossGrabHold::GetBladePoint(*BossCharacter, 1.f) - Hilt;
+	Query.QueryTransform = FTransform(Blade.Rotation(), Hilt);
+	Query.Profile.Shape.Type = ERPGHitQueryShape::LineSweep;
+	Query.Profile.Shape.Length = Blade.Size();
 	Query.Profile.Shape.Radius = 110.f;
+	Query.Profile.Filter.TargetPointMode = ERPGHitQueryTargetPointMode::ActorOrigin;
 	Query.Profile.Filter.BlockedTargetTags = CatchQuery.Profile.Filter.BlockedTargetTags;
 	TArray<FRPGHitQueryResult> Hits;
 	auto* Queries = GetWorld()->GetSubsystem<URPGHitQuerySubsystem>();

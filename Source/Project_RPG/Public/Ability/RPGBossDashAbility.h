@@ -39,7 +39,7 @@ private:
 	TWeakObjectPtr<URPGBossDashComponent> DashState;
 	TSet<TWeakObjectPtr<APawn>> HitParticipants;
 	FRPGSkillSecurityProfile FrozenSecurity;
-	FVector LockedAim = FVector::ZeroVector;
+	FRPGBossTelegraphGeometry LockedPath;
 	FVector LastLocation = FVector::ZeroVector;
 	float FrozenDuration = 0.f;
 	float FrozenRadius = 0.f;

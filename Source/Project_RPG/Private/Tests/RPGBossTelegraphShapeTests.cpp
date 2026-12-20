@@ -50,12 +50,12 @@ bool FRPGBossTelegraphFootprintTest::RunTest(const FString&)
 	Geometry.Shape.Type = ERPGHitQueryShape::Box;
 	Geometry.Shape.BoxHalfExtent = FVector(400.f, 80.f, 100.f);
 	FRPGBossTelegraphFootprint::Build(Geometry, Footprint);
-	TestTrue(TEXT("Decal projection axes preserve non-square box dimensions"), Footprint.DecalSize.Equals(FVector(100.f, 80.f, 400.f)));
+	TestTrue(TEXT("Decal projection axes preserve non-square box dimensions"), Footprint.DecalSize.Equals(FVector(FRPGBossTelegraphFootprint::ProjectionDepth, 80.f, 400.f)));
 	Geometry.Shape.Type = ERPGHitQueryShape::LineSweep;
 	Geometry.Shape.Length = 600.f;
 	Geometry.Shape.Radius = 80.f;
 	FRPGBossTelegraphFootprint::Build(Geometry, Footprint);
-	TestTrue(TEXT("Sweep decal encloses both round caps"), Footprint.DecalSize.Equals(FVector(100.f, 80.f, 380.f)));
+	TestTrue(TEXT("Sweep decal encloses both round caps"), Footprint.DecalSize.Equals(FVector(FRPGBossTelegraphFootprint::ProjectionDepth, 80.f, 380.f)));
 	TestTrue(TEXT("Sweep decal centered halfway along trajectory"), Footprint.Center.Equals(FVector(100.f, 550.f, 50.f), .01));
 	Geometry.Shape.Type = ERPGHitQueryShape::RingSector;
 	Geometry.Shape.InnerRadius = Geometry.Shape.Radius;
@@ -156,7 +156,7 @@ bool FRPGBossTelegraphDamageShapeTest::RunTest(const FString&)
 	Attack->BaseDamage.Value = 31.f;
 	Attack->bHitAllThreatParticipants = true;
 	Attack->bUseCustomHitShape = true;
-	Attack->bCenterHitShapeOnSource = true;
+	TestFalse(TEXT("Melee defaults to the boss frame"), Attack->bTargetGroundAtPlayer);
 	Attack->HitShape.Type = ERPGHitQueryShape::RingSector;
 	Attack->HitShape.Radius = 500.f; Attack->HitShape.InnerRadius = 200.f; Attack->HitShape.AngleDegrees = 90.f;
 	if (!TestTrue(TEXT("Shaped strike activates"), Boss->ASC->TryActivateAbility(Handle, false))) return false;
@@ -175,6 +175,66 @@ bool FRPGBossTelegraphDamageShapeTest::RunTest(const FString&)
 	TestEqual(TEXT("Target in advertised ring receives actual GAS damage"), Ring->Attributes->GetCurrentHealth(), 69.f);
 	TestEqual(TEXT("Target outside advertised sector is unharmed"), Rear->Attributes->GetCurrentHealth(), 100.f);
 	TestFalse(TEXT("Impact ends its warning"), Boss->Boss->GetTelegraphState().bActive);
+
+	// Turn north from a non-zero world origin. The aggro target crosses behind during the windup.
+	const FVector Origin(720., -350., 0.);
+	Boss->SetActorLocation(Origin);
+	Hole->SetActorLocation(Origin + FVector(0., 150., 0.));
+	Ring->SetActorLocation(Origin + FVector(120., 200., 0.));
+	Rear->SetActorLocation(Origin + FVector(0., 301., 0.));
+	Attack->bUseCustomHitShape = true;
+	Attack->HitShape.Type = ERPGHitQueryShape::Sector;
+	Attack->HitShape.Radius = 300.f;
+	Attack->HitShape.AngleDegrees = 130.f;
+	Attack->RecoverySeconds = .5f;
+	Attack->SecondImpactDelaySeconds = .25f;
+	Attack->SecondHitShape.Type = ERPGHitQueryShape::Box;
+	Attack->SecondHitShape.BoxHalfExtent = FVector(210., 100., 120.);
+	Attack->SecondHitShape.LocalOffset.X = 210.;
+	Attack->SecurityProfile.MaximumHitsPerActivation = 2;
+	auto Advance = [&](int32 Steps)
+	{
+		for (int32 I = 0; I < Steps; ++I)
+		{
+			TGuardValue<uint64> Guard(GFrameCounter, ++Frame);
+			World->Tick(LEVELTICK_All, .02f);
+		}
+	};
+	Advance(2);
+	if (!TestTrue(TEXT("Two-part melee activates"), Boss->ASC->TryActivateAbility(Handle, false))) return false;
+	const auto Cut = Boss->Boss->GetTelegraphState();
+	TestTrue(TEXT("Actor, warning and server frame face north from the boss"),
+		Cut.Geometry.QueryTransform.GetLocation().Equals(Origin) && Boss->GetActorForwardVector().Equals(FVector::RightVector, .001) &&
+		Cut.Geometry.QueryTransform.GetUnitAxis(EAxis::X).Equals(Boss->GetActorForwardVector(), .001));
+	Hole->SetActorLocation(Origin - FVector(0., 125., 0.));
+	Attack->SecondHitShape.BoxHalfExtent.Y = 250.;
+	Advance(12);
+	const auto Slam = Boss->Boss->GetTelegraphState();
+	TestTrue(TEXT("Second window has its own locked box and keeps the original aim"),
+		Slam.bActive && Slam.Sequence > Cut.Sequence && Slam.Geometry.QueryTransform.Equals(Cut.Geometry.QueryTransform) &&
+		Slam.Geometry.Shape.Type == ERPGHitQueryShape::Box && Slam.Geometry.Shape.BoxHalfExtent.Y == 100. &&
+		Slam.AimLocation.Equals(Origin + FVector(0., 210., 0.), .001));
+	TestEqual(TEXT("A capsule edge over the warning does not pull an outside player in"), Rear->Attributes->GetCurrentHealth(), 100.f);
+	TestEqual(TEXT("Side participant inside the arc is hit once"), Ring->Attributes->GetCurrentHealth(), 38.f);
+	Advance(30);
+	TestEqual(TEXT("Outside the narrower slam even with an overlapping capsule"), Ring->Attributes->GetCurrentHealth(), 38.f);
+	TestEqual(TEXT("Only the long slam reaches the distant participant"), Rear->Attributes->GetCurrentHealth(), 69.f);
+	TestEqual(TEXT("Crossing behind escapes both hits"), Hole->Attributes->GetCurrentHealth(), 100.f);
+	TestFalse(TEXT("Follow-up ends"), Attack->IsActive());
+
+	Attack->bTargetGroundAtPlayer = true;
+	Attack->bUseCustomHitShape = false;
+	Attack->Radius = 70.f;
+	Attack->SecondImpactDelaySeconds = 0.f;
+	const FVector Marked = Hole->GetActorLocation();
+	if (!TestTrue(TEXT("Target ground attack activates"), Boss->ASC->TryActivateAbility(Handle, false))) return false;
+	TestTrue(TEXT("Only the marked attack uses the target origin"),
+		Boss->Boss->GetTelegraphState().Geometry.QueryTransform.GetLocation().Equals(Marked));
+	Hole->SetActorLocation(Origin + FVector(0., 100., 0.));
+	Rear->SetActorLocation(Marked);
+	Advance(14);
+	TestEqual(TEXT("Target can escape its mark"), Hole->Attributes->GetCurrentHealth(), 100.f);
+	TestEqual(TEXT("Participant entering the original mark is hit"), Rear->Attributes->GetCurrentHealth(), 38.f);
 	return true;
 }
 

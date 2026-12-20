@@ -94,8 +94,8 @@ bool URPGBossMapE2EProbeComponent::PrepareBossAreaParticipants()
 	{
 		if (ReadyClients.Num() != 2) { return false; }
 		const FVector Center = Aim->GetActorLocation();
-		FVector Side = FVector::CrossProduct((Center - Boss->GetActorLocation()).GetSafeNormal2D(), FVector::UpVector).GetSafeNormal();
-		if (Side.IsNearlyZero()) { Side = Boss->GetActorRightVector(); }
+		const FVector Forward = (Center - Boss->GetActorLocation()).GetSafeNormal2D();
+		const FVector Side = FVector::CrossProduct(Forward, FVector::UpVector);
 		bool bAimIsRemote = false;
 		for (const auto& Client : ReadyClients) { bAimIsRemote |= Client.IsValid() && Client->GetPawn() == Aim; }
 		int32 Index = 0;
@@ -106,8 +106,11 @@ bool URPGBossMapE2EProbeComponent::PrepareBossAreaParticipants()
 			{
 				Fail(TEXT("AreaRemoteParticipantInvalid")); return false;
 			}
-			const float Offset = bAimIsRemote ? (Player == Aim ? 0.f : 160.f) : (Index == 0 ? -120.f : 120.f);
-			const FVector Destination = Center + Side * Offset;
+			// Two remote participants in the uppercut lane. Leave room for a listen host on axis.
+			const double Range = FVector::Dist2D(Center, Boss->GetActorLocation());
+			const double Along = Range > 185. ? -100. : 100.;
+			const FVector Destination = Player == Aim ? Center : Center + Forward * Along +
+				Side * (bAimIsRemote ? 0. : (Index == 0 ? -65. : 65.));
 			// Explicit opt-in server placement fixture only. No damage/ability/threat injection.
 			if (!Player->GetActorLocation().Equals(Destination, 1.f) && !Player->TeleportTo(Destination, Player->GetActorRotation()))
 			{
@@ -352,7 +355,9 @@ void URPGBossMapE2EProbeComponent::TickCombatPhaseServer()
 				if (AreaStrikeExecutionSerial == 0) { Fail(TEXT("AreaHeavyExecutionNotFound")); return; }
 				for (const auto& Participant : AreaParticipants)
 				{
-					if (!Participant.IsValid() || FVector::Dist(Participant->GetActorLocation(), Current.AimLocation) > 300.f)
+					FRPGBossTelegraphFootprint Footprint;
+					if (!Participant.IsValid() || !FRPGBossTelegraphFootprint::Build(Current.Geometry, Footprint) ||
+						!FRPGHitQueryMath::IsPointInsideShape(Footprint.ShapeTransform, Footprint.Shape, Participant->GetActorLocation()))
 					{
 						Fail(TEXT("AreaRemoteParticipantOutsideWarning")); return;
 					}
@@ -408,7 +413,14 @@ void URPGBossMapE2EProbeComponent::TickCombatPhaseClient()
 		Telegraph.bActive && Telegraph.ActionTag == HeavyTag() && Telegraph.Sequence > TransitionSequence && Boss->BossTelegraphPresentation->IsIndicatorVisible() && ObserveBossAttackPresentation(HeavyTag()))
 	{
 		const UDecalComponent* Indicator = Boss->BossTelegraphPresentation->GetIndicator();
-		if (!Indicator || !FMath::IsNearlyEqual(Indicator->DecalSize.Y, 300.f)) { Fail(TEXT("HeavyIndicatorRadiusMismatch")); return; }
+		FRPGBossTelegraphFootprint Footprint;
+		if (!Indicator || !FRPGBossTelegraphFootprint::Build(Telegraph.Geometry, Footprint) ||
+			Footprint.Shape.Type != ERPGHitQueryShape::Box || !Indicator->DecalSize.Equals(Footprint.DecalSize, .1) ||
+			FVector::Dist2D(Indicator->GetComponentLocation(), Footprint.Center) > 1. ||
+			!Indicator->GetComponentQuat().Equals(Footprint.DecalRotation.Quaternion(), .001))
+		{
+			Fail(TEXT("HeavyIndicatorFootprintMismatch")); return;
+		}
 		HeavySequence = Telegraph.Sequence;
 		for (TActorIterator<ARPGPlayer> It(GetWorld()); It; ++It)
 		{
@@ -416,7 +428,7 @@ void URPGBossMapE2EProbeComponent::TickCombatPhaseClient()
 			if (Participant && Participant->GetAvatarActor() == *It) { PhaseCombatHealth.Add(*It, Health(*It)); }
 		}
 		ClientCombatPhaseStep = 1;
-		UE_LOG(LogTemp, Display, TEXT("RAIDMAP_E2E_PHASE_CLIENT_HEAVY Phase=1 BossHealth=%g Sequence=%d Radius=300 OldSequenceReplaced=1"), HP, HeavySequence);
+		UE_LOG(LogTemp, Display, TEXT("RAIDMAP_E2E_PHASE_CLIENT_HEAVY Phase=1 BossHealth=%g Sequence=%d Box=1 OldSequenceReplaced=1"), HP, HeavySequence);
 	}
 	if (ClientCombatPhaseStep >= 1) { ServerConfirmCombatPhase(1, HeavySequence); }
 	if (ClientCombatPhaseStep == 1)

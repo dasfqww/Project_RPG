@@ -13,6 +13,8 @@ class PROJECT_RPG_API URPGBossPersistentHazardAbility : public URPGBossGameplayA
 	GENERATED_BODY()
 public:
 	URPGBossPersistentHazardAbility();
+	float GetLockedRadius() const { return LockedRadius; }
+	static FRPGHitQueryShape GroundShape(float InRadius);
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Hazard") FGameplayTag ActionTag;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Hazard", meta = (ClampMin = "0.01", ClampMax = "120")) float WindupSeconds = 1.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Hazard", meta = (ClampMin = "1", ClampMax = "2500")) float Radius = 200.f;
@@ -34,6 +36,7 @@ protected:
 private:
 	FTimerHandle CastTimer;
 	FVector LockedCenter = FVector::ZeroVector;
+	float LockedRadius = 0.f;
 	int32 LockedSequence = 0;
 	TWeakObjectPtr<ARPGBossPersistentHazard> PendingHazard;
 	bool IsTargetInRange(const APawn* Source, const APawn* Target) const;

@@ -132,7 +132,13 @@ private:
 		Test->TestFalse(TEXT("Client cannot cast dash"), ASC->TryActivateAbility(Handle));
 		Test->TestFalse(TEXT("Client cannot publish dash state"), Boss->BossDashComponent->BeginDash(FRPGBossDashState()));
 		Boss->SetRoleForTest(ROLE_Authority);
+		Boss->SetActorRotation(FRotator(0., 90., 0.));
 		Test->TestTrue(TEXT("Dash cast starts"), ASC->TryActivateAbility(Handle));
+		const auto Lane = Boss->BossAIComponent->GetTelegraphState().Geometry;
+		Test->TestTrue(TEXT("Dash faces along the warning from the boss"), Lane.bEnabled &&
+			Lane.QueryTransform.GetLocation().Equals(Boss->GetActorLocation()) &&
+			Lane.QueryTransform.GetUnitAxis(EAxis::X).Equals(Boss->GetActorForwardVector(), .001) &&
+			Lane.Shape.Type == ERPGHitQueryShape::LineSweep && Lane.Shape.Length == 300.f);
 		Advance(.06f);
 		Test->TestTrue(TEXT("Windup does not move the boss"), Boss->GetActorLocation().IsNearlyZero());
 		Test->TestEqual(TEXT("Windup does not damage targets"), Second->Attributes->GetCurrentHealth(), 1000.f);
@@ -150,6 +156,10 @@ private:
 		Test->TestFalse(TEXT("Duration ends the GAS cast"), Ability->IsActive());
 		Test->TestTrue(TEXT("Completed dash leaves no velocity"), Movement->Velocity.IsNearlyZero());
 		Ability->BaseDamage.Value = 10.f; Ability->HitRadius = 70.f;
+		Restore(); ASC->TryActivateAbility(Handle); Advance(.04f);
+		Boss->SetActorLocation(FVector(0., 120., 0.), false, nullptr, ETeleportType::TeleportPhysics);
+		Advance(.14f);
+		Test->TestFalse(TEXT("Displacement cannot redirect an advertised path"), Ability->IsActive());
 		Restore(); ASC->TryActivateAbility(Handle); Advance(.04f);
 		Aim->SetActorLocation(FVector(300.f, 600.f, 0.f)); Advance(.14f);
 		Test->TestEqual(TEXT("Target movement does not retarget the telegraphed endpoint"), Boss->BossDashComponent->GetDashState().EndLocation, FVector(300.f, 0.f, 0.f));

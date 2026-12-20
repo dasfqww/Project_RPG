@@ -4,15 +4,21 @@ Back up the two raid ability BPs before -RPGApplyRaidBossAttackPresentation.
 Without the switch, validate saved content only. Existing new assets are reused,
 not overwritten. Server WindupSeconds/damage/BT/phase data remain unchanged.
 """
+import sys
+from pathlib import Path
+
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ConfigureRaidBossAreaStrike as melee
 
 ROOT = "/Game/Blueprints/Character/NPC/SwordMan"
 FOLDER = ROOT + "/Presentation"
 CUE = "/Game/GameplayCue/GC_Boss_AttackWarning"
 TAG = "GameplayCue.Boss.AttackWarning"
 ENTRIES = (
-    ("Strike", "Boss_Attack_SwingAndSlam_RM", 1.644185),
-    ("HeavyStrike", "Boss_Attack_Uppercut_RM", 2.896176),
+    ("Strike", "Boss_Attack_SwingAndSlam_RM", melee.CROSS_CUT),
+    ("HeavyStrike", "Boss_Attack_Uppercut_RM", melee.UPPERCUT),
 )
 APPLY = "-rpgapplyraidbossattackpresentation" in unreal.SystemLibrary.get_command_line().lower()
 
@@ -86,7 +92,7 @@ for name, source_name, hit_time in ENTRIES:
     tag = unreal.GameplayTag()
     if not tag.import_text('(TagName="' + TAG + '")'):
         raise RuntimeError("Native raid warning GameplayCue tag missing")
-    play_rate = hit_time / default.get_editor_property("windup_seconds")
+    play_rate = melee.montage_time(montage, hit_time) / default.get_editor_property("windup_seconds")
     if APPLY:
         ability.modify()
         default.set_editor_property("presentation_montage", montage)
