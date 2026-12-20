@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 [광촌과 숲의 모험 RPG 검토안](GWANGCHON_ADVENTURE_SLICE.md)과 [배치도](GWANGCHON_ROUTES.svg)를 작성했다. 기존 마을·필드에서 두 길을 고르는 도보 왕복과 밀가루 수레의 후속 의뢰를 제안한다. 제작 사양과 MMORPG 전환은 미확정이며 이번 변경은 문서에 한정한다.
+
 - [x] 2026-12-20 [첫 보스 경기장](PLAYER_PROGRESSION_FIRST_SLICE_V01.md) 네 면의 낙하를 차단했다. 대검 전사가 후퇴하는 동안 궁수가 재접속하는 2인 Iris 시험에서 양쪽에 파티원 두 명과 보스가 다시 보였고 전멸 후 재도전 입력으로 전투가 재개됐다.
 
 - [x] 2026-12-20 [마을·필드](REGION_TRAVEL.md) 입장과 포털 이동 때 장비를 복원하고 가방·우편을 소유자에게만 읽기 전용으로 표시한다. 궁수와 대검 전사 2인이 한 명씩 왕복하는 다섯 단계에서 장착 아이템 ID와 개인 기록을 대조했다.
@@ -93,6 +95,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| gwangchon-plan-1220 | 광촌·숲 제작 제안과 온라인 확장 검토 | Docs/GWANGCHON_ADVENTURE_SLICE.md, Docs/GWANGCHON_ROUTES.svg, 12절 본인 공지·행 | 문서·좌표·링크와 SVG 검토 완료. 게임 빌드·실행 및 임시 파일 없음 | 문서 완료. main index·ref·커밋·origin/main 본인분 순차 게시 예약, 원격 일치 시 해제 |
 | archer-online-1215 · archer-growth-1215 · archer-equipment-1215 · archer-runtime-1215 | 궁수 온라인 성장·혼합 파티와 지역 장비 복원 | Backend 성장·장비·Town, UE 직업·전투·소환·지역·UI, Config 및 계약 문서 | UE 5.9 Editor, 궁수 활성 68건·기본 62건 성공. 훈련~입문 3, 혼합 2~4인 정산·2인 재도전·재접속, 지역 2인 왕복. 임시 검사 원복, 전용 Temp 11,312,057,233바이트 휴지통 이동 | 완료. 4인 공유 입력·검증 해제, main index·ref 및 origin/main 순차 게시 후 원격 일치 시 Git 해제 |
 | rage-blade-1218 | 대검 일반·분노 검선과 폭주·강타·검풍 | Content/Effects/GreatSword 재질 9개·Niagara 3개, Player/Anim/Montage 6개, 직업 확장 문서 및 현황 본인분 | UE5.9 격리 D3D11, 몽타주 8개 알림 66개 대조·검풍 4방향·무기 열기 확인. 임시 21,444,920,399B 정리 | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
 | skill-fx-1217 | 3인 점검·팀장 통합 4직업 27기술 | 원소 주문·활·창방패 표시 UE 14경로, Content/Effects/SkillSignals/ 9개, RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md·현황 본인분 | UE5.9 격리 D3D11 비교 12장면·수정 후 51장, 제품본 자동화 29개 통과(경고 동반 6개) | 완료. 입력·검증 해제, main index·ref·커밋 및 origin/main 본인분 게시 후 원격 일치 시 Git 해제 |
