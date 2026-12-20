@@ -55,7 +55,10 @@ namespace RPGTownSeat
 				if (!Location.ContainerId.Equals(CharacterId, ESearchCase::CaseSensitive)
 					|| Location.SlotIndex >= static_cast<int32>(EEquipmentSlotType::Count)
 					|| Item.GetQuantity() != 1) return false;
-				// Reject mismatched growth slots before possession. Legacy items contribute zero.
+				// Legacy gear has no growth contribution, but still needs a matching equipment snapshot.
+				const auto& Definition = Item.GetDefinitionId();
+				if (Item.GetDefinitionVersion() != 1 && Definition.PrimaryAssetType == FPrimaryAssetType(TEXT("RPGItemDefinition"))
+					&& RPGEquipmentProgression::FindRecipe(Definition.PrimaryAssetName.ToString())) return false;
 				FRPGEquipmentProgressionContribution Contribution;
 				if (!RPGEquipmentProgression::TryCalculate(Item.GetDefinitionId(), Item.GetDefinitionVersion(),
 					static_cast<EEquipmentSlotType>(Location.SlotIndex), Item.GetState().GetEquipmentProgression(), Contribution)) return false;

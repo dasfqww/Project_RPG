@@ -105,6 +105,11 @@ internal static class TownEndpoints
             {
                 if (location.ContainerId != owner.OwnerId || location.SlotIndex >= EquipmentSlots || item.State.Quantity != 1)
                     return false;
+                // Even without a growth record, equipped items must match the installed definition.
+                if (item.DefinitionVersion != FirstSliceEquipmentDefinitions.DefinitionVersion
+                    && FirstSliceEquipmentDefinitions.TryResolve(item.DefinitionType, item.DefinitionName,
+                        FirstSliceEquipmentDefinitions.DefinitionVersion, out _))
+                    return false;
                 if (item.State.EquipmentProgression is not null
                     && (!FirstSliceEquipmentDefinitions.TryResolve(item.DefinitionType, item.DefinitionName,
                         item.DefinitionVersion, out var definition) || location.SlotIndex != definition.EquipmentSlotIndex))
