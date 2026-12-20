@@ -29,7 +29,7 @@ internal sealed class TownChannelPool : BackgroundService
 {
     internal enum Region { Town, Field, Bellmarket, Crownward }
     private const int MaximumSeatBytes = 2 * 1024 * 1024;
-    private sealed record Reservation(Guid Ticket, byte[] Digest);
+    private sealed record Reservation(Guid Ticket, byte[] Digest, bool Portal);
 
     private sealed class Worker(int port, int number, string world, Region region, string directory, Process process)
     {
@@ -73,7 +73,8 @@ internal sealed class TownChannelPool : BackgroundService
 
     public bool Enabled => options.Executable.Length > 0;
 
-    public async Task<IResult> AdmitAsync(CharacterProgressionState state, LoadItemsResponse items,
+    // Commit the reservation synchronously before TownEndpoints releases this character's read gate.
+    public Task<IResult> BeginAdmission(CharacterProgressionState state, LoadItemsResponse items,
         string steamId, string name, string world, CancellationToken ct, Region region = Region.Town)
     {
         Guid character = state.CharacterId;
@@ -85,26 +86,37 @@ internal sealed class TownChannelPool : BackgroundService
             progression = CharacterProgressionApiEndpoints.ToResponse(state), items
         }, JsonSerializerOptions.Web);
         if (seat.Length > MaximumSeatBytes)
-            return Results.Conflict(new { error = "region_snapshot_too_large" });
+            return Task.FromResult(Results.Conflict(new { error = "region_snapshot_too_large" }));
         Worker worker;
         Guid ticket;
         lock (gate)
         {
-            if (!Enabled || stopping) return Results.StatusCode(503);
+            if (!Enabled || stopping) return Task.FromResult(Results.StatusCode(503));
             Worker? existing = null;
             foreach (var candidate in workers.Where(w => w.Tickets.ContainsKey(character)))
             {
                 var current = candidate.Tickets[character].Ticket;
                 if (candidate.Ready) ReapSeat(candidate, character, current, DateTime.UtcNow);
                 if (!candidate.Tickets.ContainsKey(character)) continue;
-                if (candidate.Region != region || candidate.World != world || File.Exists(Seat(candidate, current, "active")))
-                    return Results.Conflict();
+                if (candidate.Region != region || candidate.World != world || candidate.Tickets[character].Portal
+                    || File.Exists(Seat(candidate, current, "active")))
+                    return Task.FromResult(Results.Conflict());
                 existing = candidate;
             }
             if (existing != null)
             {
                 worker = existing;
-                ticket = worker.Tickets[character].Ticket;
+                var prior = worker.Tickets[character];
+                ticket = prior.Ticket;
+                if (!SHA256.HashData(seat).AsSpan().SequenceEqual(prior.Digest))
+                {
+                    try { ticket = Reserve(worker, character, seat, replacing: prior); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        if (File.Exists(Seat(worker, prior.Ticket, "active"))) return Task.FromResult(Results.Conflict());
+                        return Task.FromResult(Results.StatusCode(503));
+                    }
+                }
             }
             else
             {
@@ -114,7 +126,7 @@ internal sealed class TownChannelPool : BackgroundService
                     var idle = workers.FirstOrDefault(w => (w.World != world || w.Region != region) && w.Ready && w.Closing == null &&
                         w.Tickets.Count == 0 && (DateTime.UtcNow - w.LastOccupied).TotalSeconds >= options.IdleSeconds);
                     if (idle != null) BeginClose(idle);
-                    return Results.StatusCode(503);
+                    return Task.FromResult(Results.StatusCode(503));
                 }
                 worker = available ?? Launch(world, region);
                 ticket = Reserve(worker, character, seat);
@@ -127,6 +139,11 @@ internal sealed class TownChannelPool : BackgroundService
                 }
             }
         }
+        return WaitForReadyAsync(worker, character, ticket, ct);
+    }
+
+    private async Task<IResult> WaitForReadyAsync(Worker worker, Guid character, Guid ticket, CancellationToken ct)
+    {
         while (true)
         {
             lock (gate)
@@ -135,7 +152,10 @@ internal sealed class TownChannelPool : BackgroundService
                     !worker.Tickets.TryGetValue(character, out var current) || current.Ticket != ticket)
                     return Results.StatusCode(503);
                 if (worker.Ready)
+                {
+                    if (!File.Exists(Seat(worker, ticket, "pending"))) return Results.Conflict();
                     return Results.Ok(new TownAdmission(worker.Number, $"{options.Address}:{worker.Port}", ticket));
+                }
             }
             await Task.Delay(250, ct);
         }
@@ -150,14 +170,48 @@ internal sealed class TownChannelPool : BackgroundService
 
     private bool CanLaunch() => workers.Count < options.MaxProcesses;
 
-    private static Guid Reserve(Worker worker, Guid character, byte[] identity)
+    private Guid Reserve(Worker worker, Guid character, byte[] identity,
+        bool portal = false, Reservation? replacing = null)
     {
-        var ticket = Guid.NewGuid();
-        worker.Tickets.Add(character, new(ticket, SHA256.HashData(identity)));
-        try { File.WriteAllBytes(Seat(worker, ticket, "pending"), identity); }
-        catch { worker.Tickets.Remove(character); throw; }
+        var next = new Reservation(Guid.NewGuid(), SHA256.HashData(identity), portal);
+        string pending = Seat(worker, next.Ticket, "pending");
+        string? retired = null;
+        bool created = false;
+        try
+        {
+            // The new ticket is private until this completes. Never overwrite bytes the game may already have read.
+            using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                stream.Write(identity);
+            }
+            if (replacing == null)
+                worker.Tickets.Add(character, next);
+            else
+            {
+                // Compete with the server's pending -> active rename. Only the winner may own this seat.
+                // A fresh tombstone name and the rename primitive avoid a link/unlink window on Unix.
+                retired = Seat(worker, next.Ticket, "retired");
+                File.Move(Seat(worker, replacing.Ticket, "pending"), retired, overwrite: true);
+                worker.Tickets[character] = next;
+            }
+        }
+        catch
+        {
+            if (created) File.Delete(pending);
+            throw;
+        }
         worker.LastOccupied = DateTime.UtcNow;
-        return ticket;
+        if (retired != null)
+        {
+            try { File.Delete(retired); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Inert file, removed with the worker directory. Do not log its ticket.
+                log.LogWarning("Deferred retired town reservation cleanup on port {Port}", worker.Port);
+            }
+        }
+        return next.Ticket;
     }
 
     private Worker Launch(string world, Region region)
@@ -344,7 +398,7 @@ internal sealed class TownChannelPool : BackgroundService
                     WriteReply(reply, "unavailable");
                     continue;
                 }
-                var nextTicket = Reserve(destination, character, identity);
+                var nextTicket = Reserve(destination, character, identity, portal: true);
                 transfer = new Transfer(request, character, destination, nextTicket);
                 source.Transfers.Add(ticket, transfer);
             }

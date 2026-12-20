@@ -11,6 +11,16 @@ internal static class TownEndpoints
     private const int MaximumItems = 500;
     private const int EquipmentSlots = 14; // EEquipmentSlotType::Count
 
+    // Serialize reads through reservation, not the channel's (potentially slow) startup.
+    // Counts include queued readers, including those that may cancel before they enter.
+    private sealed class AdmissionRead
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1);
+        public int Users;
+    }
+
+    private static readonly Dictionary<Guid, AdmissionRead> Reads = [];
+
     public static void MapTownChannels(this WebApplication app)
     {
         app.MapPost("/api/characters/{characterId:guid}/town", async (Guid characterId, string? destination, HttpContext http,
@@ -35,8 +45,18 @@ internal static class TownEndpoints
             var rosters = await repository.GetRostersAsync(principal.SteamId, ct);
             var roster = rosters.FirstOrDefault(r => r.RosterId == character.RosterId);
             if (roster == null) return Results.StatusCode(403);
+            AdmissionRead read;
+            lock (Reads)
+            {
+                if (!Reads.TryGetValue(characterId, out read!)) Reads.Add(characterId, read = new());
+                read.Users++;
+            }
+            Task<IResult> pending;
+            bool entered = false;
             try
             {
+                await read.Gate.WaitAsync(ct);
+                entered = true;
                 var state = await progression.LoadProgressionAsync(characterId, clock.GetUtcNow(), ct);
                 if (state == null || state.CharacterId != characterId)
                     return Results.Conflict(new { error = "progression_not_initialized" });
@@ -48,12 +68,26 @@ internal static class TownEndpoints
                 if (!ValidItems(owner, records))
                     return Results.Conflict(new { error = "invalid_region_items" });
                 var snapshot = new LoadItemsResponse(records.Select(ItemApiContractMapper.ToContract).ToArray());
-                return await pool.AdmitAsync(state, snapshot, principal.SteamId, character.Name, roster.WorldId, ct, region.Value);
+                ct.ThrowIfCancellationRequested();
+                pending = pool.BeginAdmission(state, snapshot, principal.SteamId, character.Name, roster.WorldId, ct, region.Value);
             }
             catch (ProgressionConflictException error)
             {
                 return Results.Conflict(new { error = error.Message });
             }
+            finally
+            {
+                if (entered) read.Gate.Release();
+                lock (Reads)
+                {
+                    if (--read.Users == 0)
+                    {
+                        Reads.Remove(characterId);
+                        read.Gate.Dispose();
+                    }
+                }
+            }
+            return await pending;
         });
     }
 
