@@ -60,6 +60,8 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 《무릎 위의 왕좌》 카르덴 하성 편 [아버지가 머리를 찧은 날](THRONE_KARDEN.md)에 뼘골의 집세와 문지기 결투, 그림자극과 메라 부녀의 첫겨울을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
+
 - [x] 2026-12-20 [첫 보스 협동 일반·고난도](COOP_ARPG_DESIGN.md)에 2~4인 개발 설정 FirstBossCoop을 추가했다. 4직업이 같은 Memory 서버에서 일반과 고난도를 차례로 클리어했다. 재로그인한 각 캐릭터의 XP 400→500→600, 12→14→15 SP, 장비와 개인 보상 재조회를 확인했다.
 
 - [x] 2026-12-20 [광촌의 얼굴 2단계](GWANGCHON_ADVENTURE_SLICE.md)에서 제빵소·운송 창고·광차 수리대와 물가 굽이를 다듬었다. 낮과 밤, 두 길 왕복, 로컬 Iris 2인 재합류를 확인했다. 수레와 창고·빵 매대는 개발용으로 지연과 복구를 전환한다.
@@ -83,6 +85,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| throne-karden-1220 | 《무릎 위의 왕좌》 카르덴 하성의 집세와 문지기 부녀 이야기 | Docs/THRONE_KARDEN.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 70개와 원고 표 19개, 본편·서쪽 바다·동부 초원 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | gc-face-1220 | 광촌의 얼굴 2단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap 및 Gwangchon/Autumn/ 86개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | 분리 5.8 저작·5.9 D3D11·Iris 2인. GC2/Temp 549,268,164 B 정리. GC2/Play 사용자 창 22747은 종료 후 자동 정리 | 제작·검증 완료. 미니맵은 기존 변경 보존, 시연 사본에만 적용. 파일·입력 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
 | pb14-shoulder | 대검 전사 어깨·기본 상의 조정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 장비창·보행 및 의상 298시점 확인. V14/Temp/ 6,930,529,007 B 정리 완료 | 입력·검증 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
 | throne-east-1220 | 《무릎 위의 왕좌》 동부 초원과 군량 수레, 마부의 후일담 | Docs/THRONE_EASTERN_STEPPE.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 39개, 표 12개 및 본편·서쪽 바다 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
