@@ -66,7 +66,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 - [x] 2026-12-20 [궁수 개발 프로필](PLAYER_PROGRESSION_FIRST_SLICE_V01.md)에 생성·장비·성장과 직업별 훈련·입문 1~3을 연결했다. [소환수 초기화](RAID_MONSTER_AI_ARCHITECTURE.md) 중 선행 화살 피해를 막았다. 로컬 Development·Memory·Iris에서 새 궁수의 입문 3 탈출, 별도 혼합 2·3·4인 첫 보스 처치와 개인 보상, 2인 재도전·재접속을 확인했다.
 
-- [x] 2026-12-20 [플레이어 외형과 장비창](ITEM_INVENTORY_PROJECTION.md)에서 Manny 호환 PlayerBaseB를 사용한다. 얼굴 B가 기본이며 A·C·D도 선택할 수 있다. 격리 UE 5.9 D3D11에서 장비창 재구성·저장·복원, Iris 2인에서 본인과 상대 얼굴 전환을 확인했다. 대검 일부 자세에는 의상 교차가 남는다.
+- [x] 2026-12-20 [플레이어 외형과 장비창](ITEM_INVENTORY_PROJECTION.md)의 PlayerBaseB에 피부·헤어·옷감·눈 재질과 720픽셀 미리보기를 적용했다. Manny 89본과 기본 B·선택 A·C·D를 유지한다. UE 5.9 D3D11에서 장비창 재구성·저장·복원, Iris 2인에서 본인과 상대 얼굴 전환을 확인했다. 의상 교차는 일반 0/51시점, 대검 38/247시점이다.
 
 - [x] 2026-12-18 [대검 전사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 일반 검선과 분노 스킬의 밝기·굵기를 구분했다. 폭주 진입과 검의 열기, 착지 균열과 적중 불꽃을 다듬고 검풍이 투사체를 따라가도록 했다.
 

@@ -6,14 +6,20 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "GameFramework/Character.h"
 #include "ImageUtils.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "PreviewScene.h"
 
 namespace
 {
+	constexpr int32 PortraitHeight = 720;
+
 	UMeshComponent* MakeMeshCopy(UMeshComponent& Source)
 	{
 		if (const auto* Skeletal = Cast<USkeletalMeshComponent>(&Source))
@@ -45,29 +51,53 @@ FRPGEquipmentPortrait::FRPGEquipmentPortrait()
 {
 	Scene = MakeUnique<FPreviewScene>(FPreviewScene::ConstructionValues()
 		.SetEditor(false).SetTransactional(false).SetCreatePhysicsScene(false)
-		.SetForceMipsResident(false).SetLightRotation(FRotator(-30.f, 155.f, 0.f))
-		.SetLightBrightness(4.f));
+		.SetForceMipsResident(false).SetLightRotation(FRotator(-32.f, 137.f, 0.f))
+		.SetLightBrightness(4.2f));
 	Scene->DirectionalLight->SetCastShadows(false);
-	auto* Fill = NewObject<UDirectionalLightComponent>(GetTransientPackage(), NAME_None, RF_Transient);
-	Fill->SetMobility(EComponentMobility::Movable);
-	Fill->SetIntensity(2.f);
-	Fill->SetLightColor(FLinearColor::White);
-	Fill->SetCastShadows(false);
-	Scene->AddComponent(Fill, FTransform(FRotator(-15.f, -120.f, 0.f)));
+	Scene->DirectionalLight->SetSpecularScale(.5f);
+	const auto AddLight = [this](FRotator Direction, float Intensity, FLinearColor Color)
+	{
+		auto* Light = NewObject<UDirectionalLightComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetIntensity(Intensity);
+		Light->SetLightColor(Color);
+		Light->SetSpecularScale(.3f);
+		Light->SetCastShadows(false);
+		Scene->AddComponent(Light, FTransform(Direction));
+	};
+	AddLight(FRotator(-10.f, -125.f, 0.f), .95f, FLinearColor::White);
+	AddLight(FRotator(-34.f, -34.f, 0.f), 3.f, FLinearColor(.65f, .82f, 1.f));
+
+	// The unlit backdrop keeps dark hair visible without adding light to the equipment.
+	Backdrop = NewObject<UStaticMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+	Backdrop->SetMobility(EComponentMobility::Movable);
+	Backdrop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Backdrop->SetGenerateOverlapEvents(false);
+	Backdrop->SetCastShadow(false);
+	Backdrop->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
+	if (UMaterialInstanceDynamic* Material = Backdrop->CreateDynamicMaterialInstance(0, GEngine->EmissiveMeshMaterial))
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(FColor(104, 118, 137)));
+	}
+	Scene->AddComponent(Backdrop, FTransform::Identity);
 
 	Target.Reset(NewObject<UTextureRenderTarget2D>(GetTransientPackage(), NAME_None, RF_Transient));
-	Target->RenderTargetFormat = RTF_RGBA8_SRGB;
+	// Keep the tone curve in linear space until Slate samples it. An 8-bit LDR pass
+	// dithers before display conversion, most visibly on the hair and dark cloth.
+	Target->RenderTargetFormat = RTF_RGBA16f;
 	Target->ClearColor = FLinearColor::Black;
-	Target->InitAutoFormat(288, 480);
+	Target->InitAutoFormat(PortraitHeight * 3 / 5, PortraitHeight);
 
 	Capture = NewObject<USceneCaptureComponent2D>(GetTransientPackage(), NAME_None, RF_Transient);
 	Capture->TextureTarget = Target.Get();
-	Capture->CaptureSource = SCS_FinalColorLDR;
+	Capture->CaptureSource = SCS_FinalToneCurveHDR;
 	Capture->ProjectionType = ECameraProjectionMode::Orthographic;
 	Capture->bCaptureEveryFrame = false;
 	Capture->bCaptureOnMovement = false;
 	Capture->ShowFlags.SetAtmosphere(false);
 	Capture->ShowFlags.SetFog(false);
+	Capture->ShowFlags.SetLocalExposure(false);
+	Capture->ShowFlags.SetAntiAliasing(true);
 	Capture->ShowFlags.SetTemporalAA(false);
 	FPostProcessSettings& Post = Capture->PostProcessSettings;
 	Post.bOverride_AutoExposureMethod = true;
@@ -75,14 +105,16 @@ FRPGEquipmentPortrait::FRPGEquipmentPortrait()
 	Post.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	Post.AutoExposureApplyPhysicalCameraExposure = false;
 	Post.bOverride_AutoExposureBias = true;
-	Post.AutoExposureBias = .35f;
+	Post.AutoExposureBias = .15f;
+	Post.bOverride_VignetteIntensity = true;
+	Post.VignetteIntensity = .60f;
 	Post.bOverride_FilmGrainIntensity = true;
 	Post.FilmGrainIntensity = 0.f;
 	// Give metallic materials neutral reflections. Matching colors make the cubemap uniform.
 	const FColor AmbientGray(160, 160, 160);
 	Post.AmbientCubemap = FImageUtils::CreateCheckerboardCubeTexture(AmbientGray, AmbientGray, 16);
 	Post.bOverride_AmbientCubemapIntensity = true;
-	Post.AmbientCubemapIntensity = 1.f;
+	Post.AmbientCubemapIntensity = .64f;
 	Scene->AddComponent(Capture, FTransform::Identity);
 }
 
@@ -167,21 +199,27 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 		}
 	}
 
-	const int32 Height = 480;
-	const int32 Width = FMath::Clamp(FMath::RoundToInt(Height * AspectRatio), 64, 480);
+	const int32 Height = PortraitHeight;
+	const int32 Width = FMath::Clamp(FMath::RoundToInt(Height * AspectRatio), 96, Height);
 	if (Target->SizeX != Width) Target->ResizeTarget(Width, Height);
 
 	const FBoxSphereBounds BodyBounds = Body->GetSkeletalMeshAsset()->GetBounds().TransformBy(
 		Body->GetComponentTransform().GetRelativeTransform(ActorFrame));
-	const FVector CameraOffset = FVector(1.f, .31f, .04f).GetSafeNormal();
+	FVector CameraOffset = FVector(1.f, .31f, .04f).GetSafeNormal();
 	Capture->OrthoWidth = 2.24f * FMath::Max(BodyBounds.BoxExtent.Z * Width / Height, BodyBounds.BoxExtent.Y);
 	FVector Aim = BodyBounds.Origin;
 	const auto* Appearance = Character.FindComponentByClass<URPGPlayerAppearance>();
 	if (Appearance && Appearance->bPreviewFace && Appearance->HasFaceControls())
 	{
-		Aim = ActorFrame.InverseTransformPosition(Body->GetSocketLocation(TEXT("head"))) + FVector(0, 0, 6);
-		Capture->OrthoWidth = FMath::Max(33.f, 51.f * Width / Height);
+		CameraOffset = FVector(1.f, -.21f, .015f).GetSafeNormal();
+		Aim = ActorFrame.InverseTransformPosition(Body->GetSocketLocation(TEXT("head"))) + FVector(0, 0, 7.5);
+		Capture->OrthoWidth = FMath::Max(29.f, 45.f * Width / Height);
 	}
+	// The 100 cm engine plane covers the taller side of this portrait target.
+	const float ViewHeight = Capture->OrthoWidth * Height / Width;
+	const FVector Center = Aim - CameraOffset * 250.f;
+	Backdrop->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(CameraOffset).ToQuat(),
+		Center, FVector(1.02f * ViewHeight / 100.f)));
 	Capture->SetWorldLocationAndRotation(Aim + 340.f * CameraOffset, (-CameraOffset).Rotation());
 	Capture->CaptureScene();
 	return Target.Get();

@@ -7,6 +7,7 @@ class ACharacter;
 class FPreviewScene;
 class UMeshComponent;
 class USceneCaptureComponent2D;
+class UStaticMeshComponent;
 class UTextureRenderTarget2D;
 
 /** Owns the local equipment window's render scene and presentation-only mesh copies. */
@@ -22,5 +23,6 @@ private:
 	TUniquePtr<FPreviewScene> Scene;
 	TStrongObjectPtr<UTextureRenderTarget2D> Target;
 	USceneCaptureComponent2D* Capture = nullptr;
+	UStaticMeshComponent* Backdrop = nullptr;
 	TMap<TWeakObjectPtr<UMeshComponent>, UMeshComponent*> MeshCopies;
 };
