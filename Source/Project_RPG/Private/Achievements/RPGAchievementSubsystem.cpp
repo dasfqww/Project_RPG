@@ -7,6 +7,7 @@
 #include "Narrative/RPGNarrativeTypes.h"
 #include "Narrative/RPGNarrativeCoordinator.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
+#include "Online/RPGOnlineLobbySubsystem.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Widgets/Layout/SBorder.h"
@@ -143,11 +144,17 @@ void URPGAchievementSubsystem::ResetView()
 
 bool URPGAchievementSubsystem::Tick(float)
 {
+    UpdateView(false);
+    return true;
+}
+
+void URPGAchievementSubsystem::UpdateView(bool bExplicit)
+{
     FString Url, Steam; FGuid Selected;
     if (!ReadOwner(Url, Steam, Selected))
     {
         if (Character.IsValid()) ResetView();
-        return true;
+        return;
     }
     if (Endpoint != Url || Account != Steam || Character != Selected)
     {
@@ -158,14 +165,23 @@ bool URPGAchievementSubsystem::Tick(float)
     }
     const double Now = FPlatformTime::Seconds();
     if (Notice && Now >= HideAt) HideNotice();
-    if (!Request && Now >= NextRead) Load();
-    return true;
+    if (Request || Now < NextRead) return;
+
+    // Character selection can immediately open the lobby. Keep a background GET out of the blocking map load.
+    ULocalPlayer* Local = GetLocalPlayer();
+    UGameInstance* Game = Local->GetGameInstance();
+    if (!Game->GetWorld()) return;
+    const auto* Lobby = Game->GetSubsystem<URPGOnlineLobbySubsystem>();
+    if (Lobby && (Lobby->IsFrontendTravelPending()
+        || (!bExplicit && Lobby->IsCharacterSelectionController(Local->GetPlayerController(Game->GetWorld())))))
+        return;
+    Load();
 }
 
 void URPGAchievementSubsystem::Refresh()
 {
     NextRead = 0;
-    Tick(0);
+    UpdateView(true);
 }
 
 void URPGAchievementSubsystem::Load()

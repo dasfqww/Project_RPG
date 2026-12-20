@@ -34,6 +34,7 @@ private:
     UFUNCTION() void OnSessionChanged(const struct FRPGDungeonSession& Session);
     UFUNCTION() void OnStoryUpdated(bool bSuccess, const FString& Error, bool bUncertain);
     bool Tick(float Delta);
+    void UpdateView(bool bExplicit);
     bool ReadOwner(FString& OutEndpoint, FString& OutAccount, FGuid& OutCharacter) const;
     bool MatchesOwner() const;
     void ResetView();
