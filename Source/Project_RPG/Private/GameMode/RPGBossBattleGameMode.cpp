@@ -18,6 +18,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Character/RPGPlayer.h"
+#include "Player/RPGPlayerState.h"
 #include "RPGGameplayTags.h"
 #include "Security/RPGDungeonGameplayAuthority.h"
 #if !UE_BUILD_SHIPPING
@@ -128,6 +129,102 @@ void ARPGBossBattleGameMode::Tick(float DeltaTime)
 	}
 }
 
+// The server destroys a disconnected player's pawn before Logout. Observe GAS while
+// the avatar is owned, and keep only this attempt's health across socket generations.
+struct ARPGBossBattleGameMode::FParticipantHealth
+{
+	FString SessionId;
+	FString SteamId;
+	FString CharacterId;
+	int64 Generation = 0;
+	float Health = 0.f;
+	TWeakObjectPtr<APawn> Avatar;
+	TWeakObjectPtr<ARPGPlayerState> PlayerState;
+
+	void OnHealthChanged(const FOnAttributeChangeData& Change)
+	{
+		const APawn* Pawn = Avatar.Get();
+		const ARPGPlayerState* State = PlayerState.Get();
+		const AController* Controller = Pawn ? Pawn->GetController() : nullptr;
+		if (State && Controller && Controller->GetPawn() == Pawn && !Pawn->IsActorBeingDestroyed()
+			&& Pawn->GetPlayerState() == State && State->GetOwner() == Controller && State->HasAuthenticatedCharacter()
+			&& Generation == State->GetBackendConnectionGeneration() && Matches(*State)
+			&& Health > 0.f && FMath::IsFinite(Change.NewValue))
+		{
+			Health = FMath::Max(0.f, Change.NewValue);
+		}
+	}
+
+	bool Matches(const ARPGPlayerState& State) const
+	{
+		return CharacterId == State.GetBackendCharacterId() && SessionId == State.GetBackendDungeonSessionId()
+			&& SteamId == State.GetAuthenticatedSteamId();
+	}
+};
+
+void ARPGBossBattleGameMode::RegisterParticipant(APlayerController& Controller, APawn& Pawn)
+{
+	const TWeakObjectPtr<APlayerController> Key(&Controller);
+	Participants.AddUnique(Key);
+	FParticipantRetryState& RetryState = ParticipantRetryStates.FindOrAdd(Key);
+	RetryState.EntryTransform = Pawn.GetActorTransform();
+	RetryState.LastPawn = &Pawn;
+
+	auto* State = Controller.GetPlayerState<ARPGPlayerState>();
+	if (!HasConfirmedDungeonAdmission(State)) return;
+	UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(&Pawn);
+	const auto Current = URPGAttributeSet::GetCurrentHealthAttribute();
+	if (!ASC || ASC->GetAvatarActor() != &Pawn || !ASC->HasAttributeSetForAttribute(Current)) return;
+
+	auto& Record = HealthByCharacter.FindOrAdd(State->GetBackendCharacterId());
+	if (Record && (!Record->Matches(*State) || Record->Generation >= State->GetBackendConnectionGeneration())) return;
+	// AddSP is weak. Replacing this record or starting another attempt retires
+	// the old avatar's listener without touching any other GAS bindings.
+	Record = MakeShared<FParticipantHealth>();
+	Record->SessionId = State->GetBackendDungeonSessionId();
+	Record->SteamId = State->GetAuthenticatedSteamId();
+	Record->CharacterId = State->GetBackendCharacterId();
+	Record->Generation = State->GetBackendConnectionGeneration();
+	Record->Avatar = &Pawn;
+	Record->PlayerState = State;
+	Record->Health = ASC->GetNumericAttribute(Current);
+	ASC->GetGameplayAttributeValueChangeDelegate(Current).AddSP(Record.ToSharedRef(), &FParticipantHealth::OnHealthChanged);
+}
+
+void ARPGBossBattleGameMode::RestartPlayer(AController* NewPlayer)
+{
+	// Let the existing admission gate and startup grants finish first. A fresh
+	// login alone never authorizes a retry, a heal, or a change of account.
+	const bool bNeedsPawn = IsValid(NewPlayer) && !NewPlayer->GetPawn();
+	Super::RestartPlayer(NewPlayer);
+	if (!bNeedsPawn || !IsValid(NewPlayer) || HealthByCharacter.IsEmpty()
+		|| (CurrentBossBattleState != EBossBattleState::InProgress && CurrentBossBattleState != EBossBattleState::Defeated)) return;
+	auto* Controller = Cast<APlayerController>(NewPlayer);
+	auto* Pawn = Cast<ARPGPlayer>(NewPlayer->GetPawn());
+	const auto* State = NewPlayer->GetPlayerState<ARPGPlayerState>();
+	if (!Controller || !IsValid(Pawn) || !HasConfirmedDungeonAdmission(State)
+		|| Pawn->GetPlayerState() != State || IsDungeonGameplayRevoked(Pawn)) return;
+	const TSharedPtr<FParticipantHealth> Previous = HealthByCharacter.FindRef(State->GetBackendCharacterId());
+	if (!Previous || !Previous->Matches(*State) || State->GetBackendConnectionGeneration() <= Previous->Generation) return;
+
+	auto* ASC = Pawn->GetAbilitySystemComponent();
+	const auto Current = URPGAttributeSet::GetCurrentHealthAttribute();
+	if (!ASC || ASC->GetAvatarActor() != Pawn || !ASC->HasAttributeSetForAttribute(Current)) return;
+	const float Health = FMath::Min(Previous->Health, ASC->GetNumericAttribute(Current));
+	if (!FMath::IsFinite(Health) || Health < 0.f) return;
+	// Even a fallen member needs the original party's server-authorized retry.
+	RegisterParticipant(*Controller, *Pawn);
+	ASC->SetNumericAttributeBase(Current, Health);
+	if (Health == 0.f && IsValid(Pawn) && IsValid(ASC) && ASC->GetAvatarActor() == Pawn)
+	{
+		if (auto* Movement = Pawn->GetCharacterMovement()) Movement->DisableMovement();
+		if (!ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death))
+		{
+			ASC->AddLooseGameplayTag(RPGGameplayTags::Shared_Status_Death);
+		}
+	}
+}
+
 void ARPGBossBattleGameMode::Logout(AController* Exiting)
 {
 	Participants.Remove(TWeakObjectPtr<APlayerController>(Cast<APlayerController>(Exiting)));
@@ -159,14 +256,14 @@ void ARPGBossBattleGameMode::RegisterLivingParticipants()
 			ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentHealthAttribute()) > 0.f &&
 			!ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death))
 		{
-			const TWeakObjectPtr<APlayerController> Key(Controller);
-			if (!Participants.Contains(Key))
+			if (!Participants.Contains(TWeakObjectPtr<APlayerController>(Controller)))
 			{
-				Participants.Add(Key);
-				FParticipantRetryState& RetryState = ParticipantRetryStates.Add(Key);
-				RetryState.EntryTransform = PlayerPawn->GetActorTransform();
+				RegisterParticipant(*Controller, *Controller->GetPawn());
 			}
-			ParticipantRetryStates.FindChecked(Key).LastPawn = Controller->GetPawn();
+			else
+			{
+				ParticipantRetryStates.FindChecked(Controller).LastPawn = Controller->GetPawn();
+			}
 		}
 	}
 }
@@ -401,6 +498,7 @@ void ARPGBossBattleGameMode::RestartBattle()
 	CurrentBossBattleState = EBossBattleState::Waiting;
 	Participants.Reset();
 	ParticipantRetryStates.Reset();
+	HealthByCharacter.Reset();
 	OnBattleStateChanged.Broadcast(CurrentBossBattleState);
 	SpawnBoss();
 }

@@ -40,6 +40,7 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void Logout(AController* Exiting) override;
+	virtual void RestartPlayer(AController* NewPlayer) override;
 
 	void SpawnBoss();
 
@@ -137,6 +138,9 @@ private:
 	TWeakObjectPtr<ARPGBossCharacter> HealthPreparedFor;
 	bool bPreparingBossHealth = false;
 	void RegisterLivingParticipants();
+	void RegisterParticipant(APlayerController& Controller, APawn& Pawn);
+	struct FParticipantHealth;
+	TMap<FString, TSharedPtr<FParticipantHealth>> HealthByCharacter;
 	bool HasLivingParticipant() const;
 	void RestoreParticipantMovement();
 	bool ResetParticipantsForRetry();
