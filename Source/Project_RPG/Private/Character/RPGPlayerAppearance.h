@@ -2,12 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "RPGPlayerAppearance.generated.h"
 
 class USkeletalMesh;
 class USkeletalMeshComponent;
 
-/** The server replicates a cosmetic index. Each local profile owns its preference on this PC. */
+/** The server publishes the class silhouette and the player's selected face. */
 UCLASS()
 class URPGPlayerAppearance final : public UActorComponent
 {
@@ -16,6 +17,7 @@ class URPGPlayerAppearance final : public UActorComponent
 public:
     URPGPlayerAppearance();
     virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutProps) const override;
     void RestoreLocalFace();
     void SelectFace(uint8 Index);
@@ -31,6 +33,15 @@ private:
 
     UPROPERTY(ReplicatedUsing=RefreshFace)
     uint8 Face = 1; // A, B (neutral), C, D
+
+    UPROPERTY(ReplicatedUsing=RefreshBuild)
+    bool bWarriorBuild = false;
+
+    UFUNCTION()
+    void HandleProgressionChanged(FGameplayTag SkillTag);
+
+    UFUNCTION()
+    void RefreshBuild();
 
     UFUNCTION()
     void RefreshFace();

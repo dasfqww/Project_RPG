@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-20 [대검 전사 체형](ITEM_INVENTORY_PROJECTION.md)을 추가했다. 기본 자세에서 어깨 높이의 폭은 58.7→68.8cm다. UE 5.9 장비창, 나머지 3직업의 기본 체형, Manny 89본과 보행 9시점, 로컬 Iris 2인 동기화를 확인했다. 기본 의상 교차는 일반 0/51시점, 대검 32/247시점이다.
 - [x] 2026-12-20 《무릎 위의 왕좌》 본편 뒤 [일곱 배의 빨랫날](THRONE_WESTERN_SEA.md)에 로센의 항로와 귀항 풍습, 등대의 불을 아래층으로 옮기는 협동 장면과 선원들의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
 - [x] 2026-12-20 [작업 지침](../AGENTS.md)과 [스킬](../Skills/project-rpg-skill-system/SKILL.md)을 줄이고 [레이드 AI](RAID_MONSTER_AI_ARCHITECTURE.md)·[연마](SKILL_AND_TRIPOD_MODULAR_ARCHITECTURE.md) 설계에서 실행 이력을 분리했다.
 - [x] 2026-12-20 [창방패 기사·원소술사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 선택·훈련·장비·전투와 [서버 성장](../Backend/CHARACTER_PROGRESSION_API.md)을 연결하고 훈련 창방패의 무기 종류를 바로잡았다. Development·Memory의 직업별 옵션과 로컬 라이선스 패키지가 필요하다. Iris 첫 보스 2인, 3인 전멸 후 재도전, 4직업 4인 피해·개인 정산을 확인했다.
@@ -75,6 +76,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pb13-warrior | 대검 전사 체형 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, RPGPlayerAppearance.h·cpp, RPGPlayerAppearanceTests.cpp와 장비 계약·현황 본인분 | 격리 UE 5.9 장비창·로컬 Iris 2인 확인. 임시 7,429,414,193 B 정리 | 완료. 입력·검증 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
 | throne-west-1220 | 《무릎 위의 왕좌》 서쪽 바다와 첫 귀항 | Docs/THRONE_WESTERN_SEA.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고 링크 24개, 표 10개와 본편 보존 확인. 문서 전용, 임시 파일 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | docs-slim-1220 | 재개 문서 단축 | AGENTS.md·로드맵·레이드 AI/스킬 연마 설계·이력·Skills/project-rpg-skill-system/ | 스킬 형식·링크·이력·조율 ID 대조 완료 | 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | gc-trail-1220 | 광촌·숲 왕복 환경 1단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap과 Gwangchon/ 에셋 17개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | UE 5.8 맵 저장·재로드, 5.9 D3D11 독립 왕복·지도와 로컬 Iris 2인 분리·재합류, 귀환 배경 보완 후 독립 왕복 확인 | 제작·검증 완료. 검증 사본 정리·입력 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제. Saved/BuildChecks/GC1220/Play/ 시연 전용 사본은 창 종료 시 자동 정리 |

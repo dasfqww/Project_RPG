@@ -1,5 +1,6 @@
 #include "Character/RPGPlayerAppearance.h"
 
+#include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/GameInstance.h"
@@ -9,6 +10,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
+#include "PlayerClass/RPGPlayerClassDefinition.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGPlayerAppearance)
 
@@ -28,6 +30,7 @@ void URPGPlayerAppearance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(URPGPlayerAppearance, Face);
+    DOREPLIFETIME(URPGPlayerAppearance, bWarriorBuild);
 }
 
 USkeletalMeshComponent* URPGPlayerAppearance::Body() const
@@ -39,6 +42,15 @@ USkeletalMeshComponent* URPGPlayerAppearance::Body() const
 void URPGPlayerAppearance::BeginPlay()
 {
     Super::BeginPlay();
+    // Skill records are owner-only. Peers only need the resulting body shape.
+    if (GetOwner()->HasAuthority())
+    {
+        if (auto* Skills = GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>())
+        {
+            Skills->OnSkillDataChanged.AddDynamic(this, &ThisClass::HandleProgressionChanged);
+            HandleProgressionChanged(FGameplayTag());
+        }
+    }
     if (GetNetMode() == NM_DedicatedServer) return;
     const auto* Mesh = Body();
     if (!Mesh || !Mesh->GetSkeletalMeshAsset() ||
@@ -51,6 +63,30 @@ void URPGPlayerAppearance::BeginPlay()
         FStreamableDelegate::CreateUObject(this, &ThisClass::InstallBody));
 }
 
+void URPGPlayerAppearance::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (auto* Skills = GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>())
+        Skills->OnSkillDataChanged.RemoveDynamic(this, &ThisClass::HandleProgressionChanged);
+    Super::EndPlay(Reason);
+}
+
+void URPGPlayerAppearance::HandleProgressionChanged(FGameplayTag SkillTag)
+{
+    if (SkillTag.IsValid()) return; // Only whole-record changes affect the class.
+    const auto* Skills = GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>();
+    const auto* Definition = Skills ? Skills->GetPlayerClassDefinition() : nullptr;
+    const bool bWarrior = Definition && Definition->ClassId == TEXT("GreatSwordWarrior");
+    if (bWarriorBuild == bWarrior) return;
+    bWarriorBuild = bWarrior;
+    RefreshBuild();
+    GetOwner()->ForceNetUpdate();
+}
+
+void URPGPlayerAppearance::RefreshBuild()
+{
+    if (HasFaceControls()) Body()->SetMorphTarget(TEXT("Body_Warrior"), bWarriorBuild ? 1.f : 0.f);
+}
+
 void URPGPlayerAppearance::InstallBody()
 {
     auto* Mesh = Body();
@@ -61,6 +97,7 @@ void URPGPlayerAppearance::InstallBody()
 
     Mesh->SetSkeletalMesh(Asset, false);
     Mesh->EmptyOverrideMaterials();
+    RefreshBuild();
     RefreshFace();
 }
 
