@@ -75,7 +75,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 - [x] 2026-12-20 [직업별 설치 확인](../Source/Project_RPG/Private/PlayerClass/RPGPlayerClassLoader.cpp)을 첫 요청까지 미룬다. 전체 설치 환경에서 대검 첫 조회의 선택 직업 패키지 검사는 150회에서 0회로 줄었다. 창방패 62회·궁수 26회·원소술사 62회는 해당 직업 최초 조회에만 수행한다. 비활성 직업 차단을 유지하고 UE 5.9 자동화 88건을 통과했다.
 
 - [x] 2026-12-20 《무릎 위의 왕좌》 동부 초원 편 [반란군 구함](THRONE_EASTERN_STEPPE.md)에 사흘벌의 말 거래와 군량의 출처, 가위새 추격전과 마부의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
-- [x] 2026-12-20 [대검 전사 체형](ITEM_INVENTORY_PROJECTION.md)을 추가하고 어깨 높이의 폭을 68.78→63.45cm로 줄였다. UE 5.9 장비창, 나머지 3직업의 기본 체형, Manny 89본과 보행 9시점을 확인했다. 기본 의상 교차는 일반 0/51시점, 대검 32/247시점으로 추가된 시점은 없다. 로컬 Iris 2인 동기화는 어깨 조정 전 확인했다.
+- [x] 2026-12-20 [대검 전사 체형](ITEM_INVENTORY_PROJECTION.md)의 위팔과 손목, 몸통·하체·기본 의상을 조정했다. 어깨 높이의 폭은 63.57cm다. UE 5.9 장비창과 Manny 89본·보행 9시점을 확인했다. 기본 의상 교차는 일반 0/51시점, 대검 32→30/247시점으로 새 교차 시점은 없다. 로컬 Iris 2인 동기화는 최초 체형 적용 때 확인했다.
 - [x] 2026-12-20 《무릎 위의 왕좌》 본편 뒤 [일곱 배의 빨랫날](THRONE_WESTERN_SEA.md)에 로센의 항로와 귀항 풍습, 등대의 불을 아래층으로 옮기는 협동 장면과 선원들의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
 - [x] 2026-12-20 [작업 지침](../AGENTS.md)과 [스킬](../Skills/project-rpg-skill-system/SKILL.md)을 줄이고 [레이드 AI](RAID_MONSTER_AI_ARCHITECTURE.md)·[연마](SKILL_AND_TRIPOD_MODULAR_ARCHITECTURE.md) 설계에서 실행 이력을 분리했다.
 - [x] 2026-12-20 [창방패 기사·원소술사](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)의 선택·훈련·장비·전투와 [서버 성장](../Backend/CHARACTER_PROGRESSION_API.md)을 연결하고 훈련 창방패의 무기 종류를 바로잡았다. Development·Memory의 직업별 옵션과 로컬 라이선스 패키지가 필요하다. Iris 첫 보스 2인, 3인 전멸 후 재도전, 4직업 4인 피해·개인 정산을 확인했다.
@@ -93,6 +93,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 |---|---|---|---|---|
 | throne-karden-1220 | 《무릎 위의 왕좌》 카르덴 하성의 집세와 문지기 부녀 이야기 | Docs/THRONE_KARDEN.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 70개와 원고 표 19개, 본편·서쪽 바다·동부 초원 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | gc-face-1220 | 광촌의 얼굴 2단계 | Content/Maps/RegionTravel/{L_Town,L_PortalTown,L_Field}.umap 및 Gwangchon/Autumn/ 86개, Docs/GWANGCHON_ADVENTURE_SLICE.md와 12절 본인분 | 분리 5.8 저작·5.9 D3D11·Iris 2인. GC2/Temp 549,268,164 B 정리. GC2/Play 사용자 창 22747은 종료 후 자동 정리 | 제작·검증 완료. 미니맵은 기존 변경 보존, 시연 사본에만 적용. 파일·입력 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
+| pb15-sculpt | 대검 전사 팔·몸통·하체 및 기본 의상 재조형 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | V15/ 조형·UE 5.9 장비창·보행·의상 298시점 검증 완료. 임시 6,931,632,650 B 정리 | 입력·검증 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중. 원격 일치 시 Git 해제 |
 | pb14-shoulder | 대검 전사 어깨·기본 상의 조정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 장비창·보행 및 의상 298시점 확인. V14/Temp/ 6,930,529,007 B 정리 완료 | 입력·검증 해제. main index/ref·커밋·origin/main 본인분 순차 게시 중, 원격 일치 시 Git 해제 |
 | throne-east-1220 | 《무릎 위의 왕좌》 동부 초원과 군량 수레, 마부의 후일담 | Docs/THRONE_EASTERN_STEPPE.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 39개, 표 12개 및 본편·서쪽 바다 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | pb13-warrior | 대검 전사 체형 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, RPGPlayerAppearance.h·cpp, RPGPlayerAppearanceTests.cpp와 장비 계약·현황 본인분 | 격리 UE 5.9 장비창·로컬 Iris 2인 확인. 임시 7,429,414,193 B 정리 | 완료. 입력·검증 해제, main index/ref·커밋·origin/main 본인분 순차 게시 후 원격 일치 시 Git 해제 |
