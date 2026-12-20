@@ -49,6 +49,12 @@
 
 `RunFirstBossDuo.py`에 `--players 3` 또는 `--players 4`를 더하면 해당 인원의 실제 클라이언트로 서버 접속과 소유자별 성장 복원, 다른 캐릭터의 비공개 성장 미복제를 검사한다. 기본값은 2명이다. 이 검사는 전투와 정산 전 단계에서 종료한다.
 
+### 첫 보스 2~4인 일반과 고난도
+
+[FirstBossCoop](../Backend/ProjectRpg.Backend/DevelopmentProfiles/FirstBossCoop.json)은 한 개발 백엔드에서 같은 첫 보스의 일반과 고난도를 선택할 수 있는 구성이다. 백엔드에 `DungeonContent__DevelopmentProfile=FirstBossCoop`, 각 개발 로비에 `-RPGDungeonProfile=FirstBossCoop -RPGDevelopmentLogin -nosteam`을 지정한다. 대기 세션 ID로 합류하려면 `-RPGAdvancedLobby`를 추가해 상세 화면에서 파티장이 만든 세션의 GUID를 입력한다. 로컬 전용 직업은 [직업별 설치와 실행 조건](RPG_ANIMATIONS_PACK_CLASS_EXPANSION.md)을 따르며 Development·Memory에서 개별 활성화한다. 두 명부터 출발할 수 있고 정원은 네 명이다. 처음에는 일반이 선택된다.
+
+일반을 마친 뒤 각자 정산을 받고 로비로 복귀한다. 일행이 고난도를 선택해 새로 모이면 서버가 파티장과 각 참가자의 일반 완료 실적을 확인한다. 아직 일반을 깨지 못한 동료가 있으면 일반으로 다시 모인다. 기존 1인·2인·3~4인 구성의 난이도 제한과 각 난이도의 전투 수치 및 개인 보상 규칙은 유지한다.
+
 ## 3. 외곽에서 처음 손을 맞추는 장면
 
 ### 교역소의 멈춘 수레

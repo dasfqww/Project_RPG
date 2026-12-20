@@ -19,11 +19,13 @@ RPGOnlineLobbyDevelopmentProfile::FSelection RPGOnlineLobbyDevelopmentProfile::R
 	if (Count == 0) return {};
 	if (Count != 1) return {false, TEXT("ambiguous_development_dungeon_profile")};
 	if (!bDevelopmentUIEnabled) return {false, TEXT("development_dungeon_profile_disabled")};
-	if (Name.Equals(TEXT("FirstBossDuo"), ESearchCase::CaseSensitive)
+	const bool bCoop = Name.Equals(TEXT("FirstBossCoop"), ESearchCase::CaseSensitive);
+	if (bCoop || Name.Equals(TEXT("FirstBossDuo"), ESearchCase::CaseSensitive)
 		|| Name.Equals(TEXT("FirstBossParty"), ESearchCase::CaseSensitive))
 	{
 		FSelection Selection;
 		Selection.bFirstBossOnly = true;
+		Selection.bAllowPartyHard = bCoop;
 		return Selection;
 	}
 	if (Name.Equals(TEXT("Intro1"), ESearchCase::CaseSensitive)) return {true, {}, true};

@@ -80,9 +80,9 @@ void URPGOnlineLobbyWidget::LoadDungeonDefinitions()
 			DungeonDefinitionsLoadError = TEXT("development_dungeon_profile_definition_mismatch");
 			return;
 		}
-		if (Profile.bFirstBossOnly)
+		if (Profile.bFirstBossOnly && !Profile.bAllowPartyHard)
 		{
-			// Narrow only this widget's creation options. ChapterOne shares the same authored asset.
+			// Limit Duo and Party on this widget only. ChapterOne and FirstBossCoop share the authored asset.
 			auto* Boss = NewObject<URPGDungeonDefinition>(this, NAME_None, RF_Transient, LoadedDungeonDefinitions[0].Get());
 			Boss->Difficulties = {ERPGGameDifficulty::Normal};
 			LoadedDungeonDefinitions[0] = Boss;
