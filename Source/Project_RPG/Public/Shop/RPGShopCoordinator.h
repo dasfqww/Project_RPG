@@ -66,6 +66,6 @@ private:
     TFunction<bool()> AssetBegin,AssetCurrent;
     TFunction<bool(const FRPGTradeAssets&)> AssetApply;
     uint64 Generation=0;
-    bool bBusy=false,bStorageBlocked=false,bUncertain=false,bEnding=false,bContextMismatch=false;
+    bool bBusy=false,bStorageBlocked=false,bSendingIntent=false,bEnding=false,bContextMismatch=false;
     double Now=0,NextAttempt=0,SnapshotAt=0;
 };

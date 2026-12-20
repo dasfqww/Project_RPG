@@ -33,12 +33,19 @@ void URPGShopSubsystem::OpenMerchant(ARPGNarrativeNPC& NPC, APlayerController& C
     auto* UI = UUIManager::Get(GetLocalPlayer());
     if (!NPC.IsShopkeeper() || !NPC.CanInteractWith(&Controller) || Controller.GetLocalPlayer() != GetLocalPlayer()
         || !UI || UI->HasUIOpen()) return;
+    // Closing and reopening can both happen between two subsystem ticks.
+    auto LeaveMerchant = [this]()
+    {
+        ActiveMerchant.Reset();
+        if (!bEnding && Coordinator) Coordinator->Tick();
+    };
+    LeaveMerchant();
     ActiveMerchant = &NPC;
     const auto Owner = GetCoordinator();
-    if (!Owner || !Owner->GetView().bAvailable) { ActiveMerchant.Reset(); return; }
+    if (!Owner || !Owner->GetView().bAvailable) { LeaveMerchant(); return; }
     auto* Panel = CreateWidget<URPGShopWidget>(&Controller);
-    if (!Panel) { ActiveMerchant.Reset(); return; }
-    Panel->OnClosed.AddWeakLambda(this, [this]() { ActiveMerchant.Reset(); });
+    if (!Panel) { LeaveMerchant(); return; }
+    Panel->OnClosed.AddWeakLambda(this, MoveTemp(LeaveMerchant));
     Panel->SetShopOwner(Owner.ToSharedRef());
     if (!UI->OpenPanel(*Panel, 150, FSimpleDelegate::CreateUObject(Panel, &URPGShopWidget::HandleEscape), ERPGPanelInput::Modal, true))
         Panel->CloseScreen();

@@ -14,13 +14,13 @@ FRPGShopCoordinator::FRPGShopCoordinator(TSharedRef<IRPGShopTransport> T,FContex
     :Transport(MoveTemp(T)),ReadContext(MoveTemp(C)),JournalRoot(MoveTemp(Root)),Clock(MoveTemp(InClock)){}
 FRPGShopCoordinator::~FRPGShopCoordinator(){Shutdown();}
 void FRPGShopCoordinator::Shutdown()
-{if(bEnding)return;bEnding=true;++Generation;Transport->Cancel();bBusy=false;SaleReview.Reset();ReviewToken.Invalidate();}
+{if(bEnding)return;bEnding=true;++Generation;Transport->Cancel();bBusy=false;bSendingIntent=false;SaleReview.Reset();ReviewToken.Invalidate();}
 void FRPGShopCoordinator::Notify(){OnViewChanged.Broadcast();}
 bool FRPGShopCoordinator::Load()
 {
     FRPGShopIntent I;const auto State=RPGShopJournal::Load(JournalRoot,Scope,I);
     bStorageBlocked=State!=ERPGShopJournal::Missing&&State!=ERPGShopJournal::Ready;
-    if(State==ERPGShopJournal::Ready){Pending=MoveTemp(I);bUncertain=true;Status=NSLOCTEXT("RPGShop","RecoveredIntent","이전 거래의 결과를 확인해 주세요.");}
+    if(State==ERPGShopJournal::Ready){Pending=MoveTemp(I);Status=NSLOCTEXT("RPGShop","RecoveredIntent","이전 거래의 결과를 확인해 주세요.");}
     if(bStorageBlocked)Status=NSLOCTEXT("RPGShop","StorageBlocked","거래 기록을 읽을 수 없습니다. 저장 상태를 확인한 뒤 다시 시도하세요.");
     return !bStorageBlocked;
 }
@@ -33,22 +33,40 @@ bool FRPGShopCoordinator::Sync()
         &&Transport->GetContext(Endpoint,Account)&&FRPGTradeIntentScope::Create(Endpoint,Account,Current.Character,TransportScope)&&Incoming==TransportScope;
     if(!Valid||(Scope.IsValid()&&!(Scope==Incoming)&&(Pending.IsSet()||bStorageBlocked)))
     {
-        if(!bContextMismatch){++Generation;Transport->Cancel();bBusy=false;Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();if(Pending)bUncertain=true;}
+        if(!bContextMismatch){++Generation;Transport->Cancel();bBusy=false;bSendingIntent=false;Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();}
         bContextMismatch=true;return false;
     }
     if(!(Scope==Incoming))
     {
-        ++Generation;Transport->Cancel();bBusy=false;Scope=Incoming;Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();Receipt.Reset();Pending.Reset();PendingName=FText::GetEmpty();NextAttempt=0;Status=FText::GetEmpty();Load();
+        ++Generation;Transport->Cancel();bBusy=false;bSendingIntent=false;Scope=Incoming;Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();Receipt.Reset();Pending.Reset();PendingName=FText::GetEmpty();NextAttempt=0;Status=FText::GetEmpty();Load();
     }
-    if((Previous.bAuthenticated&&!Current.bAuthenticated)||(Previous.HasShopAccess()&&!Current.HasShopAccess()))
-    {++Generation;Transport->Cancel();bBusy=false;SaleReview.Reset();ReviewToken.Invalidate();if(Pending)bUncertain=true;}
+    const bool LostAuth=Previous.bAuthenticated&&!Current.bAuthenticated;
+    const bool LeftVisit=Previous.HasShopAccess()
+        && (Previous.bAtMerchant!=Current.bAtMerchant||Previous.bLocalLobby!=Current.bLocalLobby);
+    if(LostAuth||LeftVisit)
+    {
+        // A quote and a sale review belong to one visit. An authenticated POST belongs to its owner.
+        Snapshot.Reset();SnapshotToken.Invalidate();SaleReview.Reset();ReviewToken.Invalidate();
+        if(LostAuth||!bSendingIntent)
+        {
+            ++Generation;Transport->Cancel();bBusy=false;bSendingIntent=false;
+            if(!bStorageBlocked)
+            {
+                if(!Pending)Status=FText::GetEmpty();
+                else if(Receipt)Status=NSLOCTEXT("RPGShop","AssetBusy","거래는 완료되었습니다. 가방 갱신을 다시 시도하세요.");
+                else Status=NSLOCTEXT("RPGShop","RecoveredIntent","이전 거래의 결과를 확인해 주세요.");
+            }
+        }
+    }
     bContextMismatch=false;return true;
 }
 void FRPGShopCoordinator::Tick()
 {
-    const bool Before=bContextMismatch;const auto BeforeScope=Scope;const bool Auth=Current.bAuthenticated;const bool Valid=Sync();
+    const bool Before=bContextMismatch;const auto BeforeScope=Scope;const bool Auth=Current.bAuthenticated;
+    const bool Merchant=Current.bAtMerchant,Lobby=Current.bLocalLobby;const bool Valid=Sync();
     if(SaleReview&&(!Valid||!Current.bEligible||Now-SnapshotAt>60)){SaleReview.Reset();ReviewToken.Invalidate();Notify();}
-    else if(Before!=bContextMismatch||!(BeforeScope==Scope)||Auth!=Current.bAuthenticated)Notify();
+    else if(Before!=bContextMismatch||!(BeforeScope==Scope)||Auth!=Current.bAuthenticated
+        ||Merchant!=Current.bAtMerchant||Lobby!=Current.bLocalLobby)Notify();
 }
 bool FRPGShopCoordinator::BlocksTransitions(){Sync();return Pending.IsSet()||bStorageBlocked;}
 bool FRPGShopCoordinator::Ready() const
@@ -100,7 +118,7 @@ bool FRPGShopCoordinator::Prepare(FRPGShopIntent I)
     PendingName=FText::GetEmpty();
     if(I.Action==TEXT("buy")){const auto* Row=Snapshot->Offers.FindByPredicate([&](const FRPGShopOffer& R){return R.OfferId==I.OfferId;});if(Row)PendingName=Row->DisplayName;}
     else{const auto* Row=Snapshot->SaleItems.FindByPredicate([&](const FRPGShopSaleItem& R){return R.ItemId==I.ItemId;});if(Row)PendingName=Row->DisplayName;}
-    Pending=MoveTemp(I);Receipt.Reset();bUncertain=false;SaleReview.Reset();ReviewToken.Invalidate();SnapshotToken.Invalidate();Notify();
+    Pending=MoveTemp(I);Receipt.Reset();SaleReview.Reset();ReviewToken.Invalidate();SnapshotToken.Invalidate();Notify();
     // A listener may close/logout/shut down here; the saved original remains recoverable.
     if(!Sync()||!Ready())return true;Dispatch(false);return true;
 }
@@ -108,27 +126,30 @@ bool FRPGShopCoordinator::ClearPending()
 {
     if(!Pending)return true;
     if(!RPGShopJournal::Clear(JournalRoot,*Pending)){bStorageBlocked=true;Status=NSLOCTEXT("RPGShop","ClearFailed","거래 결과를 확인했지만 기록 정리를 마치지 못했습니다. 저장 상태를 확인하세요.");return false;}
-    Pending.Reset();Receipt.Reset();PendingName=FText::GetEmpty();bUncertain=false;bStorageBlocked=false;return true;
+    Pending.Reset();Receipt.Reset();PendingName=FText::GetEmpty();bStorageBlocked=false;return true;
 }
 bool FRPGShopCoordinator::Dispatch(bool Recovery)
 {
     const auto KeepAlive=AsShared();if(!Sync()||!Ready()||!Pending||Receipt)return false;
-    const auto I=*Pending;bBusy=true;
+    const auto I=*Pending;bBusy=true;bSendingIntent=!Recovery;
     Status=Recovery?NSLOCTEXT("RPGShop","Checking","거래 결과를 확인하고 있습니다."):NSLOCTEXT("RPGShop","Processing","거래를 처리하고 있습니다.");
     const uint64 Ticket=++Generation;TWeakPtr<FRPGShopCoordinator> Weak=AsShared();
     auto Done=[Weak,Ticket,I](FRPGShopHttpResult R)
     {
         const auto S=Weak.Pin();if(!S||S->Generation!=Ticket||!S->Sync()||S->Generation!=Ticket||!S->Pending||!S->Pending->Same(I))return;
-        S->bBusy=false;S->Delay(R);const int32 Code=R.bCurrentPlayerContext&&R.bTransportSuccessful?R.StatusCode:0;FRPGShopReceipt Receipt;FString Error;
+        S->bSendingIntent=false;S->bBusy=false;S->Delay(R);const int32 Code=R.bCurrentPlayerContext&&R.bTransportSuccessful?R.StatusCode:0;FRPGShopReceipt Receipt;FString Error;
         if(Code==200&&RPGShopCodec::Receipt(R.Body,I,Receipt))
         {
-            S->Receipt=Receipt;S->bUncertain=false;S->Status=NSLOCTEXT("RPGShop","Committed","거래 완료 · 가방 갱신 중");S->Notify();
+            S->Receipt=Receipt;
+            S->Status=S->Current.HasShopAccess()?NSLOCTEXT("RPGShop","Committed","거래 완료 · 가방 갱신 중")
+                :NSLOCTEXT("RPGShop","AssetBusy","거래는 완료되었습니다. 가방 갱신을 다시 시도하세요.");
+            S->Notify();
             if(!S->bEnding&&S->Generation==Ticket)S->RefreshAssets();return;
         }
         // Only a stored terminal rejection for this exact command resolves an uncertain submission.
         if(Code==409&&RPGShopCodec::Rejection(R.Body,I,Error))
         {S->Status=RPGShopCodec::Error(Error);S->ClearPending();}
-        else{S->bUncertain=true;S->Status=NSLOCTEXT("RPGShop","Unknown","거래 결과가 아직 확인되지 않았습니다. 결과 확인 또는 같은 거래 다시 시도를 이용하세요.");}
+        else{S->Status=NSLOCTEXT("RPGShop","Unknown","거래 결과가 아직 확인되지 않았습니다. 결과 확인 또는 같은 거래 다시 시도를 이용하세요.");}
         S->Notify();
     };
     const bool Sent=Recovery?Transport->ReadReceipt(I,Done):Transport->SendIntent(I,Done);
@@ -166,7 +187,7 @@ bool FRPGShopCoordinator::RecheckStorage()
     if(State==ERPGShopJournal::Ready)
     {
         if(Pending&&!Pending->Same(I))return false;
-        Pending=MoveTemp(I);bStorageBlocked=false;if(!Receipt)bUncertain=true;
+        Pending=MoveTemp(I);bStorageBlocked=false;
         Status=NSLOCTEXT("RPGShop","StorageReady","거래 기록을 확인했습니다. 원래 거래 결과를 확인해 주세요.");Notify();return true;
     }
     if(State==ERPGShopJournal::Missing&&!Pending){bStorageBlocked=false;Notify();return true;}
