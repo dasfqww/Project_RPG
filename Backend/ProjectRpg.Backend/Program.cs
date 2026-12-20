@@ -98,11 +98,12 @@ var characterCreation = CharacterCreationCatalog.Standard;
 bool enableBowArcher = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalBowArcher");
 bool enableSpearShieldKnight = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalSpearShieldKnight");
 bool enableElementalist = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalElementalist");
-if (enableBowArcher || enableSpearShieldKnight || enableElementalist)
+bool enablePilgrimCleric = builder.Configuration.GetValue<bool>("CharacterCreation:EnableLocalPilgrimCleric");
+if (enableBowArcher || enableSpearShieldKnight || enableElementalist || enablePilgrimCleric)
 {
     if (!builder.Environment.IsDevelopment() || !string.Equals(storageProvider, "Memory", StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("Local class creation requires Development and Memory storage.");
-    characterCreation = CharacterCreationCatalog.SelectLocal(enableBowArcher, enableSpearShieldKnight, enableElementalist);
+    characterCreation = CharacterCreationCatalog.SelectLocal(enableBowArcher, enableSpearShieldKnight, enableElementalist, enablePilgrimCleric);
 }
 if (string.Equals(storageProvider, "Postgres", StringComparison.OrdinalIgnoreCase))
 {

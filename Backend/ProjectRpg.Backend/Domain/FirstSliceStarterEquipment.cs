@@ -12,7 +12,7 @@ public static class FirstSliceStarterEquipment
     public static IReadOnlyList<ItemRecord> CreateSpearShieldKnight(Guid characterId) =>
         Create(characterId, FirstSliceEquipmentModel.StarterSpearShield);
 
-    public static IReadOnlyList<ItemRecord> CreateElementalist(Guid characterId) =>
+    public static IReadOnlyList<ItemRecord> CreateStaffUser(Guid characterId) =>
         Create(characterId, FirstSliceEquipmentModel.StarterStaff);
 
     private static IReadOnlyList<ItemRecord> Create(Guid characterId, FirstSliceEquipmentModel weapon)

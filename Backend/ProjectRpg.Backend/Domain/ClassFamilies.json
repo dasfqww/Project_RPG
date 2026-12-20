@@ -12,7 +12,7 @@
   {
     "id": "Mage",
     "name": "마법사",
-    "jobs": ["Elementalist"]
+    "jobs": ["Elementalist", "PilgrimCleric"]
   },
   {
     "id": "Assassin",

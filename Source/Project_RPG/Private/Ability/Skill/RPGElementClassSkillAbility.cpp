@@ -77,9 +77,9 @@ bool URPGElementFusionAbility::AllowsFusion(const APawn& Source, const UAbilityS
 	const auto* State = Source.GetPlayerState<ARPGPlayerState>();
 	const auto* Skills = Source.FindComponentByClass<URPGPlayerSkillComponent>();
 	const auto* Class = Skills ? Skills->GetPlayerClassDefinition() : nullptr;
-	// Preserve the weapon-only playground where no backend class has been selected.
+	// Only the weapon playground can use fusion without an earned staff identity.
 	if ((!State || (!State->HasAuthenticatedCharacter() && !State->IsAuthenticatedIdentityRevoked()))
-		&& (!Class || Class->ClassId != TEXT("Elementalist"))) return true;
+		&& (!Class || !Class->AllowedWeaponTypes.Contains(ERPGGladiatorWeaponType::Staff))) return true;
 	const auto* Owner = Source.FindComponentByClass<URPGPlayerClassComponent>();
 	const auto* Grant = ASC.FindAbilitySpecFromClass(StaticClass());
 	return Class && Class->IdentityAbility == StaticClass() && Skills->IsClassIdentityUnlocked()

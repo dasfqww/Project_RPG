@@ -259,6 +259,9 @@ internal static class ProgressionCases
         await VerifyJob("Elementalist", "Mage", [
             "Player.Ability.Skill.Elementalist.FrostWave", "Player.Ability.Skill.Elementalist.FireZone",
             "Player.Ability.Skill.Elementalist.IceSpear"], [7, 4, 1]);
+        await VerifyJob("PilgrimCleric", "Mage", [
+            "Player.Ability.Skill.PilgrimCleric.Mercy", "Player.Ability.Skill.PilgrimCleric.GuardianBell",
+            "Player.Ability.Skill.PilgrimCleric.Judgment"], [7, 4, 1]);
         Require((await Read(bow)).SkillSlots.SequenceEqual(bowCommand.SkillSlots)
             && (await Read()).SkillSlots.SequenceEqual(slots), "Sibling loadouts changed after local class progression.");
         Console.WriteLine("CharacterProgression: creation, settlement authority/deduplication, unlocks, save ownership, SP/tripods/slots, replay, failure, cap and concurrent revision checks passed.");
@@ -315,10 +318,12 @@ internal static class ProgressionCases
 
     private static void VerifyLocalMenus()
     {
-        string[] ids = [BowArcherProgression.ClassId, SpearShieldKnightProgression.ClassId, ElementalistProgression.ClassId];
-        for (int mask = 0; mask < 8; mask++)
+        string[] ids = [BowArcherProgression.ClassId, SpearShieldKnightProgression.ClassId,
+            ElementalistProgression.ClassId, PilgrimClericProgression.ClassId];
+        for (int mask = 0; mask < (1 << ids.Length); mask++)
         {
-            var menu = CharacterCreationCatalog.SelectLocal((mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0);
+            var menu = CharacterCreationCatalog.SelectLocal((mask & 1) != 0, (mask & 2) != 0,
+                (mask & 4) != 0, (mask & 8) != 0);
             var allowed = ids.Where((_, i) => (mask & (1 << i)) != 0).Prepend(FirstSliceProgression.ClassId).ToArray();
             Require(menu.Options.Select(option => option.ClassId).SequenceEqual(allowed)
                 && menu.Resolve(null) == CharacterCreationCatalog.Default && menu.Resolve(FirstSliceProgression.LegacyClassId) is null

@@ -222,7 +222,8 @@ internal static class FirstSliceStarterCases
         {
             ("Archer", BowArcherProgression.ClassId, "GameItem.Equipment.Weapon.Bow"),
             ("Knight", SpearShieldKnightProgression.ClassId, "GameItem.Equipment.Weapon.SpearShield"),
-            ("Mage", ElementalistProgression.ClassId, "GameItem.Equipment.Weapon.Staff")
+            ("Mage", ElementalistProgression.ClassId, "GameItem.Equipment.Weapon.Staff"),
+            ("Cleric", PilgrimClericProgression.ClassId, "GameItem.Equipment.Weapon.Staff")
         })
         {
             var recipe = CharacterCreationCatalog.LocalDevelopment.Resolve(classId)
@@ -241,6 +242,7 @@ internal static class FirstSliceStarterCases
         Verify(await items.FindByOwnerAsync(new(ItemOwnerType.Character, second.CharacterId.ToString("D")), false, 100, default), second.CharacterId);
         groups.Add("archer_equipped_bow_common_armor_and_sibling_greatsword_isolation");
         groups.Add("knight_and_elementalist_starters_match_saved_class_and_survive_reload");
+        groups.Add("pilgrim_cleric_shares_staff_without_sharing_character_or_growth");
     }
 
     private static void Require(bool condition, string message)

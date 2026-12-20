@@ -530,17 +530,22 @@ UE는 요약이 없는 구형 응답도 캐릭터 신원 정보로 처리하되 
 | 헌터 · 궁수 | `CharacterCreation__EnableLocalBowArcher=true` | `BowArcher` | 후퇴 사격·연속 사격 | 관통 사격 | 올가미 덫 | 집중 조준 |
 | 전사 · 창방패 기사 | `CharacterCreation__EnableLocalSpearShieldKnight=true` | `SpearShieldKnight` | 진격 찌르기·받아치기 | 관통 연격 | 방벽 전개 | 방패 자세 |
 | 마법사 · 원소술사 | `CharacterCreation__EnableLocalElementalist=true` | `Elementalist` | 서리 파동·화염 지대 | 얼음창 | 없음 | 원소 융합 |
+| 마법사 · 순례 성직자 | `CharacterCreation__EnableLocalPilgrimCleric=true` | `PilgrimCleric` | 자비의 빛·수호의 종 | 심판의 광선 | 없음 | 동행 |
 
 생성 요청의 `classId`는 `RPGPlayerClassDefinition:<직업 키>`, 성장 조회의 `profileId`는
 `FirstSlice.<직업 키>.v1`이다. 예를 들어 창방패 기사는 `RPGPlayerClassDefinition:SpearShieldKnight`와
 `FirstSlice.SpearShieldKnight.v1`을 쓴다. 대검 전사와 같은 SP 곡선과 8칸 저장 형식을 사용한다.
 새로 습득한 스킬은 직접 편성해 저장하며 기본 공격과 고유 능력은 편성 대상에서 제외한다.
-세 개발 직업의 연마 선택지는 비어 있고 각 스킬의 `tripods`에는 `["",""]`만 허용한다.
+네 개발 직업의 연마 선택지는 비어 있고 각 스킬의 `tripods`에는 `["",""]`만 허용한다.
 
-시작 무기는 각각 `GameItem.Equipment.Weapon.Bow`, `GameItem.Equipment.Weapon.SpearShield`,
-`GameItem.Equipment.Weapon.Staff`이다. 모두 `RPGItemDefinition` 버전 1이며 창과 방패는 한 아이템이다.
+궁수는 `GameItem.Equipment.Weapon.Bow`, 창방패 기사는 `GameItem.Equipment.Weapon.SpearShield`로 시작한다.
+원소술사와 순례 성직자는 `GameItem.Equipment.Weapon.Staff`를 사용한다. 모두 `RPGItemDefinition` 버전 1이며 창과 방패는 한 아이템이다.
 생성 시 주무기 9번 칸과 공용 상의·장갑을 캐릭터 귀속 +0으로 저장한다. 시작 무기의 공격력 기여는
 단계당 3이다. 기존 캐릭터 장비와 목표 장비 제작 목록은 유지한다.
+
+[순례 성직자](../Docs/PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)는 비쿠킹 UE Development 클라이언트와 전투 서버 양쪽에서 `-RPGEnableLocalPilgrimCleric`을 켠다. 지팡이의 이동·공격 동작과 `/Game/LocalRPGAnimations/PilgrimCleric/` 직업 패키지가 필요하다. 원소술사의 생성 옵션과 스킬 패키지는 독립적이다. 훈련 후 심판의 광선은 직접 편성한다. 입문 1에서는 회피로 접근 표시 안에 들어간 뒤 자비의 빛을 시전한다. 이후 범위 연습과 입문 3 무력화에는 심판의 광선을 사용한다.
+
+직업 패키지 11개는 로컬에 보관한다. 새로 만들 때는 지팡이 동작을 설치하고 최신 게임 모듈을 빌드한 별도 프로젝트에서 `RPG_PILGRIM_AUTHOR_ROOT`를 프로젝트 절대 경로로 지정한다. 빈 `Content/LocalRPGAnimations/PilgrimCleric/`에 [UE 저작 스크립트](../Scripts/Editor/ConfigurePilgrimCleric.py)로 생성한다. 같은 스크립트를 환경 변수 없이 실행하면 기존 패키지를 읽어 검증한다.
 
 새 로비는 해당 목록에서 선택한 ID를 기존 생성 API에 함께 보낸다.
 

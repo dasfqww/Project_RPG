@@ -43,16 +43,21 @@ namespace
 		return FSoftObjectPath(ClassPackage + TEXT(".DA_Class_BowArcher"));
 	}
 
-	FSoftObjectPath FindLocalCombatClass(bool bKnight)
+	// The local animation set may serve several jobs. Loading a staff must not
+	// require the other staff user's skill assets or opt-in flag.
+	struct FLocalSkill
 	{
-		if (!LocalContentEnabled(bKnight ? TEXT("RPGEnableLocalSpearShieldKnight") : TEXT("RPGEnableLocalElementalist"),
-			bKnight ? TEXT("PROJECT_RPG_LOCAL_SPEAR_SHIELD_KNIGHT") : TEXT("PROJECT_RPG_LOCAL_ELEMENTALIST"))) return {};
+		const TCHAR* AssetName;
+		const TCHAR* Montage;
+	};
 
+	FSoftObjectPath FindLocalCombatClass(const TCHAR* Switch, const TCHAR* Environment, bool bKnight,
+		const FString& Folder, const FString& ClassAsset, TConstArrayView<FLocalSkill> Skills)
+	{
+		if (!LocalContentEnabled(Switch, Environment)) return {};
 		const FString Family = bKnight ? TEXT("SpearShield") : TEXT("Elementalist");
 		const FString Weapon = bKnight ? TEXT("SpearShield") : TEXT("Staff");
-		const FString ClassAsset = bKnight ? TEXT("DA_Class_SpearShieldKnight") : TEXT("DA_Class_Elementalist");
 		const FString Root = TEXT("/Game/LocalRPGAnimations/") + Family + TEXT("/");
-		const FString Folder = Root + TEXT("Skills/");
 		const auto HasMontage = [&Root](const FString& Group, const FString& Name)
 		{
 			return FPackageName::DoesPackageExist(Root + Group + TEXT("/AM_") + Name)
@@ -83,13 +88,11 @@ namespace
 				|| (!bKnight && !FPackageName::DoesPackageExist(Prefix + TEXT("Run_") + Direction))) return {};
 		}
 
-		static const TCHAR* const KnightSkills[] = { TEXT("Advance"), TEXT("Counter"), TEXT("Flurry"), TEXT("Barrier") };
-		static const TCHAR* const ElementSkills[] = { TEXT("FrostWave"), TEXT("FireZone"), TEXT("IceSpear") };
-		for (const TCHAR* Skill : bKnight ? MakeArrayView(KnightSkills) : MakeArrayView(ElementSkills))
+		for (const FLocalSkill& Skill : Skills)
 		{
-			if (!HasMontage(bKnight ? TEXT("Combat") : TEXT("Attack"), bKnight ? Family + Skill : FString(Skill))) return {};
+			if (!HasMontage(bKnight ? TEXT("Combat") : TEXT("Attack"), Skill.Montage)) return {};
 			for (const TCHAR* Prefix : { TEXT("DA_Skill_"), TEXT("GA_"), TEXT("DT_") })
-				if (!FPackageName::DoesPackageExist(Folder + Prefix + Family + Skill)) return {};
+				if (!FPackageName::DoesPackageExist(Folder + Prefix + Skill.AssetName)) return {};
 		}
 		return FSoftObjectPath(Folder + ClassAsset + TEXT(".") + ClassAsset);
 	}
@@ -101,6 +104,7 @@ namespace
 		static const FName BowId(TEXT("BowArcher"));
 		static const FName KnightId(TEXT("SpearShieldKnight"));
 		static const FName ElementId(TEXT("Elementalist"));
+		static const FName PilgrimId(TEXT("PilgrimCleric"));
 		if (ClassId == BowId)
 		{
 			static const FSoftObjectPath Bow = FindLocalBowArcher();
@@ -108,13 +112,40 @@ namespace
 		}
 		if (ClassId == KnightId)
 		{
-			static const FSoftObjectPath Knight = FindLocalCombatClass(true);
+			static const FLocalSkill Skills[] = {
+				{ TEXT("SpearShieldAdvance"), TEXT("SpearShieldAdvance") },
+				{ TEXT("SpearShieldCounter"), TEXT("SpearShieldCounter") },
+				{ TEXT("SpearShieldFlurry"), TEXT("SpearShieldFlurry") },
+				{ TEXT("SpearShieldBarrier"), TEXT("SpearShieldBarrier") }
+			};
+			static const FSoftObjectPath Knight = FindLocalCombatClass(TEXT("RPGEnableLocalSpearShieldKnight"),
+				TEXT("PROJECT_RPG_LOCAL_SPEAR_SHIELD_KNIGHT"), true, TEXT("/Game/LocalRPGAnimations/SpearShield/Skills/"),
+				TEXT("DA_Class_SpearShieldKnight"), Skills);
 			return &Knight;
 		}
 		if (ClassId == ElementId)
 		{
-			static const FSoftObjectPath Element = FindLocalCombatClass(false);
+			static const FLocalSkill Skills[] = {
+				{ TEXT("ElementalistFrostWave"), TEXT("FrostWave") },
+				{ TEXT("ElementalistFireZone"), TEXT("FireZone") },
+				{ TEXT("ElementalistIceSpear"), TEXT("IceSpear") }
+			};
+			static const FSoftObjectPath Element = FindLocalCombatClass(TEXT("RPGEnableLocalElementalist"),
+				TEXT("PROJECT_RPG_LOCAL_ELEMENTALIST"), false, TEXT("/Game/LocalRPGAnimations/Elementalist/Skills/"),
+				TEXT("DA_Class_Elementalist"), Skills);
 			return &Element;
+		}
+		if (ClassId == PilgrimId)
+		{
+			static const FLocalSkill Skills[] = {
+				{ TEXT("PilgrimMercy"), TEXT("FireZone") },
+				{ TEXT("PilgrimGuardianBell"), TEXT("FrostWave") },
+				{ TEXT("PilgrimJudgment"), TEXT("IceSpear") }
+			};
+			static const FSoftObjectPath Pilgrim = FindLocalCombatClass(TEXT("RPGEnableLocalPilgrimCleric"),
+				TEXT("PROJECT_RPG_LOCAL_PILGRIM_CLERIC"), false, TEXT("/Game/LocalRPGAnimations/PilgrimCleric/"),
+				TEXT("DA_Class_PilgrimCleric"), Skills);
+			return &Pilgrim;
 		}
 		return nullptr;
 	}

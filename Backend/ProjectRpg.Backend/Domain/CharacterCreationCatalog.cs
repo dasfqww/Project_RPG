@@ -92,20 +92,25 @@ public static class CharacterCreationCatalog
         FirstSliceStarterEquipment.CreateSpearShieldKnight);
     private static readonly CharacterCreationRecipe Elementalist = new(ElementalistProgression.Rules, "원소술사",
         "서리 파동으로 적을 늦추고 화염과 냉기 주문을 연계해 원소 융합을 일으킵니다.",
-        FirstSliceStarterEquipment.CreateElementalist);
+        FirstSliceStarterEquipment.CreateStaffUser);
+    private static readonly CharacterCreationRecipe PilgrimCleric = new(PilgrimClericProgression.Rules, "순례 성직자",
+        "자비의 빛으로 상처를 치유하고 수호의 종으로 곁에 있는 동료를 보호합니다. 두 주문은 적을 맞혀야 효과가 발동합니다.",
+        FirstSliceStarterEquipment.CreateStaffUser);
 
     public static CharacterCreationMenu Standard { get; } = new(StandardRecipes);
     public static CharacterCreationMenu LocalDevelopment { get; } = SelectLocal(
-        enableBowArcher: true, enableSpearShieldKnight: true, enableElementalist: true);
+        enableBowArcher: true, enableSpearShieldKnight: true, enableElementalist: true, enablePilgrimCleric: true);
     internal static IEnumerable<CharacterProgressionProfile> Profiles => LocalDevelopment.Profiles;
 
     // Hosts check Development + Memory before enabling each locally installed job.
-    public static CharacterCreationMenu SelectLocal(bool enableBowArcher, bool enableSpearShieldKnight, bool enableElementalist)
+    public static CharacterCreationMenu SelectLocal(bool enableBowArcher, bool enableSpearShieldKnight,
+        bool enableElementalist, bool enablePilgrimCleric = false)
     {
         List<CharacterCreationRecipe> selected = [.. StandardRecipes];
         if (enableBowArcher) selected.Add(BowArcher);
         if (enableSpearShieldKnight) selected.Add(SpearShieldKnight);
         if (enableElementalist) selected.Add(Elementalist);
+        if (enablePilgrimCleric) selected.Add(PilgrimCleric);
         return new CharacterCreationMenu([.. selected]);
     }
 

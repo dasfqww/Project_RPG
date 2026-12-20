@@ -102,6 +102,10 @@ bool URPGPlayerClassComponent::RoutesAbilityToClass(const UClass* AbilityClass, 
 				&& AbilityClass != URPGSpearThrustAbility::StaticClass())) return true;
 	}
 	const auto* Definition = Progression ? Progression->GetPlayerClassDefinition() : nullptr;
+	// A local staff class also owns its spell bar. The bare weapon's playground
+	// shortcuts must not grant a second class's spells when sharing this staff.
+	if (Definition && Definition->AllowedWeaponTypes.Contains(ERPGGladiatorWeaponType::Staff)
+		&& AbilityClass->IsChildOf(URPGElementSpellAbility::StaticClass())) return true;
 	return Definition && Definition->IdentityAbility.Get() == AbilityClass;
 }
 

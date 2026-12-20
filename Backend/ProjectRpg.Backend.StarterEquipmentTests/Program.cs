@@ -76,7 +76,7 @@ foreach (var option in CharacterCreationCatalog.Options)
         "Every selectable job must restore its own progression and grant equipment to the same character.");
 }
 foreach (var (job, family) in new[] { ("SpearShieldKnight", "Warrior"), ("BowArcher", "Hunter"),
-    ("Elementalist", "Mage"), ("DualBladeAssassin", "Assassin") })
+    ("Elementalist", "Mage"), ("PilgrimCleric", "Mage"), ("DualBladeAssassin", "Assassin") })
 {
     var id = $"RPGPlayerClassDefinition:{job}";
     Require(ClassFamily.Find(id)?.Id == family && !CharacterCreationCatalog.IsSupported(id),

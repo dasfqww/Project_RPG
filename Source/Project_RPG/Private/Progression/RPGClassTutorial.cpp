@@ -40,6 +40,15 @@ const FRPGClassTutorial* FRPGClassTutorial::Find(FName ClassId)
 			LOCTEXT("SpearFlurry", "관통 연격"),
 			LOCTEXT("SpearApproach", "02 접근 표시 밖에서 표시를 향해 [{0}] 진격 찌르기를 사용하세요. 1m 이상 이동해 표시 안에서 마쳐 주세요."),
 			LOCTEXT("PracticeFlurry", "관통 연격을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요.") } },
+		{ TEXT("PilgrimCleric"), {
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Attack.Light.FireBolt")), URPGFireBoltAbility::StaticClass(),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.PilgrimCleric.Mercy")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.PilgrimCleric.GuardianBell")),
+			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.PilgrimCleric.Judgment")), false,
+			LOCTEXT("PilgrimMercy", "자비의 빛"), LOCTEXT("PilgrimGuardianBell", "수호의 종"),
+			LOCTEXT("PilgrimJudgment", "심판의 광선"),
+			LOCTEXT("CastMercy", "02 접근 표시 안에서 [{0}] 자비의 빛을 시작하고 끝까지 시전하세요."),
+			LOCTEXT("PracticeJudgment", "심판의 광선을 편성·저장한 뒤 표적에 적중해 무력화를 누적하세요."), true } },
 		{ TEXT("Elementalist"), {
 			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Attack.Light.FireBolt")), URPGFireBoltAbility::StaticClass(),
 			FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.FrostWave")),
