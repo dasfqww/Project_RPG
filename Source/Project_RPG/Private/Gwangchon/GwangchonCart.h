@@ -62,6 +62,9 @@ struct FCartState
 UENUM()
 enum class ECartPair : uint8 { Free, Sent, Received, Walking };
 
+UENUM()
+enum class ECartWork : uint8 { Started, Completed, Interrupted, Hit, Relieved };
+
 USTRUCT()
 struct FCartInvite
 {
@@ -82,7 +85,7 @@ public:
     virtual bool CanApproveRidingTimedInteraction(APlayerController* PC) const override;
     virtual void Interact(APlayerController* PC) override;
     UFUNCTION(Server, Reliable) void ServerWork(APawn* Pawn, FGuid Expected);
-    UFUNCTION(Client, Reliable) void ClientWork(APawn* Pawn, float Seconds, bool Completed, bool Hit);
+    UFUNCTION(Client, Reliable) void ClientWork(APawn* Pawn, ECartWork Result);
     void UpdateWork();
     float LocalStart = -1;
     float LocalDuration = 0;
@@ -196,7 +199,7 @@ private:
     float NextSound = 0;
     int32 LastVisual = INDEX_NONE;
     void SetPhase(ECartPhase Phase, float At);
-    void Cleanup();
+    void Cleanup(ECartPhase NextPhase = ECartPhase::Normal);
     void SpawnWave();
     void UpdatePack();
     void Observe(ARPGPlayer& Player);

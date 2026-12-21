@@ -57,15 +57,6 @@ void AGwangchonCart::DressBank()
         Dress(Mesh, Bank + FVector(-72, -13, 0), .93f);
         Dress(Mesh, Bank + FVector(65, -32, 0), 1.12f);
     }
-    const FVector Stand(56710,365,15);
-    Dress(TEXT("/Game/Maps/RegionTravel/Gwangchon/SM_PackLantern.SM_PackLantern"), Stand, 1.15f);
-    Beacon = NewObject<UPointLightComponent>(this);
-    Beacon->SetWorldLocation(Stand + FVector(0,0,153));
-    Beacon->SetCastShadows(false);
-    Beacon->SetLightColor(FLinearColor(1,.43f,.09f));
-    Beacon->SetAttenuationRadius(600);
-    Beacon->SetIntensity(0);
-    Beacon->RegisterComponent();
 }
 
 // Keep the authored collision and navigation in place. Only the visible
@@ -101,6 +92,7 @@ void AGwangchonCart::AnimateWagon()
         const auto Bounds = Swing->GetStaticMesh()->GetBounds();
         const float Scale = 17.f/FMath::Max(float(Bounds.BoxExtent.Z),1.f);
         const auto Hinge = Pose.TransformPosition(FVector(74,-69,191));
+        Lamp->SetWorldLocation(Hinge + FVector(0,0,-23));
         const float Angle = (.055f + .09f*Loose)*FMath::Sin(Time*4.1f) + .18f*Bob;
         const FQuat Rotation = Pose.GetRotation()*FQuat(FVector::ForwardVector, Angle);
         Swing->SetWorldTransform(FTransform(Rotation,
@@ -116,6 +108,20 @@ void AGwangchonCart::Present()
         {
             if (It->ActorHasTag(TEXT("Freight.Delivered"))) Loaded.Add(*It);
             auto* Body = It->GetStaticMeshComponent();
+            // Rekindle the roadside lantern already on the map. A second pole
+            // here used to fill the melee camera when circling the front load.
+            if (!Beacon && Body && Body->IsVisible() && Body->GetStaticMesh() &&
+                Body->GetStaticMesh()->GetFName() == TEXT("SM_PackLantern") && It->GetDistanceTo(this) < 450)
+            {
+                Beacon = NewObject<UPointLightComponent>(this);
+                Beacon->SetupAttachment(Body);
+                Beacon->SetCastShadows(false);
+                Beacon->SetLightColor(FLinearColor(1,.43f,.09f));
+                Beacon->SetAttenuationRadius(520);
+                Beacon->SetIntensity(0);
+                Beacon->RegisterComponent();
+                Beacon->SetWorldLocation(It->GetActorLocation() + FVector(0,0,153));
+            }
             if (!Coach.IsValid() && Body && Body->GetStaticMesh() && It->GetDistanceTo(this) < 400 &&
                 Body->GetStaticMesh()->GetFName() == TEXT("SM_FlourWagon"))
             {
@@ -234,7 +240,7 @@ void AGwangchonCart::Present()
         UE_LOG(LogTemp, Display, TEXT("Freight beacon=%d"), bLastWick);
     }
     if (Gain > 0 || Changed) AnimateWagon();
-    if (Gain > 0 || bCutaway) ClearSightline();
+    ClearSightline();
     const bool Nearby = P && P->GetDistanceTo(this) < 3100;
     if (((Trouble && Gain > 0) || (Nearby && State.Phase == ECartPhase::Normal && Now() >= State.Until)) && Now() > NextSound)
     {
@@ -250,6 +256,7 @@ void AGwangchonCart::Present()
 void AGwangchonCart::RestoreWagon()
 {
     if (Forest.IsValid()) Forest->Stop();
+    if (Beacon && Beacon->GetAttachParent()) Beacon->GetAttachParent()->SetVisibility(true);
     for (auto& Body : CameraBlockers)
         if (Body.IsValid()) Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
     for (auto& Body : Originals)
@@ -263,6 +270,12 @@ void AGwangchonCart::ClearSightline()
     if (!Coach.IsValid() || !P || !PC->PlayerCameraManager) return;
     const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
     const FVector Focus = P->GetActorLocation() + FVector(0,0,38);
+    if (auto* Stand = Beacon ? Beacon->GetAttachParent() : nullptr)
+    {
+        const FBox Pole = Stand->Bounds.GetBox().ExpandBy(Stand->IsVisible() ? 5. : 15.);
+        const bool Blocked = Pole.IsInside(Eye) || FMath::LineBoxIntersection(Pole, Eye, Focus, Focus-Eye);
+        if (Stand->IsVisible() == Blocked) Stand->SetVisibility(!Blocked);
+    }
     const FBox Bounds = Coach->Bounds.GetBox().ExpandBy(bCutaway ? 13. : 3.);
     const bool Hide = Bounds.IsInside(Eye) ||
         FMath::LineBoxIntersection(Bounds, Eye, Focus, Focus-Eye);
@@ -324,6 +337,7 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
         for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() != PC || It->LocalDuration <= 0 || Time > It->LocalStart + It->LocalDuration + 2.f) continue;
+            if (It->Slot < 2 && !Danger) continue;
             const float Progress = FMath::Clamp((Time-It->LocalStart)/It->LocalDuration,0.f,1.f);
             Line(2,FString::Printf(TEXT("%s   %d%%"), *It->Prompt(), FMath::FloorToInt(Progress*100)), Gold);
             HUD->DrawRect(Mint, X, Y+89*Scale, Progress*340*Scale, 4*Scale);
@@ -374,7 +388,7 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
             Roles & uint8(ECartHelp::Damage) ? TEXT("전투") : TEXT("");
         Line(1,FString::Printf(TEXT("남은 짐 %d    습격 %d / 2    적 %d    %s"),
             2-FMath::CountBits(uint32(State.Secured)), State.Wave, State.Threats, RoleLabel), FLinearColor::White);
-        FString Hint = State.Secured == 3 ? TEXT("남은 짐승을 몰아내세요") : TEXT("수레 앞과 뒤의 포대를 묶으세요");
+        FString Hint = State.Secured == 3 ? TEXT("남은 수호자를 몰아내세요") : TEXT("수레 앞과 뒤의 포대를 묶으세요");
         for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() != PC || It->Slot >= 2 || !Available(**It)) continue;

@@ -25,6 +25,7 @@
 
 namespace
 {
+    constexpr float WorkSeconds = 2.f;
     const FVector Wagon(57200, 825, 140);
     const FVector Ledger(662, 490, 115);
     const FVector Sites[] = { FVector(57020, 506, 140), FVector(57400, 554, 140),
@@ -113,15 +114,15 @@ void AGwangchonTask::ServerWork_Implementation(APawn* Pawn, FGuid Expected)
         FRPGRidingTimedInteractionLease::HasPending(Pawn)) return;
     if (Slot == 4)
     {
-        ClientWork(Pawn, 0, true, false);
+        ClientWork(Pawn, ECartWork::Completed);
         return;
     }
     FootRevision = Riding->GetRidingState().Key.StateRevision;
     bWorking = true;
     Worker = Pawn;
-    FinishAt = GetWorld()->GetTimeSeconds() + 2;
+    FinishAt = GetWorld()->GetTimeSeconds() + WorkSeconds;
     if (Slot < 2) Cart->StartWork();
-    ClientWork(Pawn, 2, false, false);
+    ClientWork(Pawn, ECartWork::Started);
 }
 
 void AGwangchonTask::UpdateWork()
@@ -137,12 +138,12 @@ void AGwangchonTask::UpdateWork()
     const bool Hit = bInterrupted;
     bWorking = bInterrupted = false;
     Worker.Reset();
-    if (PC) ClientWork(P, 0, Valid, Hit);
+    if (PC) ClientWork(P, Valid ? ECartWork::Completed : Hit ? ECartWork::Hit : ECartWork::Interrupted);
     if (Valid) Cart->FinishWork(*this);
     else UE_LOG(LogTemp, Display, TEXT("Freight cancelled slot=%d"), Slot);
 }
 
-void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Completed, bool Hit)
+void AGwangchonTask::ClientWork_Implementation(APawn* P, ECartWork Result)
 {
     auto* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !P || PC->GetPawn() != P) return;
@@ -151,15 +152,19 @@ void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Com
         if (IsValid(Cart)) Cart->TurnPage();
         return;
     }
+    const bool Completed = Result == ECartWork::Completed;
+    const bool Relieved = Result == ECartWork::Relieved;
+    const float Seconds = Result == ECartWork::Started ? WorkSeconds : 0.f;
     LocalStart = GetWorld()->GetTimeSeconds();
     LocalDuration = Seconds;
     if (Seconds > 0) WorkingLabel = Prompt();
     if (IsValid(Cart))
     {
         Cart->NoticeUntil = Seconds > 0 ? 0 : LocalStart + 1.65f;
-        Cart->bNoticeSuccess = Completed;
+        Cart->bNoticeSuccess = Completed || Relieved;
         Cart->WorkNotice = Completed ? WorkingLabel + TEXT(" 완료") :
-            Hit ? TEXT("피격으로 중단  ·  짐승을 떼어 내세요") : TEXT("작업 중단  ·  남은 짐을 확인하세요");
+            Relieved ? TEXT("밧줄을 놓아도 됩니다  ·  운송 재개") :
+            Result == ECartWork::Hit ? TEXT("피격으로 중단  ·  수호자를 떼어 내세요") : TEXT("작업 중단  ·  다시 시도하세요");
     }
     auto* Progress = PC->FindComponentByClass<URPGInteractionProgressComponent>();
     if (!Progress) return;
@@ -239,13 +244,17 @@ void AGwangchonCart::EndPlay(EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
-void AGwangchonCart::Cleanup()
+void AGwangchonCart::Cleanup(ECartPhase NextPhase)
 {
     // The controller retains focus between taps. Keep its targets alive for
     // this connection and invalidate their attempt tokens instead of dangling focus.
     for (auto& T : Tasks) if (T.IsValid())
     {
-        if (T->bWorking) T->ClientWork(T->Worker.Get(), 0, false, false);
+        // Bank work is personal and remains valid until the round resets.
+        if (T->Slot == 2 && NextPhase != ECartPhase::Normal) continue;
+        if (T->bWorking)
+            T->ClientWork(T->Worker.Get(), T->Slot < 2 && NextPhase == ECartPhase::Restored ?
+                ECartWork::Relieved : ECartWork::Interrupted);
         T->ResetInvite();
         T->Worker.Reset();
         T->bWorking = T->bInterrupted = false;
@@ -268,7 +277,7 @@ void AGwangchonCart::Cleanup()
 void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
 {
     const ECartPhase Previous = State.Phase;
-    Cleanup();
+    Cleanup(Phase);
     State.Phase = Phase;
     if (Phase != ECartPhase::Restored)
     {
@@ -291,6 +300,7 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
         ++State.Attempt;
         for (auto& Task : Tasks) if (Task.IsValid())
         {
+            if (Task->Slot >= 2) continue;
             Task->Key = FGuid::NewGuid();
             Task->Attempt = State.Attempt;
             Task->ForceNetUpdate();
