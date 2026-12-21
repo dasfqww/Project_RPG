@@ -84,6 +84,8 @@ builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<LobbyChat>();
 builder.Services.AddSingleton<TownChannelPool>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TownChannelPool>());
+builder.Services.AddSingleton<FreightStore>();
+builder.Services.AddHostedService<TownChannelPool.FreightRelay>();
 builder.Services.AddSingleton<AccessTokenService>();
 builder.Services.AddSingleton<ApiRateLimiter>();
 builder.Services.AddScoped<BearerAuthenticator>();

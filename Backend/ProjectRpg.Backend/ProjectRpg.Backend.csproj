@@ -67,4 +67,8 @@
     <Content Include="../Database/Migrations/0018_roster_achievements.sql" Link="Database/Migrations/0018_roster_achievements.sql"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="../Database/Migrations/0019_world_freight.sql" Link="Database/Migrations/0019_world_freight.sql"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
