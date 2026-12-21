@@ -21,6 +21,8 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "UObject/ConstructorHelpers.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
@@ -34,6 +36,11 @@ URPGCombatControlComponent::URPGCombatControlComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	PrimaryComponentTick.TickInterval = .05f;
+	// Cook the two death-only assets without adding collision to living Gruntlings.
+	static ConstructorHelpers::FObjectFinder<UPhysicsAsset> Guardian(TEXT("/Game/Characters/NPC/Gruntling/PA_Gruntling_Guardian.PA_Gruntling_Guardian"));
+	static ConstructorHelpers::FObjectFinder<UPhysicsAsset> Glacer(TEXT("/Game/Characters/NPC/Gruntling/PA_Gruntling_Glacer.PA_Gruntling_Glacer"));
+	GuardianDeathPhysics = Guardian.Object;
+	GlacerDeathPhysics = Glacer.Object;
 	StunVisual = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Effects/Packs/RPGEffects/ParticlesNiagara/StatusEffects/Stun/NS_Status_Stun.NS_Status_Stun")));
 }
 
@@ -44,6 +51,7 @@ void URPGCombatControlComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProp
 	DOREPLIFETIME(ThisClass, StaggerState);
 	DOREPLIFETIME(ThisClass, KnockbackState);
 	DOREPLIFETIME(ThisClass, AirborneState);
+	DOREPLIFETIME(ThisClass, AirborneDeath);
 	DOREPLIFETIME(ThisClass, SlowState);
 	DOREPLIFETIME(ThisClass, BurnState);
 	DOREPLIFETIME(ThisClass, BleedPulse);
@@ -58,6 +66,7 @@ void URPGCombatControlComponent::BeginPlay()
 			FStreamableDelegate::CreateUObject(this, &ThisClass::UpdateVisual));
 	}
 	if (auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner())) InitializeWithAbilitySystem(*ASC);
+	if (AirborneDeath.ExecutionId) OnRep_AirborneDeath();
 }
 
 bool URPGCombatControlComponent::IsLivingAvatar(const AActor* Actor) const
@@ -98,6 +107,7 @@ void URPGCombatControlComponent::InitializeWithAbilitySystem(UAbilitySystemCompo
 		|| UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner()) != &ASC) return;
 	if (BoundASC.Get() != &ASC)
 	{
+		if (BoundASC.IsValid()) ResetAirborneDeath();
 		++LifetimeEpoch;
 		IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::Revoked);
 		if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
@@ -327,6 +337,7 @@ void URPGCombatControlComponent::ClearOwnedStuns()
 
 void URPGCombatControlComponent::ResetForAvatarReuse()
 {
+	ResetAirborneDeath();
 	++LifetimeEpoch;
 	IRPGClassSkillPolicy::NotifyCombatContextChanged(GetOwner(), ERPGClassCombatChange::Revoked);
 	if (auto* Shield = GetOwner()->FindComponentByClass<URPGShieldComponent>()) Shield->ClearShields();
@@ -499,6 +510,7 @@ void URPGCombatControlComponent::TickComponent(float DeltaTime, ELevelTick Type,
 void URPGCombatControlComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
 	bEnding = true;
+	ResetAirborneDeath();
 	if (StunVisualLoadHandle)
 	{
 		StunVisualLoadHandle->CancelHandle();

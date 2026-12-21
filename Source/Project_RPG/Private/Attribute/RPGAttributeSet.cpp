@@ -4,6 +4,7 @@
 #include "Progression/RPGIntroOpportunity.h"
 #include "Item/Loot/RPGLootSourceComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
+#include "Component/Combat/RPGCombatControlComponent.h"
 #include "Riding/RPGRidingDamageScope.h"
 #include "AI/RPGBossAIComponent.h"
 #include "GameplayEffectExtension.h"
@@ -237,6 +238,11 @@ void URPGAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbac
 		const float HealthDamage = Shield ? Shield->AbsorbDamage(takeDamage, DamageContext.GetHitResult(), DamageContext.GetEffectCauser()) : static_cast<float>(takeDamage);
 		const float NewCurrentHealth = FMath::Clamp(prevHealth - HealthDamage, 0.f, GetMaxHealth());
 
+		// Health and tag delegates can tear down the launch before the death ability runs.
+		auto* DyingNPC = prevHealth > 0.f && NewCurrentHealth == 0.f
+			? Cast<ARPGNonPlayerCharacter>(Data.Target.GetAvatarActor()) : nullptr;
+		auto* DeathControl = IsValid(DyingNPC) && DyingNPC->HasAuthority() ? DyingNPC->GetCombatControlComponent() : nullptr;
+		const FRPGAirborneDeath Flight = DeathControl ? DeathControl->CaptureAirborneDeath(DamageContext) : FRPGAirborneDeath{};
 		SetCurrentHealth(NewCurrentHealth);
 	
 		if (auto* Opportunity = Cast<ARPGIntroOpportunityTarget>(Data.Target.GetAvatarActor()))
@@ -295,6 +301,11 @@ void URPGAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbac
 				if (!Data.Target.HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death))
 				{
 					Data.Target.AddLooseGameplayTag(RPGGameplayTags::Shared_Status_Death, 1, EGameplayTagReplicationState::TagOnly);
+				}
+				if (Flight.ExecutionId && Avatar == DyingNPC && IsValid(DeathControl) && GetCurrentHealth() == 0.f
+					&& Data.Target.GetAvatarActor() == Avatar && Data.Target.HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death))
+				{
+					DeathControl->PublishAirborneDeath(Flight);
 				}
 			}
 			else

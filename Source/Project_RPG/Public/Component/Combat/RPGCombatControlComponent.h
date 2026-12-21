@@ -31,6 +31,18 @@ struct FStreamableHandle;
 struct FRPGMontageImmunityRuntime;
 struct FOnAttributeChangeData;
 struct FGameplayEffectRemovalInfo;
+struct FRPGAirborneDeathPlayback;
+class UPhysicsAsset;
+
+/** Survives removal of the airborne effects and can arrive independently of the death tag. */
+USTRUCT()
+struct FRPGAirborneDeath
+{
+	GENERATED_BODY()
+
+	UPROPERTY() uint32 ExecutionId = 0;
+	UPROPERTY() FVector_NetQuantize10 Velocity = FVector::ZeroVector;
+};
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRPGOnStunStateChanged, const FRPGStunPresentationState&, State);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRPGOnKnockbackStateChanged, const FRPGKnockbackState&, State);
@@ -275,6 +287,16 @@ private:
 	FRPGKnockbackState KnockbackState;
 	UPROPERTY(ReplicatedUsing=OnRep_AirborneState)
 	FRPGAirborneState AirborneState;
+	UPROPERTY(ReplicatedUsing=OnRep_AirborneDeath)
+	FRPGAirborneDeath AirborneDeath;
+	UPROPERTY() TObjectPtr<UPhysicsAsset> GuardianDeathPhysics;
+	UPROPERTY() TObjectPtr<UPhysicsAsset> GlacerDeathPhysics;
+	TSharedPtr<FRPGAirborneDeathPlayback> AirborneDeathPlayback;
+	friend class URPGAttributeSet;
+	FRPGAirborneDeath CaptureAirborneDeath(const FGameplayEffectContextHandle& Context) const;
+	void PublishAirborneDeath(const FRPGAirborneDeath& Death);
+	void ResetAirborneDeath();
+	UFUNCTION() void OnRep_AirborneDeath();
 	FActiveGameplayEffectHandle OwnedAirborneSequence, OwnedAirbornePhase;
 	FDelegateHandle AirborneTagHandle;
 	FGuid AirborneMovementAuthorization;
