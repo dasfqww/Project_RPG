@@ -138,7 +138,7 @@ void URPGBossGrabAbility::Catch(uint64 Serial)
 	PreviousProfile = Receiver->GetReceiverProfile();
 	auto Profile = PreviousProfile;
 	Profile.bEnabled = true;
-	Profile.StaggerThreshold = 20.f;
+	Profile.StaggerThreshold = RescueStagger;
 	Profile.PartBreakThreshold = 0;
 	Meter = Receiver;
 	MeterGeneration = Receiver->GetContributionState().Generation + 1;
@@ -147,6 +147,32 @@ void URPGBossGrabAbility::Catch(uint64 Serial)
 	if (!IsActive() || GetBossExecutionSerial() != Serial) return;
 	Receiver->OnContributionChanged.AddUniqueDynamic(this, &ThisClass::OnContribution);
 	GetWorld()->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateUObject(this, &ThisClass::CheckHold, Serial), .033f, true);
+}
+
+URPGCombatContributionComponent* URPGBossGrabAbility::FindRescueMeter(APawn* Rescuer, APawn* Target)
+{
+	if (!IsValid(Rescuer) || !IsValid(Target) || !Target->HasAuthority() || !Rescuer->HasAuthority()
+		|| Target->GetWorld() != Rescuer->GetWorld() || !Target->GetWorld()) return nullptr;
+	auto* Receiver = Target->FindComponentByClass<URPGCombatContributionComponent>();
+	if (!IsValid(Receiver) || !Receiver->GetReceiverProfile().bEnabled) return nullptr;
+	const auto* Threats = Target->FindComponentByClass<URPGBossThreatComponent>();
+	const auto* ASC = Target->FindComponentByClass<UAbilitySystemComponent>();
+	if (!Threats || !ASC || ASC->GetAvatarActor() != Target) return nullptr;
+	for (const auto& Spec : ASC->GetActivatableAbilities())
+	{
+		if (!Spec.IsActive()) continue;
+		const auto* Grab = Cast<URPGBossGrabAbility>(Spec.GetPrimaryInstance());
+		if (!Grab || !Grab->IsBossExecutionValid() || Grab->bRescued || Grab->bSlamming
+			|| Grab->Meter.Get() != Receiver || Grab->MeterGeneration != Receiver->GetContributionState().Generation) continue;
+		const auto* Capture = Grab->Hold.Get();
+		auto* Victim = Capture ? Cast<APawn>(Capture->GetOwner()) : nullptr;
+		if (IsValid(Victim) && Victim != Rescuer && Capture->IsHeld() && Capture->GetState().Boss == Target
+			&& Capture->GetState().Sequence == Grab->HoldSequence && Victim->GetAttachParentActor() == Target
+			&& Grab->VictimController.IsValid() && Victim->GetController() == Grab->VictimController.Get()
+			&& Target->GetWorld()->GetTimeSeconds() < Capture->GetState().Deadline && Threats->GetThreatForTarget(Victim) > 0)
+			return Receiver;
+	}
+	return nullptr;
 }
 
 void URPGBossGrabAbility::OnContribution(FRPGCombatContributionState State)

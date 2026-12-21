@@ -37,6 +37,8 @@ protected:
 
 private:
 	friend class ARPGElementSpell;
+	void ConfirmIceSpearRescue(APawn* Source, APawn* Target, uint64 Serial, const struct FRPGApprovedHitContext& Lifetime,
+		class URPGCombatContributionComponent* Receiver, uint32 Generation);
 	// Only the authored notify or the verified spell actor supplies hits.
 	virtual void HandleApplyDamage(const FGameplayEventData&) override final {}
 	virtual void HandleApplyAOEDamage(const FGameplayEventData&) override final {}

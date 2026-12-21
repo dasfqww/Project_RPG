@@ -1,5 +1,6 @@
 #include "Ability/Skill/RPGBowPiercingShotAbility.h"
 
+#include "Ability/RPGBossGrabAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
@@ -183,23 +184,24 @@ bool URPGBowPiercingShotAbility::ApplyPiercingHit(ARPGBowPiercingArrowProjectile
 	const auto Profile = ActiveSkillSpec.SecurityProfile;
 	const float Damage = ActiveSkillSpec.ScaleHitDamage(ActiveSkillSpec.BaseDamage, CommittedClassDamageMultiplier);
 	if (!FMath::IsFinite(Damage) || Damage <= 0.f || Damage > Profile.MaximumDamagePerHit) return false;
-	// Only the current rescue practice target opts into this exercise. Damage callbacks
-	// can reset a receiver or retire the cast, so capture their identities before the hit.
+	// Damage callbacks can reset the practice target or end a grab.
 	const auto* Practice = Target->IsA<ARPGIntroRescuePawn>() && ActiveSkillSpec.SkillTag == TAG_BowPiercingShot
 		? Target->GetWorld()->GetAuthGameMode<ARPGIntroRescueGameMode>() : nullptr;
 	const float Stagger = Practice ? Practice->GetPiercingPracticeStagger(Pawn, Target) : 0.f;
-	const TWeakObjectPtr<URPGCombatContributionComponent> Receiver = Stagger > 0.f
-		? Target->FindComponentByClass<URPGCombatContributionComponent>() : nullptr;
+	const TWeakObjectPtr<URPGCombatContributionComponent> Receiver = Practice
+		? (Stagger > 0.f ? Target->FindComponentByClass<URPGCombatContributionComponent>() : nullptr)
+		: (ActiveSkillSpec.SkillTag == TAG_BowPiercingShot ? URPGBossGrabAbility::FindRescueMeter(Pawn, Target) : nullptr);
 	const uint32 Generation = Receiver.IsValid() ? Receiver->GetContributionState().Generation : 0;
 	const FRPGApprovedHitContext Lifetime = Receiver.IsValid() ? FRPGApprovedHitContext(Pawn, Target) : FRPGApprovedHitContext();
 	++ServerAppliedHitCount;
 	FText Error;
 	if (!ApplySkillDamageToServerHit(Pawn, Hit, DamageEffectClass, Damage, FGameplayTag(), Profile, Error)) return false;
-	if (Receiver.IsValid() && Serial == SkillDamageActivationSerial && HasCurrentCast() && IsValid(Practice)
-		&& Practice->GetPiercingPracticeStagger(Pawn, Target) == Stagger)
+	if (Receiver.IsValid() && Serial == SkillDamageActivationSerial && HasCurrentCast()
+		&& (Practice ? IsValid(Practice) && Practice->GetPiercingPracticeStagger(Pawn, Target) == Stagger
+		             : URPGBossGrabAbility::FindRescueMeter(Pawn, Target) == Receiver.Get()))
 	{
 		FRPGCombatContributionAmounts Contribution;
-		Contribution.Stagger = Stagger;
+		Contribution.Stagger = Practice ? Stagger : URPGBossGrabAbility::RescueStagger;
 		Receiver->AcceptApprovedSkillHit(*this, Serial, Generation, Pawn, Lifetime, Contribution);
 	}
 	if (IsActive() && Serial == SkillDamageActivationSerial && !bClassHitNotified)

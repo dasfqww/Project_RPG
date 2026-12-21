@@ -166,22 +166,38 @@ void URPGBossGameplayAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 
 bool URPGBossGameplayAbility::LockBossAttackFrame(FTransform& OutFrame)
 {
-	if (!IsBossExecutionValid() || !ExecutionTarget.IsValid()) return false;
+	if (!IsBossExecutionValid()) return false;
+	// A grab aims at the current threat, then resolves the actual victim from
+	// the frozen blade query. A rescue hit may change threat during the hold.
+	const TWeakObjectPtr<APawn> Aim = bRequiresTargetThisExecution
+		? ExecutionTarget.Get() : Threat->GetCurrentTarget();
+	if (!Aim.IsValid()) return false;
+	const TWeakObjectPtr<AController> AimController = Aim->GetController();
+	if (!AimController.IsValid()) return false;
 	const uint64 Serial = ExecutionSerial;
+	const auto CanLock = [this, Serial, Aim, AimController]()
+	{
+		if (Serial != ExecutionSerial || !IsBossExecutionValid()) return false;
+		if (bRequiresTargetThisExecution) return true; // Already checked by IsBossExecutionValid.
+		return Aim.IsValid() && AimController.IsValid() && Aim->GetController() == AimController.Get()
+			&& Threat->GetCurrentTarget() == Aim.Get();
+	};
 	APawn* Source = BossPawn.Get();
 	if (AAIController* AI = Cast<AAIController>(BossController.Get())) AI->StopMovement();
 	// Aborting a path can synchronously cancel the BT task.
-	if (Serial != ExecutionSerial || !IsBossExecutionValid()) return false;
+	if (!CanLock()) return false;
 	if (UPawnMovementComponent* Move = Source->GetMovementComponent()) Move->StopMovementImmediately();
+	if (!CanLock()) return false;
 
 	const FVector Origin = Source->GetActorLocation();
-	const FVector Delta = ExecutionTarget->GetActorLocation() - Origin;
+	const FVector Delta = Aim->GetActorLocation() - Origin;
 	if (Origin.ContainsNaN() || Delta.ContainsNaN()) return false;
 	const FRotator Facing(0., Delta.SizeSquared2D() < UE_SMALL_NUMBER
 		? Source->GetActorRotation().Yaw : Delta.Rotation().Yaw, 0.);
 	BossController->SetControlRotation(Facing);
+	if (!CanLock()) return false;
 	Source->SetActorRotation(Facing);
-	if (Serial != ExecutionSerial || !IsBossExecutionValid()) return false;
+	if (!CanLock()) return false;
 	Source->ForceNetUpdate();
 	OutFrame = FTransform(Facing, Origin);
 	return true;

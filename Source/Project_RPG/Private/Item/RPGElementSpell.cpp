@@ -2,6 +2,7 @@
 #include "Progression/RPGIntroRescue.h"
 
 #include "Ability/Player/RPGFireBoltAbility.h"
+#include "Ability/RPGBossGrabAbility.h"
 #include "Ability/Skill/RPGElementClassSkillAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
@@ -9,6 +10,7 @@
 #include "AI/RPGBossThreatComponent.h"
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatControlComponent.h"
+#include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -260,6 +262,10 @@ void ARPGElementSpell::ApplyHit(APawn& Source, const FHitResult& Hit)
 	auto* Threat = Target->FindComponentByClass<URPGBossThreatComponent>();
 	if (Threat || Boss)
 	{
+		const TWeakObjectPtr<URPGCombatContributionComponent> Rescue = Spell == ERPGElementSpell::IceSpear
+			&& Origin.ClassGrant.IsValid() && Origin.ClassActivation != 0
+			? URPGBossGrabAbility::FindRescueMeter(&Source, Target) : nullptr;
+		const uint32 Generation = Rescue.IsValid() ? Rescue->GetContributionState().Generation : 0;
 		const auto* Encounter = Origin.Encounters.Find(Threat);
 		float HealthDamage = 0.f;
 		bool bThreatAdded = false;
@@ -267,6 +273,14 @@ void ARPGElementSpell::ApplyHit(APawn& Source, const FHitResult& Hit)
 			|| !Threat->ApplyDamageFromServerHit(&Source, Hit, Spec, *Encounter, Limits, HealthDamage, bThreatAdded)
 			|| !IsValid(Boss) || Boss->GetBossState().EncounterId != *Encounter
 			|| Boss->GetBossState().EncounterState != ERPGBossEncounterState::InCombat) return;
+		// The spell has already applied its only hit. Credit only its original learned cast.
+		if (Rescue.IsValid() && HealthDamage > 0.f && Life.IsCurrent(&Source, Target) && Origin.IsCurrent(&Source))
+		{
+			auto* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(&Source);
+			const auto* Grant = ASC ? ASC->FindAbilitySpecFromHandle(Origin.ClassGrant) : nullptr;
+			if (auto* Skill = Grant ? Cast<URPGElementClassSkillAbility>(Grant->GetPrimaryInstance()) : nullptr)
+				Skill->ConfirmIceSpearRescue(&Source, Target, Origin.ClassActivation, Life, Rescue.Get(), Generation);
+		}
 	}
 	else if (!URPGAbilityFunctionLibrary::ApplyGameplayEffectSpecHandleToServerHit(&Source, Hit, Spec, Limits))
 		return;

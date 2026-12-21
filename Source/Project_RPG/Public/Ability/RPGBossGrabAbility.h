@@ -16,6 +16,9 @@ class PROJECT_RPG_API URPGBossGrabAbility : public URPGBossGameplayAbility
 	GENERATED_BODY()
 public:
 	URPGBossGrabAbility();
+	/** Live server-side rescue only. Callers must pin the meter generation across damage callbacks. */
+	static URPGCombatContributionComponent* FindRescueMeter(APawn* Rescuer, APawn* Target);
+	static constexpr float RescueStagger = 20.f;
 protected:
 	virtual bool RequiresExecutionTarget() const override { return false; }
 	virtual bool CanActivateAbility(FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* Info,

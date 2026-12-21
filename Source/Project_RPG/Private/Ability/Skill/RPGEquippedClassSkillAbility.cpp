@@ -1,5 +1,6 @@
 #include "Ability/Skill/RPGEquippedClassSkillAbility.h"
 
+#include "Ability/RPGBossGrabAbility.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
@@ -156,6 +157,17 @@ void URPGEquippedClassSkillAbility::EndAbility(FGameplayAbilitySpecHandle Handle
 	Super::EndAbility(Handle, Info, Activation, bReplicateEnd, bCancelled);
 }
 
+void URPGEquippedClassSkillAbility::ConfirmIceSpearRescue(APawn* Source, APawn* Target, uint64 Serial,
+	const FRPGApprovedHitContext& Lifetime, URPGCombatContributionComponent* Receiver, uint32 Generation)
+{
+	if (!IsValid(Receiver) || !IsClassCastCurrent() || GetClassCaster() != Source || Serial != SkillDamageActivationSerial
+		|| GetCastSkillTag() != FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.IceSpear"))
+		|| URPGBossGrabAbility::FindRescueMeter(Source, Target) != Receiver) return;
+	FRPGCombatContributionAmounts Contribution;
+	Contribution.Stagger = URPGBossGrabAbility::RescueStagger;
+	Receiver->AcceptApprovedSkillHit(*this, Serial, Generation, Source, Lifetime, Contribution);
+}
+
 bool URPGEquippedClassSkillAbility::ApplyClassStrike(const FHitResult& Hit, float BaseDamage)
 {
 	auto* Pawn = GetClassCaster();
@@ -169,26 +181,27 @@ bool URPGEquippedClassSkillAbility::ApplyClassStrike(const FHitResult& Hit, floa
 	const auto* TargetASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Target);
 	if (!TargetASC || TargetASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Invincible)) return false;
 
-	// Only a verified hit on this attempt's practice target can grant stagger.
-	// The receiver keys repeated hits (including both flurry strikes) by activation.
+	// Pin the receiver before damage. Both flurry strikes share one activation.
 	const bool bContributes = ActiveSkillSpec.SkillTag == TAG_FlurrySkill
 		|| ActiveSkillSpec.SkillTag == FGameplayTag::RequestGameplayTag(TEXT("Player.Ability.Skill.Elementalist.IceSpear"));
 	const auto* Practice = bContributes && Target->IsA<ARPGIntroRescuePawn>()
 		? Target->GetWorld()->GetAuthGameMode<ARPGIntroRescueGameMode>() : nullptr;
 	const float Stagger = Practice ? Practice->GetPiercingPracticeStagger(Pawn, Target) : 0.f;
-	const TWeakObjectPtr<URPGCombatContributionComponent> Receiver = Stagger > 0.f
-		? Target->FindComponentByClass<URPGCombatContributionComponent>() : nullptr;
+	const TWeakObjectPtr<URPGCombatContributionComponent> Receiver = Practice
+		? (Stagger > 0.f ? Target->FindComponentByClass<URPGCombatContributionComponent>() : nullptr)
+		: (ActiveSkillSpec.SkillTag == TAG_FlurrySkill ? URPGBossGrabAbility::FindRescueMeter(Pawn, Target) : nullptr);
 	const uint32 Generation = Receiver.IsValid() ? Receiver->GetContributionState().Generation : 0;
 	const FRPGApprovedHitContext Lifetime = Receiver.IsValid() ? FRPGApprovedHitContext(Pawn, Target) : FRPGApprovedHitContext();
 
 	++ServerAppliedHitCount;
 	FText Error;
 	if (!ApplySkillDamageToServerHit(Pawn, Hit, DamageEffectClass, Damage, FGameplayTag(), Profile, Error)) return false;
-	if (Receiver.IsValid() && Serial == SkillDamageActivationSerial && IsClassCastCurrent() && IsValid(Practice)
-		&& Practice->GetPiercingPracticeStagger(Pawn, Target) == Stagger)
+	if (Receiver.IsValid() && Serial == SkillDamageActivationSerial && IsClassCastCurrent()
+		&& (Practice ? IsValid(Practice) && Practice->GetPiercingPracticeStagger(Pawn, Target) == Stagger
+		             : URPGBossGrabAbility::FindRescueMeter(Pawn, Target) == Receiver.Get()))
 	{
 		FRPGCombatContributionAmounts Contribution;
-		Contribution.Stagger = Stagger;
+		Contribution.Stagger = Practice ? Stagger : URPGBossGrabAbility::RescueStagger;
 		Receiver->AcceptApprovedSkillHit(*this, Serial, Generation, Pawn, Lifetime, Contribution);
 	}
 	if (IsActive() && Serial == SkillDamageActivationSerial && !bClassHitNotified)
