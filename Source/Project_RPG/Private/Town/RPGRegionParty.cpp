@@ -29,7 +29,9 @@ FHttpRequestPtr UHttpWebManager::CreateRegionPartyRequest(const FGuid& Character
 	if (Auth.IsEmpty()) return {};
 	auto Request = FHttpModule::Get().CreateRequest();
 	FString Url = Endpoint / TEXT("characters") / Character.ToString(EGuidFormats::DigitsWithHyphensLower) / TEXT("town/party");
-	if (!Action.IsNone())
+	const bool bInbox = Action == TEXT("inbox");
+	if (bInbox) Url /= TEXT("inbox");
+	else if (!Action.IsNone())
 	{
 		FGuid Key;
 		if ((Action != TEXT("invite") && Action != TEXT("accept")) || !FGuid::Parse(Id, Key) || !Key.IsValid()) return {};
@@ -38,7 +40,7 @@ FHttpRequestPtr UHttpWebManager::CreateRegionPartyRequest(const FGuid& Character
 		Request->SetContentAsString(FString::Printf(TEXT("{\"id\":\"%s\"}"), *Key.ToString(EGuidFormats::DigitsWithHyphensLower)));
 	}
 	Request->SetURL(Url);
-	Request->SetVerb(Action.IsNone() ? TEXT("GET") : TEXT("POST"));
+	Request->SetVerb(Action.IsNone() || bInbox ? TEXT("GET") : TEXT("POST"));
 	Request->SetHeader(TEXT("Authorization"), Auth);
 	Request->SetTimeout(10.f);
 	Request->SetDelegateThreadPolicy(EHttpRequestDelegateThreadPolicy::CompleteOnGameThread);
@@ -110,11 +112,19 @@ public:
 		const bool bBlocked = Service.IsValid() && Service->MatchesBackend(Web->GetApiUrl()) && Service->GetState().IsDraining();
 		const bool bRecruiting = Session.State == TEXT("Waiting") && Session.DepartureRequestedAt.IsEmpty()
 			&& Session.LeaderCharacterId == Flow->GetSelectedCharacterId();
+		if (bRecruiting != bReadingPeers)
+		{
+			bReadingPeers = bRecruiting;
+			NextRead = 0.;
+			Peers.Empty();
+			Invites.Empty();
+		}
 		if (bReady && !Request && Now >= NextRead)
 		{
 			NextRead = Now + 6.;
 			if (Service.IsValid()) Service->Refresh(Web->GetApiUrl());
-			if (!bBlocked && (bRecruiting || !Flow->HasActiveDungeonSession())) Send(NAME_None, {});
+			if (!bBlocked && bRecruiting) Send(NAME_None, {});
+			else if (!bBlocked && !Flow->HasActiveDungeonSession()) Send(TEXT("inbox"), {});
 		}
 		const FString Key = Session.DungeonSessionId + Session.State + Session.DepartureRequestId +
 			LexToString(Session.LobbyRevision) + Flow->GetLastErrorCode() + LexToString(bReady) +
@@ -250,10 +260,12 @@ private:
 		if (!Controller.IsValid() || !Lobby.IsValid() || !Web.IsValid() || !Flow.IsValid() ||
 			!FGuid::Parse(Flow->GetSelectedCharacterId(), Current) || Current != Character ||
 			!Lobby->CanManageRegionParty(Controller.Get())) return;
-		bDirty = true;
+		const bool bInbox = Action == TEXT("inbox");
+		if ((bInbox && bReadingPeers) || (Action.IsNone() && !bReadingPeers)) return;
 		TSharedPtr<FJsonObject> Json;
 		if (Code < 200 || Code >= 300 || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Body), Json) || !Json)
 		{
+			bDirty = true;
 			Peers.Reset();
 			Invites.Reset();
 			Notice = LOCTEXT("Expired", "초대 또는 채널 상태가 바뀌었습니다. 목록을 다시 확인하세요.");
@@ -261,6 +273,7 @@ private:
 		}
 		if (Action == TEXT("accept"))
 		{
+			bDirty = true;
 			FString Session;
 			FGuid Parsed;
 			Invites.Reset();
@@ -271,6 +284,7 @@ private:
 		}
 		if (Action == TEXT("invite"))
 		{
+			bDirty = true;
 			Notice = LOCTEXT("Sent", "초대를 보냈습니다. 동료가 지역 메뉴에서 수락할 수 있습니다.");
 			return;
 		}
@@ -300,8 +314,10 @@ private:
 				}
 			}
 		};
-		Read(TEXT("peers"), Peers, false);
+		const bool bHadInvites = !Invites.IsEmpty();
+		if (!bInbox) Read(TEXT("peers"), Peers, false);
 		Read(TEXT("invites"), Invites, true);
+		bDirty |= !bInbox || bHadInvites || !Invites.IsEmpty();
 	}
 
 	TWeakObjectPtr<APlayerController> Controller;
@@ -317,6 +333,7 @@ private:
 	FString Previous;
 	double NextCheck = 0;
 	double NextRead = 0;
+	bool bReadingPeers = false;
 	bool bDirty = true;
 };
 

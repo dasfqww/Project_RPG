@@ -24,6 +24,11 @@ internal sealed partial class TownChannelPool
     private sealed record Invite(Guid Id, Guid Sender, Guid SenderCharacter, Guid SessionId, long Revision,
         int Size, DateTimeOffset Expires, string DungeonId, string Difficulty);
 
+    private readonly record struct PeerView(Guid Id, string Name);
+    private readonly record struct InviteView(Guid Id, string Name, string DungeonId, string Difficulty);
+    private sealed record PartyView(PeerView[] Peers, InviteView[] Invites);
+    private static readonly IResult EmptyInbox = Results.Ok(new PartyView([], []));
+
     private readonly ConditionalWeakTable<Reservation, PartySeat> partySeats = new();
 
     // On subsequent reads the name and public handle are already known, but
@@ -96,26 +101,29 @@ internal sealed partial class TownChannelPool
         return null;
     }
 
-    private IResult PartyList(Worker worker, PartySeat actor, int maximum,
+    private IResult PartyList(Worker worker, PartySeat actor, int maximum, bool inboxOnly,
         Dictionary<Guid, DungeonSession?>? sessions = null)
     {
-        var peers = worker.Tickets.Keys.Where(key => key != actor.Character)
+        // A sender can rejoin on a different seat before an older invitation
+        // expires. Read each sender once and match its current handle below.
+        IEnumerable<Guid> candidates = inboxOnly
+            ? actor.Inbox.Select(i => i.SenderCharacter).Distinct()
+            : worker.Tickets.Keys;
+        var peers = candidates.Where(key => key != actor.Character)
             .Select(key => FindPartySeat(worker, key)).OfType<PartySeat>()
             .Where(p => p.SteamId != actor.SteamId).ToDictionary(p => p.Id);
         var now = clock.GetUtcNow();
         actor.Inbox.RemoveAll(i => !peers.TryGetValue(i.Sender, out var leader)
             || (sessions != null && sessions.TryGetValue(i.Id, out var session)
                 && !CanRecruit(session, leader, maximum, now, i)));
-        return Results.Ok(new
-        {
-            peers = peers.Values.Select(p => new { p.Id, p.Name }).ToArray(),
-            invites = actor.Inbox.Where(i => sessions != null && sessions.ContainsKey(i.Id))
-                .Select(i => new { i.Id, peers[i.Sender].Name, i.DungeonId, i.Difficulty }).ToArray()
-        });
+        return Results.Ok(new PartyView(
+            inboxOnly ? [] : peers.Values.Select(p => new PeerView(p.Id, p.Name)).ToArray(),
+            actor.Inbox.Where(i => sessions != null && sessions.ContainsKey(i.Id))
+                .Select(i => new InviteView(i.Id, peers[i.Sender].Name, i.DungeonId, i.Difficulty)).ToArray()));
     }
 
     private async Task<IResult> ReadPartyAsync(Guid character, string steamId, IGameRepository repository,
-        int maximum, CancellationToken ct)
+        int maximum, bool inboxOnly, CancellationToken ct)
     {
         Worker worker;
         PartySeat actor;
@@ -124,9 +132,13 @@ internal sealed partial class TownChannelPool
         {
             if (FindPartyActor(character, steamId) is not { } current) return Results.Conflict();
             (worker, actor) = current;
-            var now = clock.GetUtcNow();
-            actor.Inbox.RemoveAll(i => i.Expires <= now);
-            if (actor.Inbox.Count == 0) return PartyList(worker, actor, maximum);
+            if (actor.Inbox.Count != 0)
+            {
+                var now = clock.GetUtcNow();
+                actor.Inbox.RemoveAll(i => i.Expires <= now);
+            }
+            if (actor.Inbox.Count == 0)
+                return inboxOnly ? EmptyInbox : PartyList(worker, actor, maximum, inboxOnly);
             inbox = actor.Inbox.ToArray();
         }
 
@@ -139,14 +151,15 @@ internal sealed partial class TownChannelPool
         lock (gate)
         {
             if (FindPartySeat(worker, character) != actor) return Results.Conflict();
-            return PartyList(worker, actor, maximum, sessions);
+            return PartyList(worker, actor, maximum, inboxOnly, sessions);
         }
     }
 
     internal async Task<IResult> PartyAsync(Guid character, string steamId, PartyAction action, Guid id,
         IGameRepository repository, int maximum, CancellationToken ct)
     {
-        if (action == PartyAction.List) return await ReadPartyAsync(character, steamId, repository, maximum, ct);
+        if (action is PartyAction.List or PartyAction.Inbox)
+            return await ReadPartyAsync(character, steamId, repository, maximum, action == PartyAction.Inbox, ct);
         Worker worker;
         PartySeat sender, recipient;
         Invite? accepted = null;
