@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Manager/HttpWebManager.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
+#include "Online/RPGServiceStatusSubsystem.h"
 #include "Online/RPGSteamAuthSubsystem.h"
 #include "Online/RPGSteamLobbySubsystem.h"
 #include "Trading/RPGTradeSubsystem.h"
@@ -49,6 +50,15 @@ namespace
 		return !Session.State.Equals(TEXT("Cleared"), ESearchCase::CaseSensitive)
 			&& !Session.State.Equals(TEXT("Failed"), ESearchCase::CaseSensitive)
 			&& !Session.State.Equals(TEXT("Closed"), ESearchCase::CaseSensitive);
+	}
+
+	bool IsRegionPartyMember(const FRPGDungeonSession& Session, const FString& CharacterId)
+	{
+		return !Session.DungeonSessionId.IsEmpty() && Session.Members.ContainsByPredicate(
+			[&CharacterId](const FRPGDungeonSessionMember& Member)
+			{
+				return Member.CharacterId.Equals(CharacterId, ESearchCase::CaseSensitive);
+			});
 	}
 }
 
@@ -145,13 +155,15 @@ bool URPGOnlineLobbySubsystem::IsRegionController(const APlayerController* Contr
 
 	const FString Map = World->WorldType == EWorldType::PIE
 		? UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) : World->GetOutermost()->GetName();
-	return Map == TEXT("/Game/Maps/RegionTravel/L_Town") || Map == TEXT("/Game/Maps/RegionTravel/L_PortalField")
-		|| Map == TEXT("/Game/Maps/L_Bellmarket") || Map == TEXT("/Game/Maps/L_Crownward");
+	return Map.Equals(TEXT("/Game/Maps/RegionTravel/L_Town"), ESearchCase::CaseSensitive)
+		|| Map.Equals(TEXT("/Game/Maps/RegionTravel/L_PortalField"), ESearchCase::CaseSensitive)
+		|| Map.Equals(TEXT("/Game/Maps/L_Bellmarket"), ESearchCase::CaseSensitive)
+		|| Map.Equals(TEXT("/Game/Maps/L_Crownward"), ESearchCase::CaseSensitive);
 }
 
-bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller) const
+bool URPGOnlineLobbySubsystem::AllowsRegionAction(APlayerController* Controller, ERegionAction Action) const
 {
-	if (!IsRegionController(Controller) || IsFrontendTravelPending() || !LobbyMapPackage.StartsWith(TEXT("/Game/"))) return false;
+	if (!IsRegionController(Controller) || IsFrontendTravelPending()) return false;
 	UGameInstance* GI = GetGameInstance();
 	UWorld* World = Controller->GetWorld();
 	ULocalPlayer* Player = Controller->GetLocalPlayer();
@@ -167,11 +179,14 @@ bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller
 	const auto* Inventory = Controller->FindComponentByClass<URPGInventoryProjectionComponent>();
 	const auto* Region = Controller->FindComponentByClass<URPGRegionTravelComponent>();
 	if (!IsValid(Inventory) || !Inventory->IsRegionProjection() || Inventory->GetLoadState() != ERPGInventoryProjectionLoadState::Ready
-		|| !IsValid(Region) || Region->IsClientTravelPending()) return false;
+		|| !IsValid(Region) || Region->IsClientTravelPending()
+		|| (Action != ERegionAction::EnterDungeon && Region->HasDungeonEntryPermit())) return false;
 	if (auto* PlayerController = Cast<ARPGPlayerController>(Controller))
 	{
 		const auto* Model = PlayerController->GetInventoryProjectionViewModel();
-		if (Model && Model->PendingItemCommandCount > 0) return false;
+		if (Model && (Model->PendingItemCommandCount > 0 || Model->bInventoryRecoveryInFlight)) return false;
+		if (Action != ERegionAction::ReturnToLobby && (!Model || Model->bHasInventoryRecovery
+			|| Model->bInventoryRecoveryStorageBlocked || Model->bInventoryAuthorityRevoked)) return false;
 	}
 
 	const auto* Web = GI->GetSubsystem<UHttpWebManager>();
@@ -181,15 +196,59 @@ bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller
 	if (!Web || !Web->HasAccessToken() || Web->GetAuthenticatedSteamId().IsEmpty() || Web->IsPlayerProgressionRequestInFlight()
 		|| !Auth || Auth->IsLoginRequestInFlight() || !Steam || Steam->IsLobbyRequestInFlight()
 		|| !Flow || Flow->GetSelectedCharacterId().IsEmpty() || Flow->IsRequestInFlight()
-		|| Flow->GetFlowState() == ERPGDungeonClientFlowState::Connecting
-		|| HasUnresolvedLogoutSession(Flow->GetCurrentDungeonSession()) || Flow->HasUnresolvedDungeonAbandonment()
-		|| Flow->HasUnresolvedDeparture() || Flow->HasDepartureRecoveryError()) return false;
+		|| Flow->GetFlowState() == ERPGDungeonClientFlowState::Connecting || Flow->HasUnresolvedDungeonAbandonment()) return false;
+
+	const bool bRecovery = Flow->HasUnresolvedDeparture() || Flow->HasDepartureRecoveryError();
+	if (bRecovery != (Action == ERegionAction::RecoverDeparture)) return false;
+	if (Action != ERegionAction::ReturnToLobby
+		&& (Steam->IsInPartyLobby() || !Region->IsRegionCharacter(Flow->GetSelectedCharacterId()))) return false;
 
 	const auto* Equipment = GI->GetSubsystem<URPGEquipmentMutationSubsystem>();
 	const auto* Narrative = Player->GetSubsystem<URPGNarrativeCoordinator>();
 	return !(Equipment && (Equipment->IsRequestInFlight() || Equipment->IsItemsReadInFlight()))
 		&& !(Narrative && (Narrative->IsBusy() || Narrative->HasPendingChoice()))
 		&& !HasBlockingLocalTransaction(Controller);
+}
+
+bool URPGOnlineLobbySubsystem::CanManageRegionParty(APlayerController* Controller) const
+{
+	return AllowsRegionAction(Controller, ERegionAction::ManageParty);
+}
+
+bool URPGOnlineLobbySubsystem::CanRecoverRegionDeparture(APlayerController* Controller) const
+{
+	return AllowsRegionAction(Controller, ERegionAction::RecoverDeparture);
+}
+
+bool URPGOnlineLobbySubsystem::IsRegionAdmissionBlocked() const
+{
+	const auto* Web = GetGameInstance()->GetSubsystem<UHttpWebManager>();
+	const auto* Status = GetGameInstance()->GetSubsystem<URPGServiceStatusSubsystem>();
+	return Status && Web && Status->MatchesBackend(Web->GetApiUrl()) && Status->GetState().IsDraining();
+}
+
+bool URPGOnlineLobbySubsystem::CanEnterDungeonFromRegion(APlayerController* Controller) const
+{
+	if (!AllowsRegionAction(Controller, ERegionAction::EnterDungeon) || IsRegionAdmissionBlocked()) return false;
+	const auto* Flow = GetGameInstance()->GetSubsystem<URPGDungeonSessionSubsystem>();
+	const auto Session = Flow->GetCurrentDungeonSession();
+	return Flow->GetDungeonAdmissionBlockReason().IsEmpty()
+		&& Session.State.Equals(TEXT("InProgress"), ESearchCase::CaseSensitive)
+		&& !Session.ServerId.TrimStartAndEnd().IsEmpty() && !Session.ServerAddress.TrimStartAndEnd().IsEmpty()
+		&& IsRegionPartyMember(Session, Flow->GetSelectedCharacterId());
+}
+
+bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller) const
+{
+	if (!LobbyMapPackage.StartsWith(TEXT("/Game/")) || !AllowsRegionAction(Controller, ERegionAction::ReturnToLobby)) return false;
+	const auto* Flow = GetGameInstance()->GetSubsystem<URPGDungeonSessionSubsystem>();
+	const auto Session = Flow->GetCurrentDungeonSession();
+	if (!HasUnresolvedLogoutSession(Session)) return true;
+	// A waiting party survives frontend travel. Logout and character changes remain locked.
+	const auto* Region = Controller->FindComponentByClass<URPGRegionTravelComponent>();
+	return Session.State.Equals(TEXT("Waiting"), ESearchCase::CaseSensitive)
+		&& IsValid(Region) && Region->IsRegionCharacter(Flow->GetSelectedCharacterId())
+		&& IsRegionPartyMember(Session, Flow->GetSelectedCharacterId());
 }
 
 bool URPGOnlineLobbySubsystem::ReturnFromRegion(APlayerController* Controller)

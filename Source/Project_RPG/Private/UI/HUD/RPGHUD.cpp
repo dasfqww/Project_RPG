@@ -27,6 +27,7 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/GameInstance.h"
 #include "Online/RPGOnlineLobbySubsystem.h"
+#include "Town/RPGRegionParty.h"
 #include "Widgets/SBoxPanel.h"
 #include "GameFramework/PlayerController.h"
 #include "UObject/StrongObjectPtr.h"
@@ -53,6 +54,7 @@ namespace
         const TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
         if (bRegion)
         {
+            Menu->AddSlot().AutoHeight()[RPGRegionParty::MakeMenu(Owner.Get(), MailLabel->GetFont())];
             Menu->AddSlot().AutoHeight()
             [
                 SNew(SButton)
@@ -70,7 +72,7 @@ namespace
                 ]
             ];
         }
-        Menu->AddSlot().AutoHeight()
+        if (!bRegion) Menu->AddSlot().AutoHeight()
         [
             SNew(STextBlock)
             .Text(NSLOCTEXT("RPGTownChannelMenu", "Unavailable", "변경할 수 있는 채널이 없습니다."))

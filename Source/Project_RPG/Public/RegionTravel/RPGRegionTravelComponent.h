@@ -17,6 +17,10 @@ class PROJECT_RPG_API URPGRegionTravelComponent : public UActorComponent
 	GENERATED_BODY()
 public:
 	URPGRegionTravelComponent();
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	bool IsRegionCharacter(const FString& CharacterId) const;
+	bool RequestDungeonEntry();
+	bool HasDungeonEntryPermit() const;
 	void BeginTransfer(ARPGRegionGate* Source, ACharacter* Character);
 	bool HoldForServerTravel(ACharacter& Character);
 	bool IsServerTravelPending() const { return bServerPending; }
@@ -30,6 +34,20 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	friend struct FRPGTownChannelHost;
+	UPROPERTY(Replicated)
+	FGuid RegionCharacterId;
+	FGuid EntryRequest;
+	double PermitUntil = 0;
+	bool bEntryHeld = false;
+	FTimerHandle EntryTimer;
+	UFUNCTION(Server, Reliable)
+	void ServerHoldDungeonEntry(FGuid Request);
+	UFUNCTION(Client, Reliable)
+	void ClientDungeonEntryHeld(FGuid Request, bool bAccepted);
+	UFUNCTION(Server, Reliable)
+	void ServerReleaseDungeonEntry(FGuid Request);
+	void ExpireDungeonEntry();
 	UFUNCTION(Client, Reliable)
 	void ClientSetManagedRegionWaiting(bool bWaiting);
 	UFUNCTION(Client, Reliable)

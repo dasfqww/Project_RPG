@@ -3,7 +3,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Controller/RPGPlayerController.h"
 #include "GameState/RPGBossBattleGameState.h"
+#include "Online/RPGOnlineLobbySubsystem.h"
 #include "Online/RPGSteamAuthSubsystem.h"
+#include "RegionTravel/RPGRegionTravelComponent.h"
 #include "Riding/RPGRidingCollectionSubsystem.h"
 #include "Shop/RPGShopSubsystem.h"
 #include "Engine/LocalPlayer.h"
@@ -38,6 +40,20 @@ namespace
 			|| State.Equals(
 				TEXT("InProgress"),
 				ESearchCase::CaseSensitive);
+	}
+
+	bool CanUseDungeonTicket(UGameInstance* Instance, APlayerController* Controller)
+	{
+		const UWorld* World = IsValid(Controller) ? Controller->GetWorld() : nullptr;
+		if (!Instance || !World || World->GetGameInstance() != Instance || World->bIsTearingDown
+			|| (Instance->GetWorld() && Instance->GetWorld() != World)) return false;
+		if (World->GetNetMode() == NM_Standalone) return true;
+
+		// An existing network seat must stay locked until its replacement travel is queued.
+		const auto* Lobby = Instance->GetSubsystem<URPGOnlineLobbySubsystem>();
+		const auto* Region = Controller->FindComponentByClass<URPGRegionTravelComponent>();
+		return IsValid(Region) && Region->HasDungeonEntryPermit()
+			&& Lobby && Lobby->CanEnterDungeonFromRegion(Controller);
 	}
 }
 
@@ -354,11 +370,26 @@ bool URPGDungeonSessionSubsystem::LeaveDungeonSession()
 bool URPGDungeonSessionSubsystem::CanSetDeparture(bool bCancel) const
 {
 	const UWorld* World = GetWorld();
-	if (!World || World->GetNetMode() != NM_Standalone || World->bIsTearingDown
-		|| UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) != LobbyMapPackage
+	if (!World || World->bIsTearingDown
 		|| !WebManager || !WebManager->HasAccessToken() || IsRequestInFlight() || HasUnresolvedDungeonAbandonment()
-		|| CurrentDungeonSession.State != TEXT("Waiting") || !CurrentSessionContainsSelectedCharacter()
-		|| CurrentDungeonSession.LeaderCharacterId != SelectedCharacterId || CurrentDungeonSession.LobbyRevision < 1) return false;
+		|| !CurrentDungeonSession.State.Equals(TEXT("Waiting"), ESearchCase::CaseSensitive) || !CurrentSessionContainsSelectedCharacter()
+		|| !CurrentDungeonSession.LeaderCharacterId.Equals(SelectedCharacterId, ESearchCase::CaseSensitive)
+		|| CurrentDungeonSession.LobbyRevision < 1) return false;
+	if (World->GetNetMode() == NM_Standalone)
+	{
+		if (UWorld::RemovePIEPrefix(World->GetOutermost()->GetName()) != LobbyMapPackage) return false;
+	}
+	else
+	{
+		const auto* Lobby = GetGameInstance()->GetSubsystem<URPGOnlineLobbySubsystem>();
+		APlayerController* Controller = World->GetFirstPlayerController();
+		if (!Lobby) return false;
+		if (HasUnresolvedDeparture())
+		{
+			if (!Lobby->CanRecoverRegionDeparture(Controller)) return false;
+		}
+		else if (!Lobby->CanManageRegionParty(Controller) || (!bCancel && Lobby->IsRegionAdmissionBlocked())) return false;
+	}
 	if (!PendingDepartureRequest.IsEmpty())
 		return PendingDepartureSession == CurrentDungeonSession.DungeonSessionId && PendingDepartureCharacter == SelectedCharacterId
 			&& IsDepartureScopeCurrent() && bPendingDepartureCancel == bCancel;
@@ -635,6 +666,11 @@ bool URPGDungeonSessionSubsystem::ConnectToDungeon(
 	if (AssignedAddress.IsEmpty() || !NormalizedAddress.Equals(AssignedAddress, ESearchCase::CaseSensitive))
 	{
 		FailOperation(TEXT("dungeon_server_address_mismatch"));
+		return false;
+	}
+	if (!CanUseDungeonTicket(GetGameInstance(), PlayerController))
+	{
+		RejectRequest(TEXT("region_dungeon_entry_unavailable"));
 		return false;
 	}
 
@@ -1149,6 +1185,11 @@ void URPGDungeonSessionSubsystem::HandleJoinTicketIssued(
 		FailOperation(TEXT("dungeon_server_assignment_changed"));
 		return;
 	}
+	if (bSuccess && !CanUseDungeonTicket(GetGameInstance(), PlayerController))
+	{
+		FailOperation(TEXT("region_dungeon_entry_unavailable"));
+		return;
+	}
 
 	if (!bSuccess
 		|| !bIdentityMatches
@@ -1193,6 +1234,20 @@ bool URPGDungeonSessionSubsystem::BeginOperation(
 		return false;
 	}
 
+	const UWorld* World = GetWorld();
+	if (World && World->GetNetMode() == NM_Client
+		&& (Operation == EPendingOperation::Create || Operation == EPendingOperation::Join || Operation == EPendingOperation::Leave))
+	{
+		const auto* Lobby = GetGameInstance()->GetSubsystem<URPGOnlineLobbySubsystem>();
+		if (!Lobby || !Lobby->CanManageRegionParty(World->GetFirstPlayerController())
+			|| (Operation == EPendingOperation::Leave
+				? (!CurrentDungeonSession.State.Equals(TEXT("Waiting"), ESearchCase::CaseSensitive) || !CurrentSessionContainsSelectedCharacter())
+				: Lobby->IsRegionAdmissionBlocked()))
+		{
+			RejectRequest(TEXT("region_party_unavailable"));
+			return false;
+		}
+	}
 	PendingOperation = Operation;
 	SetFlowState(RequestState);
 	return true;

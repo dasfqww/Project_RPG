@@ -1283,6 +1283,7 @@ app.MapAuctionApi();
 app.MapShopApi();
 app.MapLobbyChat();
 app.MapTownChannels();
+app.MapTownParty();
 app.MapDungeonAbandonmentApi();
 app.MapDungeonMembershipSnapshotApi();
 app.MapDungeonAdmissionApi();

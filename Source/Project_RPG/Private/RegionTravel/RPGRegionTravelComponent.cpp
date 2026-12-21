@@ -1,5 +1,11 @@
 #include "RegionTravel/RPGRegionTravelComponent.h"
 #include "RegionTravel/RPGRegionGate.h"
+#include "Component/RPGItemCommandComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "Online/RPGDungeonSessionSubsystem.h"
+#include "Online/RPGOnlineLobbySubsystem.h"
+#include "Town/RPGTownCharacterComponent.h"
+#include "Engine/GameInstance.h"
 #include "UI/Loading/RPGExperienceLoadingScreen.h"
 #include "UI/Notice/RPGPlayerNoticeWidget.h"
 #include "Component/UI/PlayerUIComponent.h"
@@ -49,6 +55,88 @@ namespace
 URPGRegionTravelComponent::URPGRegionTravelComponent()
 {
 	SetIsReplicatedByDefault(true);
+}
+
+void URPGRegionTravelComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ThisClass, RegionCharacterId, COND_OwnerOnly);
+}
+
+bool URPGRegionTravelComponent::IsRegionCharacter(const FString& CharacterId) const
+{
+	FGuid Parsed;
+	return RegionCharacterId.IsValid() && FGuid::Parse(CharacterId, Parsed) && RegionCharacterId == Parsed;
+}
+
+bool URPGRegionTravelComponent::HasDungeonEntryPermit() const
+{
+	return bEntryHeld && EntryRequest.IsValid() && FPlatformTime::Seconds() < PermitUntil;
+}
+
+bool URPGRegionTravelComponent::RequestDungeonEntry()
+{
+	auto* PC = Cast<APlayerController>(GetOwner());
+	auto* GI = PC ? PC->GetGameInstance() : nullptr;
+	const auto* Lobby = GI ? GI->GetSubsystem<URPGOnlineLobbySubsystem>() : nullptr;
+	if (EntryRequest.IsValid() || !Lobby || !Lobby->CanEnterDungeonFromRegion(PC)) return false;
+	EntryRequest = FGuid::NewGuid();
+	// Start the local deadline before the RPC so a delayed acknowledgement
+	// cannot make the client believe a released reservation is still held.
+	PermitUntil = FPlatformTime::Seconds() + 12.;
+	GetWorld()->GetTimerManager().SetTimer(EntryTimer, this, &ThisClass::ExpireDungeonEntry, 12.f);
+	ServerHoldDungeonEntry(EntryRequest);
+	return true;
+}
+
+void URPGRegionTravelComponent::ServerHoldDungeonEntry_Implementation(FGuid Request)
+{
+	auto* PC = Cast<APlayerController>(GetOwner());
+	auto* Pawn = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+	const auto* Seat = PC ? PC->FindComponentByClass<URPGTownCharacterComponent>() : nullptr;
+	const auto* Items = PC ? PC->FindComponentByClass<URPGItemCommandComponent>() : nullptr;
+	if (!Request.IsValid() || bServerPending || !IsValid(Pawn) || !IsValid(Seat) || !Seat->HasItemChannel()
+		|| !IsRegionCharacter(Seat->GetRecord().CharacterId) || !Items || Items->HasInFlightCommands())
+	{
+		ClientDungeonEntryHeld(Request, false);
+		return;
+	}
+	// This hold only fences portal and inventory operations. The authenticated
+	// backend still has to issue the actual dungeon admission ticket.
+	EntryRequest = Request;
+	LockServer(*Pawn);
+	GetWorld()->GetTimerManager().SetTimer(EntryTimer, this, &ThisClass::ExpireDungeonEntry, 16.f);
+	ClientDungeonEntryHeld(Request, true);
+}
+
+void URPGRegionTravelComponent::ClientDungeonEntryHeld_Implementation(FGuid Request, bool bAccepted)
+{
+	if (!Request.IsValid() || EntryRequest != Request) return;
+	bEntryHeld = bAccepted;
+	auto* PC = Cast<APlayerController>(GetOwner());
+	auto* GI = PC ? PC->GetGameInstance() : nullptr;
+	const auto* Lobby = GI ? GI->GetSubsystem<URPGOnlineLobbySubsystem>() : nullptr;
+	auto* Flow = GI ? GI->GetSubsystem<URPGDungeonSessionSubsystem>() : nullptr;
+	if (bAccepted && HasDungeonEntryPermit() && Lobby && Flow && Lobby->CanEnterDungeonFromRegion(PC)
+		&& Flow->ConnectToDungeon(PC, Flow->GetCurrentDungeonSession().ServerAddress)) return;
+	ExpireDungeonEntry();
+	ShowFailure(NSLOCTEXT("RPGRegionTravel", "CannotLeaveForDungeon", "이동과 거래를 마친 뒤 파티 상태를 확인하고 다시 입장하세요."));
+}
+
+void URPGRegionTravelComponent::ServerReleaseDungeonEntry_Implementation(FGuid Request)
+{
+	if (Request.IsValid() && EntryRequest == Request) ExpireDungeonEntry();
+}
+
+void URPGRegionTravelComponent::ExpireDungeonEntry()
+{
+	GetWorld()->GetTimerManager().ClearTimer(EntryTimer);
+	if (!EntryRequest.IsValid()) return;
+	if (GetOwner()->HasAuthority()) ReleaseServer();
+	else ServerReleaseDungeonEntry(EntryRequest);
+	EntryRequest.Invalidate();
+	bEntryHeld = false;
+	PermitUntil = 0;
 }
 
 void URPGRegionTravelComponent::ClientManagedRegionNotice_Implementation(const FText& Message)
@@ -304,6 +392,7 @@ void URPGRegionTravelComponent::ReleaseClient()
 
 void URPGRegionTravelComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
+	GetWorld()->GetTimerManager().ClearTimer(EntryTimer);
 	ReleaseServer();
 	ReleaseClient();
 	if (FallbackNotice) FallbackNotice->RemoveFromParent();

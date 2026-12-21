@@ -165,6 +165,8 @@ bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options,
 		Files.DeleteFile(*Claimed);
 		return false;
 	}
+	if (auto* Travel = Controller.FindComponentByClass<URPGRegionTravelComponent>())
+		FGuid::Parse(Seat->GetRecord().CharacterId, Travel->RegionCharacterId);
 	Active.Add(&Controller, Claimed);
 	if (bRegionArrival && !bField) TownArrivals.Add(&Controller);
 	return true;

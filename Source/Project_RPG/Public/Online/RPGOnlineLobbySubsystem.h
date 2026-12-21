@@ -26,6 +26,10 @@ public:
 	bool OpenCharacterSelection(APlayerController* Controller);
 	bool EnterGameplayLobby(APlayerController* Controller);
 	bool IsRegionController(const APlayerController* Controller) const;
+	bool CanManageRegionParty(APlayerController* Controller) const;
+	bool CanRecoverRegionDeparture(APlayerController* Controller) const;
+	bool CanEnterDungeonFromRegion(APlayerController* Controller) const;
+	bool IsRegionAdmissionBlocked() const;
 	bool CanReturnFromRegion(APlayerController* Controller) const;
 	bool ReturnFromRegion(APlayerController* Controller);
 	bool IsFrontendTravelPending() const;
@@ -42,6 +46,8 @@ public:
 	static bool IsLogoutAllowed(bool bLocalLobby, bool bHasCredential, bool bActiveDungeon,
 		bool bUnresolvedAbandonment, bool bParty, bool bBusy);
 private:
+	enum class ERegionAction : uint8 { ManageParty, RecoverDeparture, EnterDungeon, ReturnToLobby };
+	bool AllowsRegionAction(APlayerController* Controller, ERegionAction Action) const;
 	bool TickLobby(float DeltaTime);
 	bool IsLocalControllerInMap(const APlayerController* Controller, const FString& Package) const;
 	bool OpenFrontendMap(APlayerController* Controller, const FString& Package);
