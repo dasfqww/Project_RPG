@@ -24,6 +24,18 @@ enum class ECartPhase : uint8 { Normal, Danger, Delayed, Restored };
 
 enum class ECartHelp : uint8 { Damage = 1, Control = 2, Heal = 4, Cargo = 8 };
 
+// Anonymous, newest first. Unix seconds are formatted in the reader's local time.
+USTRUCT()
+struct FFreightEntry
+{
+    GENERATED_BODY()
+    UPROPERTY() int32 Number = 0;
+    UPROPERTY() int64 Started = 0;
+    UPROPERTY() int64 Delivered = 0;
+    UPROPERTY() int64 Answered = 0;
+    UPROPERTY() bool bRescued = false;
+};
+
 USTRUCT()
 struct FCartState
 {
@@ -35,6 +47,11 @@ struct FCartState
     UPROPERTY() uint8 Wave = 0;
     UPROPERTY() uint8 Threats = 0;
     UPROPERTY() bool bWickReturned = false;
+    UPROPERTY() bool bAwaiting = false;
+    UPROPERTY() bool bRelieved = false;
+    UPROPERTY() int32 Round = 0;
+    UPROPERTY() int64 Started = 0;
+    UPROPERTY() TArray<FFreightEntry> Journal;
     UPROPERTY() TArray<int32> Helpers;
     UPROPERTY() TArray<FString> Names;
     UPROPERTY() TArray<uint8> Actions;
@@ -158,6 +175,24 @@ private:
     TArray<TWeakObjectPtr<AActor>> Delayed, Loaded;
     float HardStop = 0;
     bool bLocalClock = false;
+    bool bTown = false;
+    bool bManaged = false;
+    FString Directory;
+    int64 Version = 0;
+    int64 LastSnapshot = 0;
+    float NextPoll = 0;
+    FGuid Pending;
+    FString Order;
+    FString Action;
+    void SyncRoad();
+    void RequestRoad(const TCHAR* Operation);
+    void DrawLedger(AHUD* HUD, UCanvas* Canvas, APlayerController* PC);
+    void PresentTown();
+    void TurnPage();
+    int32 Page = INDEX_NONE;
+    float LastTurn = -1;
+    TWeakObjectPtr<UPointLightComponent> Oven;
+    TWeakObjectPtr<class UAudioComponent> Hearth;
     float NextSound = 0;
     int32 LastVisual = INDEX_NONE;
     void SetPhase(ECartPhase Phase, float At);

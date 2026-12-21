@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-22 [광촌 모험 4단계](GWANGCHON_ADVENTURE_SLICE.md) · `gc5-1221` · 월드별 밀가루 운송로를 PostgreSQL 19번 마이그레이션과 Memory에 연결했다. 제빵소·창고와 저울 옆 장부에 입고와 첫 심지 회신이 남는다. 로컬 UE 5.9 Iris 자동 입력으로 구조자 퇴장, 새 모험가의 회신, 재접속, 서버 재기동, 두 필드의 동시 성공과 두 마을의 같은 기록을 확인했다. 사람 초행은 미실시다.
 - [x] 2026-12-22 [순례 성직자의 파티 버프](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)를 적중 시 부여한다. 신속은 공격·이동속도, 수호는 방어력, 용기는 공격력과 치명타 확률을 높인다. 용기는 대상별 최대 2중첩이다. 분리 UE 5.9 자동화 33건이 성공했다. NullRHI에서 기존 연출 검사는 그리기를 건너뛰었다. 별도 로컬 Iris 전용 서버와 클라이언트 2개에서 서버 직접 부여·선택 해제·만료에 따른 능력치와 양쪽 개인 HUD의 3→2→0개 갱신을 확인했다.
 - [x] 2026-12-22 [장비 제작](COOP_ARPG_DESIGN.md#5-드롭이-없을-때도-다음-판의-목표가-보이게-한다)에서 선택한 목표에 쓸 수 있는 가방 증표와 첫 보스 일반·고난도별 남은 횟수를 표시한다. 미수령 우편·잠금·만료분을 제외하고 현재 확정 보상량으로 계산한다.
 - [x] 2026-12-22 전용 서버에서 보호막 연출 에셋 로드를 생략하고 보호막이 없는 피격의 갱신 비용을 줄였다. 기사·원소술사·순례 성직자 3인 첫 보스전에서 아군 회복과 소유자별 보호막 복제, 일반·고난도 개인 정산을 확인했다.
@@ -116,6 +117,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| gc5-1221 | 광촌 운송로 영속화·채널 동기화·제빵소·장부·회신 | Backend 0019·Freight 및 등록, Private/Gwangchon, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | e91404f0 분리 UE 5.9·Iris·PG, GC5/Temp 12,314,108,186 B 정리. GC5/Play는 분리 Memory 23955~23960 시연 종료 시 자동 정리. SKM_PlayerBaseB 31591F17·M_PilgrimLight 9857880D 사본 | 구현·검증 완료, 입력·수정 해제. 백엔드 488538ae 게시. main index/ref·UE 및 문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | pb17-grip | PlayerBaseB V17 대검 양손 그립·관절·신체와 기본 의상 교차 보정 | RPGPlayerAnimInstance, RPGPlayerAppearance, RPGGreatSwordPose 각 .h·.cpp, ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 분리 D3D11 전투 734프레임 및 고정 자세 298시점 비교. V17/Temp/ 등 8,654,352,074 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 본인분 순차 예약, 원격 일치 시 Git 해제 |
 | gc4-1221 | 광촌 수레 협력·상호 동행과 플레이 개선 | Private/Gwangchon/*, RPGPilgrimClassSkillAbility.cpp, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | 분리 UE 5.9·Memory·Iris. GC4/Temp 12,111,785,179 B 정리. GC4/Play 사용자 창 종료 후 정리. seat에 서버 FindWalkingPeer와 입력 순서 인계 | 구현·검증 및 소스 게시 완료. 미니맵 기존 변경 보존. 입력·수정 해제, main index/ref·문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | airdeath-1221 | 일반 NPC 에어본 사망과 Chaos 래그돌 | RPGAttributeSet, RPGCombatControlComponent, RPGAirborneDeath, 회귀 검사, 가디언·글레이서 Physics Asset, 피격·상태이상 계약과 12절 본인분 | UE 5.9 자동검사 11/11, 로컬 Iris 전용서버·2클라이언트 통과. Saved/AirD21/ 임시 27,191,216,746 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 Git 해제 |

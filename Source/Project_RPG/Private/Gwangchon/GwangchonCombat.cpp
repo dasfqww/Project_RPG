@@ -184,5 +184,9 @@ void AGwangchonCart::UpdatePack()
         if (!Next && N->GetDistanceTo(this) > 1300 && AI->GetMoveStatus() == EPathFollowingStatus::Idle)
             AI->MoveToLocation(FVector(57200,0,100));
     }
-    if (State.Wave == 2 && State.Secured == 3 && Pack.IsEmpty()) SetPhase(ECartPhase::Restored, Now());
+    if (State.Wave == 2 && State.Secured == 3 && Pack.IsEmpty())
+    {
+        if (bManaged) RequestRoad(TEXT("rescue"));
+        else SetPhase(ECartPhase::Restored, Now());
+    }
 }

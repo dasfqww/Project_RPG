@@ -280,6 +280,11 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
     auto* PC = HUD->GetOwningPlayerController();
     APawn* P = PC ? PC->GetPawn() : nullptr;
     if (!P) return;
+    if (bTown)
+    {
+        DrawLedger(HUD, Canvas, PC);
+        return;
+    }
     const bool Bank = FVector::Dist2D(P->GetActorLocation(), FVector(54615,-1820,320)) < 510;
 
     const float Scale = FMath::Clamp(Canvas->SizeY/715.f, .85f, 1.55f);
@@ -288,6 +293,11 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
     const float Range = P->GetDistanceTo(this);
     const bool Approaching = State.Phase == ECartPhase::Normal && Now() >= State.Until &&
         Range > 1960 && Range < 3100;
+    if (!Bank && State.bAwaiting && Range < 2000)
+    {
+        HUD->DrawText(TEXT("운송소에서 소식을 기다리는 중…"), FLinearColor::White, X,Y,GEngine->GetMediumFont(),Scale);
+        return;
+    }
     if (!Bank && !Approaching && (Range > 1900 || State.Phase == ECartPhase::Normal)) return;
     const FLinearColor Gold(1,.68f,.24f);
     const FLinearColor Mint(.43f,1,.75f);
@@ -383,7 +393,8 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
                 Hint = It->CanOfferInteraction() ? TEXT("[G]  운송 등불에 심지 끼우기") : TEXT("수레 앞짐 옆에서 심지 전달");
                 Mark(**It,TEXT("등불"));
             }
-        Line(1,FString(Helped ? TEXT("참여 성공  ·  ") : TEXT("운송 재개  ·  ")) + FString::Join(State.Names,TEXT(" · ")).Left(19),Mint);
+        Line(1, State.bRelieved ? FString(TEXT("다른 길의 동료가 짐을 지켰습니다")) :
+            FString(Helped ? TEXT("참여 성공  ·  ") : TEXT("운송 재개  ·  ")) + FString::Join(State.Names,TEXT(" · ")).Left(19),Mint);
         Feedback(Hint);
     }
     else

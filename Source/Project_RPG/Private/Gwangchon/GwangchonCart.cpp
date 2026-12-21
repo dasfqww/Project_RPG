@@ -26,8 +26,9 @@
 namespace
 {
     const FVector Wagon(57200, 825, 140);
+    const FVector Ledger(662, 490, 115);
     const FVector Sites[] = { FVector(57020, 506, 140), FVector(57400, 554, 140),
-        FVector(54615, -1820, 320), FVector(57020, 506, 140) };
+        FVector(54615, -1820, 320), FVector(57020, 506, 140), Ledger };
 
     bool Living(ARPGPlayer* P)
     {
@@ -45,6 +46,8 @@ void UGwangchonField::OnWorldBeginPlay(UWorld& World)
     Super::OnWorldBeginPlay(World);
     if (World.GetNetMode() != NM_Client && UGameplayStatics::GetCurrentLevelName(&World) == TEXT("L_PortalField"))
         World.SpawnActor<AGwangchonCart>(Wagon, FRotator::ZeroRotator);
+    if (World.GetNetMode() != NM_Client && UGameplayStatics::GetCurrentLevelName(&World) == TEXT("L_Town"))
+        World.SpawnActor<AGwangchonCart>(Ledger, FRotator::ZeroRotator);
 }
 
 AGwangchonTask::AGwangchonTask()
@@ -108,6 +111,11 @@ void AGwangchonTask::ServerWork_Implementation(APawn* Pawn, FGuid Expected)
     const auto* Riding = Pawn->FindComponentByClass<URPGRidingComponent>();
     if (!Riding || Riding->GetRidingState().Mode != ERPGRidingMode::OnFoot ||
         FRPGRidingTimedInteractionLease::HasPending(Pawn)) return;
+    if (Slot == 4)
+    {
+        ClientWork(Pawn, 0, true, false);
+        return;
+    }
     FootRevision = Riding->GetRidingState().Key.StateRevision;
     bWorking = true;
     Worker = Pawn;
@@ -138,6 +146,11 @@ void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Com
 {
     auto* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !P || PC->GetPawn() != P) return;
+    if (Slot == 4)
+    {
+        if (IsValid(Cart)) Cart->TurnPage();
+        return;
+    }
     LocalStart = GetWorld()->GetTimeSeconds();
     LocalDuration = Seconds;
     if (Seconds > 0) WorkingLabel = Prompt();
@@ -156,6 +169,7 @@ void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Com
 
 FString AGwangchonTask::Prompt() const
 {
+    if (Slot == 4) return TEXT("운송 장부 펼치기");
     if (Slot == 3) return TEXT("등불에 심지 끼우기");
     if (Slot == 2) return Wick == 0 ? TEXT("부들 섬유 채취") : TEXT("섬유 한 올로 등심지 꼬기");
     return Slot == 0 ? TEXT("앞짐 고정") : TEXT("뒷짐 고정");
@@ -193,19 +207,26 @@ float AGwangchonCart::Now() const
 void AGwangchonCart::BeginPlay()
 {
     Super::BeginPlay();
+    bTown = UGameplayStatics::GetCurrentLevelName(this) == TEXT("L_Town");
     if (HasAuthority())
     {
+        bManaged = GetNetMode() == NM_DedicatedServer && FParse::Param(FCommandLine::Get(), TEXT("RPGManagedTown"));
+        if (bManaged)
+        {
+            Directory = FPlatformMisc::GetEnvironmentVariable(TEXT("PROJECT_RPG_TOWN_DIRECTORY"));
+            State.bAwaiting = true;
+        }
         State.Until = Now() + 300;
 #if !UE_BUILD_SHIPPING
         if (FParse::Param(FCommandLine::Get(), TEXT("CartDemo"))) State.Until = Now();
 #endif
-        Creature = LoadClass<ARPGNonPlayerCharacter>(nullptr,
+        if (!bTown) Creature = LoadClass<ARPGNonPlayerCharacter>(nullptr,
             TEXT("/Game/Blueprints/Character/NPC/Gruntling/Guardian/BP_Gruntling_Guardian.BP_Gruntling_Guardian_C"));
     }
     if (GetNetMode() != NM_DedicatedServer)
     {
         SetActorTickInterval(0.f);
-        DressBank();
+        if (!bTown) DressBank();
         AHUD::OnHUDPostRender.AddUObject(this, &ThisClass::Draw);
     }
 }
@@ -251,6 +272,7 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
     State.Phase = Phase;
     if (Phase != ECartPhase::Restored)
     {
+        State.bRelieved = false;
         State.Secured = State.Wave = 0;
         State.Helpers.Reset();
         State.Names.Reset();
@@ -274,7 +296,7 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
             Task->ForceNetUpdate();
         }
         bLocalClock = false;
-        SpawnWave();
+        if (!bTown) SpawnWave();
         break;
     case ECartPhase::Delayed: State.Until = FMath::Min(At + 60, HardStop); break;
     case ECartPhase::Restored:
@@ -307,7 +329,7 @@ static FAutoConsoleCommandWithWorldAndArgs PreviewFreight(
 
 void AGwangchonCart::Preview(FString Command)
 {
-    if (!HasAuthority()) return;
+    if (!HasAuthority() || bManaged || bTown) return;
     if (Command == TEXT("reset") || Command == TEXT("arm")) SetPhase(ECartPhase::Normal, Now());
     if (Command == TEXT("start")) SetPhase(ECartPhase::Danger, Now());
     if (Command == TEXT("arm") || Command == TEXT("skip")) State.Until = Now();
@@ -323,9 +345,10 @@ void AGwangchonCart::Tick(float DeltaSeconds)
         const float Time = Now();
         if (GetNetMode() != NM_DedicatedServer) NextAuthorityUpdate = GetWorld()->GetTimeSeconds() + .1f;
 
-        if ((State.Phase == ECartPhase::Danger || State.Phase == ECartPhase::Delayed) && Time >= HardStop)
+        if (bManaged) SyncRoad();
+        if (!bManaged && (State.Phase == ECartPhase::Danger || State.Phase == ECartPhase::Delayed) && Time >= HardStop)
             SetPhase(ECartPhase::Normal, HardStop);
-        if (Time >= State.Until)
+        if (!bManaged && Time >= State.Until)
         {
             switch (State.Phase)
             {
@@ -338,13 +361,19 @@ void AGwangchonCart::Tick(float DeltaSeconds)
         UpdatePlayers();
         if (State.Phase == ECartPhase::Restored) UpdateInvites();
         for (auto& Task : Tasks) if (Task.IsValid()) Task->UpdateWork();
-        if (State.Phase == ECartPhase::Danger) UpdatePack();
+        if (!bTown && State.Phase == ECartPhase::Danger && Time < State.Until) UpdatePack();
     }
-    if (GetNetMode() != NM_DedicatedServer) Present();
+    if (GetNetMode() != NM_DedicatedServer)
+    {
+        if (bTown) PresentTown();
+        else Present();
+    }
 }
 
 bool AGwangchonCart::Available(const AGwangchonTask& Task) const
 {
+    if (bTown) return Task.Slot == 4;
+    if (State.bAwaiting && Task.Slot != 2) return false;
     if (Task.Slot == 2) return Task.Wick < 2;
     if (Task.Slot == 3) return State.Phase == ECartPhase::Restored && Task.Wick == 2 && Now() < State.Until;
     return State.Phase == ECartPhase::Danger && State.Attempt == Task.Attempt &&
@@ -377,6 +406,7 @@ void AGwangchonCart::StartWork()
 {
     if (bLocalClock) return;
     bLocalClock = true;
+    if (bManaged) RequestRoad(TEXT("rope"));
     State.Until = FMath::Min(Now() + 90, State.Until);
     ForceNetUpdate();
 }
@@ -387,7 +417,11 @@ void AGwangchonCart::FinishWork(AGwangchonTask& Task)
     if (Task.Slot >= 2)
     {
         const uint8 Next = Task.Wick + 1;
-        if (Next == 3) State.bWickReturned = true;
+        if (Next == 3 && !State.bWickReturned)
+        {
+            if (bManaged) RequestRoad(TEXT("reply"));
+            else State.bWickReturned = true;
+        }
         for (auto& Site : Tasks) if (Site.IsValid() && Site->GetOwner() == Task.GetOwner())
         {
             Site->Wick = Next;
@@ -405,7 +439,7 @@ void AGwangchonCart::FinishWork(AGwangchonTask& Task)
     ForceNetUpdate();
 }
 
-void AGwangchonCart::Help(ARPGPlayer* P, ECartHelp Action)
+void AGwangchonCart::Help(ARPGPlayer* P, ECartHelp Contribution)
 {
     if (!HasAuthority() || State.Phase != ECartPhase::Danger || Now() >= State.Until || !Living(P) ||
         FVector::DistSquared(P->GetActorLocation(), Wagon) > FMath::Square(2650.)) return;
@@ -419,10 +453,10 @@ void AGwangchonCart::Help(ARPGPlayer* P, ECartHelp Action)
         State.Actions.Add(0);
     }
     uint8& Roles = State.Actions[Index];
-    if (Roles & uint8(Action)) return;
-    Roles |= uint8(Action);
-    const TCHAR* Label = Action == ECartHelp::Damage ? TEXT("damage") : Action == ECartHelp::Control ?
-        TEXT("control") : Action == ECartHelp::Heal ? TEXT("heal") : TEXT("lash");
+    if (Roles & uint8(Contribution)) return;
+    Roles |= uint8(Contribution);
+    const TCHAR* Label = Contribution == ECartHelp::Damage ? TEXT("damage") : Contribution == ECartHelp::Control ?
+        TEXT("control") : Contribution == ECartHelp::Heal ? TEXT("heal") : TEXT("lash");
     UE_LOG(LogTemp, Display, TEXT("Freight helper=%d action=%s roles=%d"), Id, Label, int(Roles));
     ForceNetUpdate();
 }
@@ -441,6 +475,11 @@ void AGwangchonCart::UpdatePlayers()
         auto* PC = It->Get();
         auto* P = PC ? Cast<ARPGPlayer>(PC->GetPawn()) : nullptr;
         if (!IsValid(P) || !P->GetAbilitySystemComponent()) continue;
+        if (bTown)
+        {
+            if (P->GetDistanceTo(this) < 800) OfferTask(PC, 4);
+            continue;
+        }
         const double Distance = FVector::Dist2D(P->GetActorLocation(), Wagon);
         if (!Living(P))
         {
@@ -467,8 +506,11 @@ void AGwangchonCart::UpdatePlayers()
             if (!Observed.Contains(P)) Observe(*P);
         }
         if (Distance > 2600) continue;
-        if (State.Phase == ECartPhase::Normal && Now() >= State.Until && Distance <= 1960)
-            SetPhase(ECartPhase::Danger, Now());
+        if (State.Phase == ECartPhase::Normal && !State.bAwaiting && Now() >= State.Until && Distance <= 1960)
+        {
+            if (bManaged) RequestRoad(TEXT("approach"));
+            else SetPhase(ECartPhase::Danger, Now());
+        }
         if (State.Phase != ECartPhase::Danger) continue;
         if (!Observed.Contains(P)) Observe(*P);
         for (uint8 Slot = 0; Slot < 2; ++Slot)
@@ -484,6 +526,7 @@ void AGwangchonCart::OfferTask(APlayerController* PC, uint8 Slot)
     auto* Task = GetWorld()->SpawnActor<AGwangchonTask>(Sites[Slot], FRotator::ZeroRotator, Params);
     if (!Task) return;
     Task->Slot = Slot;
+    if (Slot == 4) Task->InteractableData.Action = FText::FromString(Task->Prompt());
     Task->Cart = this;
     Task->Key = FGuid::NewGuid();
     Task->Attempt = State.Attempt;
