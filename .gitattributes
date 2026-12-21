@@ -7,3 +7,4 @@ Content/Environment/Packs/RuinedCrypt/** filter=lfs diff=lfs merge=lfs -text
 Content/Characters/Packs/StoneGolem/** filter=lfs diff=lfs merge=lfs -text
 Content/Effects/Packs/DrapEffet/** filter=lfs diff=lfs merge=lfs -text
 Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset filter=lfs diff=lfs merge=lfs -text
+Content/Characters/PlayerBaseB/Fitted/SKM_PlayerB_*.uasset filter=lfs diff=lfs merge=lfs -text

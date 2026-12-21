@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
+#include "Item/Equipment/RPGWearableArmor.h"
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -18,6 +19,8 @@
 #include "Net/UnrealNetwork.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
+#include "TimerManager.h"
+#include "UObject/StrongObjectPtr.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGPlayerAppearance)
 
@@ -168,13 +171,34 @@ void URPGPlayerAppearance::InstallBody()
     auto* Mesh = Body();
     auto* Asset = PlayerBody.Get();
     if (!HasBegunPlay() || !Mesh || !Asset || !Mesh->GetSkeletalMeshAsset() ||
-        Mesh->GetSkeletalMeshAsset()->GetFName() != TEXT("SKM_PlayerManny") ||
-        Mesh->GetSkeletalMeshAsset()->GetSkeleton() != Asset->GetSkeleton()) return;
+        Mesh->GetSkeletalMeshAsset()->GetFName() != TEXT("SKM_PlayerManny")) return;
+
+    // A second pawn can resolve the same asset while its render data is still being built.
+    // Keep Manny and the existing followers together until the complete mesh is ready.
+    if (Asset->HasAnyFlags(RF_NeedLoad | RF_NeedPostLoad) || Asset->IsCompiling())
+    {
+        GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,
+            [this, Pending = TStrongObjectPtr<USkeletalMesh>(Asset)]
+            {
+                if (Pending.IsValid()) InstallBody();
+            }));
+        return;
+    }
+    if (Mesh->GetSkeletalMeshAsset()->GetSkeleton() != Asset->GetSkeleton()) return;
 
     Mesh->SetSkeletalMesh(Asset, false);
     Mesh->EmptyOverrideMaterials();
     RefreshBuild();
     RefreshFace();
+    // The previous frame belongs to a different mesh and has no matching morph buffer.
+    Mesh->ClearMotionVector();
+
+    // Restored gear may already be following Manny when the local body finishes streaming.
+    for (USceneComponent* Attached : Mesh->GetAttachChildren())
+    {
+        if (!IsValid(Attached)) continue;
+        if (auto* Part = Cast<ARPGWearableArmor>(Attached->GetOwner())) Part->RefreshWearer();
+    }
 }
 
 bool URPGPlayerAppearance::HasFaceControls() const

@@ -179,10 +179,20 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 			{
 				SkeletalCopy->CopyPoseFromSkeletalComponent(Skeletal);
 				SkeletalCopy->RefreshBoneTransforms();
-				// Poseable copies inherit bones only. Mirror the evaluated face on the same mesh.
-				SkeletalCopy->ActiveMorphTargets = Skeletal->ActiveMorphTargets;
-				SkeletalCopy->MorphTargetWeights = Skeletal->MorphTargetWeights;
-				SkeletalCopy->MarkRenderDynamicDataDirty();
+			}
+			// Poseable followers share bones. Each copy needs its own evaluated
+			// morph indices, including fitted armor, and the same visible sections.
+			SkeletalCopy->ActiveMorphTargets = Skeletal->ActiveMorphTargets;
+			SkeletalCopy->MorphTargetWeights = Skeletal->MorphTargetWeights;
+			SkeletalCopy->MarkRenderDynamicDataDirty();
+			if (Skeletal == Body)
+			{
+				for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
+				{
+					const bool bShow = Body->IsMaterialSectionShown(Slot, 0);
+					if (SkeletalCopy->IsMaterialSectionShown(Slot, 0) != bShow)
+						SkeletalCopy->ShowMaterialSection(Slot, Slot, bShow, 0);
+				}
 			}
 		}
 		else

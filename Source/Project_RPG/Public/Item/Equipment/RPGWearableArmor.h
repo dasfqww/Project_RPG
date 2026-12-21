@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "RPGWearableArmor.generated.h"
 
+struct FStreamableHandle;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 
@@ -19,8 +20,11 @@ public:
 	virtual void OnRep_AttachmentReplication() override;
 	virtual void OnRep_Owner() override;
 
-private:
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	void RefreshWearer();
+
+private:
+	TSharedPtr<FStreamableHandle> PendingFit;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Armor")
 	TObjectPtr<USkeletalMesh> ArmorMesh;
