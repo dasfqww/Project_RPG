@@ -4,6 +4,7 @@
 #include "Ability/Skill/ActivateIdentity.h"
 #include "Ability/Player/RPGElementSpellAbility.h"
 #include "Ability/Player/RPGSpearThrustAbility.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "Player/RPGPlayerState.h"
 #include "Component/RPGAbilitySystemComponent.h"
@@ -14,6 +15,7 @@
 #include "Security/RPGDungeonGameplayAuthority.h"
 #include "Skill/RPGGameplayAbility_SkillContainer.h"
 #include "Skill/RPGSkillDefinition.h"
+#include "Town/RPGTownCharacterComponent.h"
 
 URPGPlayerClassComponent::URPGPlayerClassComponent()
 {
@@ -92,14 +94,19 @@ bool URPGPlayerClassComponent::RoutesAbilityToClass(const UClass* AbilityClass, 
 	const auto* Progression = GetOwner() ? GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>() : nullptr;
 	// Weapon initialization may precede the asynchronous class restore. Never
 	// grant a direct shortcut to a learned skill (or locked shield stance).
-	const auto* Pawn = Cast<APawn>(GetOwner());
-	const auto* State = Pawn ? Pawn->GetPlayerState<ARPGPlayerState>() : nullptr;
-	if ((State && (State->HasAuthenticatedCharacter() || State->IsAuthenticatedIdentityRevoked()))
-		|| (Progression && !Progression->IsConfigurationMutable()))
+	if (AbilityClass->IsChildOf(URPGElementSpellAbility::StaticClass())
+		|| (AbilityClass->IsChildOf(URPGSpearCombatAbility::StaticClass())
+			&& AbilityClass != URPGSpearThrustAbility::StaticClass()))
 	{
-		if (AbilityClass->IsChildOf(URPGElementSpellAbility::StaticClass())
-			|| (AbilityClass->IsChildOf(URPGSpearCombatAbility::StaticClass())
-				&& AbilityClass != URPGSpearThrustAbility::StaticClass())) return true;
+		const auto* Pawn = Cast<APawn>(GetOwner());
+		const auto* State = Pawn ? Pawn->GetPlayerState<ARPGPlayerState>() : nullptr;
+		if ((State && (State->HasAuthenticatedCharacter() || State->IsAuthenticatedIdentityRevoked()))
+			|| (Progression && !Progression->IsConfigurationMutable())) return true;
+		// The server claims a region seat before possession. A town pawn has no
+		// dungeon identity and its saved class may still be loading at this point.
+		const auto* Controller = Pawn ? Pawn->GetController() : nullptr;
+		const auto* Seat = IsValid(Controller) ? Controller->FindComponentByClass<URPGTownCharacterComponent>() : nullptr;
+		if (IsValid(Seat) && Seat->IsRegistered()) return true;
 	}
 	const auto* Definition = Progression ? Progression->GetPlayerClassDefinition() : nullptr;
 	// A local staff class also owns its spell bar. The bare weapon's playground
