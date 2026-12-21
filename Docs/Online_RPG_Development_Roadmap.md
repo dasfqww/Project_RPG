@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-21 [광촌 밀가루 수레](GWANGCHON_ADVENTURE_SLICE.md) · `8147a5b4` 동시 고정·전투 역할·시야와 60초 상호 동행, `bfcba7e0` 자비의 빛. 분리 UE 5.9 모듈·로컬 Iris 전용 서버 자동 입력으로 중도 교대, 회복·속박, 비전투 심지 전달, 사망 복귀, 10분 정상화와 15분 만료를 확인했다. 사람의 초행 평가는 미실시다. 사건은 해당 필드에만 남는다.
 - [x] 2026-12-21 [현장 파티](REGION_TRAVEL.md#지역에서-현장-파티-구성)의 초대 수신함 조회를 채널 전체 명단 조회와 분리했다. 빈 수신함은 본인의 활성 자리만 검증하고 클라이언트는 같은 빈 목록을 다시 그리지 않는다. 같은 채널의 다른 캐릭터 4명, 초대 0·1·2건에서 HTTP 본문이 각각 288→25, 410→147, 533→270바이트로 줄었다. 궁수와 대검 전사가 새 수신함으로 재합류한 뒤 첫 보스 일반과 개인 정산을 마쳤다.
 - [x] 2026-12-21 [입문 3 구조 임무](COOP_ARPG_DESIGN.md#입문-3-구조-임무-2인-개발-구성)에 2인 개발 설정 Intro3Duo를 연결했다. UE 5.9 Development·Memory·Iris 마을에서 궁수와 대검 전사가 합류했다. 한 시도에서 공동 무력화 100을 채우고 두 차례의 공세에 나온 적을 각자 두 명씩 처치했다. 생존자 체력 91로 전원이 탈출해 공동 완료 1건을 기록했다. 재인증 후 각자 경험치 300→400, 총 SP 9→12와 기존 장비를 확인했다.
 - [x] 2026-12-21 [일반 NPC의 에어본 사망](COMBAT_REACTION_AND_STATUS_EFFECT_PLAN.md#51-일반-npc의-에어본-사망과-chaos-래그돌)에 Chaos 래그돌을 적용했다. 공중에서 맞기 직전의 상승·하강을 이어가며 단순 낙하와 착지 후 사망은 제외한다. 가디언과 글레이서용 Physics Asset을 추가했다. UE 5.9 자동검사 11건을 통과했고, 로컬 Iris 전용서버와 두 클라이언트에서 가디언의 사망·착지·시신 제거와 교체 NPC의 피해 처리를 확인했다.
@@ -107,6 +108,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| gc4-1221 | 광촌 수레 협력·상호 동행과 플레이 개선 | Private/Gwangchon/*, RPGPilgrimClassSkillAbility.cpp, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | 분리 UE 5.9·Memory·Iris. GC4/Temp 12,111,785,179 B 정리. GC4/Play 사용자 창 종료 후 정리. seat에 서버 FindWalkingPeer와 입력 순서 인계 | 구현·검증 및 소스 게시 완료. 미니맵 기존 변경 보존. 입력·수정 해제, main index/ref·문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | airdeath-1221 | 일반 NPC 에어본 사망과 Chaos 래그돌 | RPGAttributeSet, RPGCombatControlComponent, RPGAirborneDeath, 회귀 검사, 가디언·글레이서 Physics Asset, 피격·상태이상 계약과 12절 본인분 | UE 5.9 자동검사 11/11, 로컬 Iris 전용서버·2클라이언트 통과. Saved/AirD21/ 임시 27,191,216,746 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 Git 해제 |
 | pb16-rig | 대검 전사 어깨·팔꿈치·손목 스키닝 보정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 보행 및 D3D11 비교 12구도, 두 체형 298시점 확인. V16/Temp/ 등 388,404,450 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 Git 해제 |
 | pilgrim-fx-1220 | 순례 성직자 세 스킬의 적중·회복·동행 표시와 NPC 체력바의 시야 판정 수정 | RPGPilgrimClassSkillAbility.cpp, RPGCombatReactionComponent.h, RPGPilgrimVisuals.cpp, RPGNonPlayerCharacter.cpp, RPGPilgrimClericTests.cpp, RPGNPCDebuffHUDTests.cpp, M_PilgrimLight.uasset, 직업 설계와 12절 본인분 | UE 5.9 자동화 9건과 로컬 Iris 2인 양쪽 화면 확인. 임시 24,320,338,401 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약. 원격 일치 시 수정·Git 해제 및 gc4-1221에 능력 cpp 게시본 인계 |
