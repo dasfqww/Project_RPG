@@ -84,7 +84,7 @@ FText RPGDungeonRewardPreview::DescribeClearRewards(const FString& DungeonId, ER
 	return FText::Join(FText::FromString(TEXT("\n")), Lines);
 }
 
-FText RPGDungeonRewardPreview::DescribeFirstBossMaterial(FName Material, const FText& DungeonName)
+FText RPGDungeonRewardPreview::DescribeFirstBossMaterial(FName Material, const FText& DungeonName, int32 MissingQuantity)
 {
 	TArray<FText> Sources;
 	FText MaterialName;
@@ -108,8 +108,17 @@ FText RPGDungeonRewardPreview::DescribeFirstBossMaterial(FName Material, const F
 		{
 			const FText DifficultyName = Difficulty == ERPGGameDifficulty::Normal
 				? LOCTEXT("Normal", "일반") : LOCTEXT("Hard", "고난도");
-			Sources.Add(FText::Format(LOCTEXT("PerClear", "{0} 클리어당 {1}개 확정"),
-				DifficultyName, FText::AsNumber(Quantity)));
+			if (MissingQuantity > 0)
+			{
+				const int64 Clears = 1 + (MissingQuantity - 1) / Quantity;
+				Sources.Add(FText::Format(LOCTEXT("ClearsToGoal", "{0} {1}회 더 클리어 · 매회 {2}개 확정"),
+					DifficultyName, FText::AsNumber(Clears), FText::AsNumber(Quantity)));
+			}
+			else
+			{
+				Sources.Add(FText::Format(LOCTEXT("PerClear", "{0} 클리어당 {1}개 확정"),
+					DifficultyName, FText::AsNumber(Quantity)));
+			}
 		}
 	}
 	if (Sources.IsEmpty())

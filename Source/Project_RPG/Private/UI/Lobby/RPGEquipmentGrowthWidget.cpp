@@ -199,7 +199,7 @@ void URPGEquipmentGrowthWidget::Draw()
 		{
 			const FName Material(Mode == 0 ? TEXT("GameItem.Material.Progression.Ore") : TEXT("GameItem.Material.Progression.Token"));
 			Source = RPGDungeonRewardPreview::DescribeFirstBossMaterial(Material,
-				Lobby->GetDungeonDisplayName(TEXT("Progression.FirstBoss")));
+				Lobby->GetDungeonDisplayName(TEXT("Progression.FirstBoss")), Next.MissingTokens);
 			if (Mode == 2 && !Source.IsEmpty())
 				Source = FText::Format(LOCTEXT("TokenSources", "{0}\n남는 +0 목표 장비를 분해해도 증표를 얻을 수 있습니다."), Source);
 		}

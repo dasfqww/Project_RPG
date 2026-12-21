@@ -20,6 +20,8 @@ struct PROJECT_RPG_API FRPGEquipmentGrowthPreview
 	TArray<FRPGEquipmentCostExpectation> Costs;
 	int32 OreCost = 0;
 	int32 TokenCost = 0;
+	/** Display only, from spendable stacks in the last confirmed bag. */
+	int32 MissingTokens = 0;
 	FString TargetDefinitionName;
 	FText Text;
 	/** Confirmation must still refer to these exact IDs, revisions and levels. */

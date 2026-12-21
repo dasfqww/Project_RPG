@@ -149,7 +149,14 @@ FRPGEquipmentGrowthPreview RPGEquipmentGrowthUI::Craft(const FRPGEquipmentMutati
 		FRPGEquipmentCostExpectation Cost; Cost.ItemId=Stack->GetItemId(); Cost.ExpectedRevision=Stack->GetRevision(); Result.Costs.Add(Cost);
 		Remaining-=FMath::Min(Remaining,Stack->GetQuantity());
 	}
-	if (Remaining>0) return Invalid(LOCTEXT("TokensMissing","사용할 수 있는 증표 8개가 필요합니다. 가방의 잠금·만료 상태를 확인하세요."));
+	if (Remaining > 0)
+	{
+		auto Missing = Invalid(FText::Format(LOCTEXT("CraftProgress",
+			"{0} · 가방에서 사용 가능한 증표 {1}/{2}개\n우편에 있는 증표는 먼저 수령하세요. 잠기거나 만료된 증표는 사용할 수 없습니다."),
+			Target->Value, FText::AsNumber(Result.TokenCost - Remaining), FText::AsNumber(Result.TokenCost)));
+		Missing.MissingTokens = Remaining;
+		return Missing;
+	}
 	Result.bValid=true;
 	Result.Text=FText::Format(LOCTEXT("CraftPreview","증표 8개 소모 → {0} +0 장비 1개 제작\n캐릭터 귀속 · 가방 우선 지급, 가방이 가득 차면 우편 지급\n제작 후 장비 창에서 장착할 수 있습니다."),Target->Value);
 	return Result;
