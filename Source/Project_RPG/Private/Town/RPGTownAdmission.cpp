@@ -25,8 +25,8 @@ FHttpRequestPtr UHttpWebManager::CreateTownAdmissionRequest(FGuid Character, TFu
 		Route);
 	Request->SetVerb(TEXT("POST"));
 	Request->SetHeader(TEXT("Authorization"), Authorization);
-	// A new channel can take up to 120 seconds to listen before the backend replies.
-	constexpr float AdmissionTimeoutSeconds = 135.f;
+	// Keep 15 seconds for the HTTP reply after TownChannelPool's startup deadline.
+	constexpr float AdmissionTimeoutSeconds = WITH_EDITOR ? 255.f : 135.f;
 	Request->SetTimeout(AdmissionTimeoutSeconds);
 	Request->SetActivityTimeout(AdmissionTimeoutSeconds);
 	Request->SetDelegateThreadPolicy(EHttpRequestDelegateThreadPolicy::CompleteOnGameThread);

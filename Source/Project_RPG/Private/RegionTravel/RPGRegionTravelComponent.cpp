@@ -153,7 +153,8 @@ void URPGRegionTravelComponent::ClientSetManagedRegionWaiting_Implementation(boo
 	if (bWaiting)
 	{
 		if (auto* Notice = GetOrCreateFallbackNotice(*PC))
-			Notice->ShowPersistentNotice(NSLOCTEXT("RPGRegionTravel", "PreparingChannel", "목적지 서버를 준비하고 있습니다."));
+			Notice->ShowPersistentNotice(NSLOCTEXT("RPGRegionTravel", "WaitingForChannel",
+				"목적지를 준비하고 있습니다. 첫 입장은 시간이 걸릴 수 있어요. 준비되면 자동으로 이동합니다."));
 	}
 	else if (FallbackNotice && FallbackNotice->HasPersistentNotice())
 	{

@@ -281,8 +281,7 @@ void FRPGTownChannelHost::BeginTransfer(APlayerController& Controller, ARPGRegio
 		return;
 	}
 	Transfers.Add(&Controller, { &Gate, Pawn, Request, Directory / (Nonce + TEXT(".arrival")),
-		FPlatformTime::Seconds() + 140.0 });
-	Travel->ClientManagedRegionNotice(NSLOCTEXT("RPGRegionTravel", "PreparingChannel", "목적지 서버를 준비하고 있습니다."));
+		FPlatformTime::Seconds() + (WITH_EDITOR ? 260.0 : 140.0) });
 }
 
 void FRPGTownChannelHost::PollTransfers()

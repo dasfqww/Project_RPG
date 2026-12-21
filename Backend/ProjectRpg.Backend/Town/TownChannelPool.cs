@@ -264,6 +264,11 @@ internal sealed partial class TownChannelPool : BackgroundService
                 "-RPGManagedTown", $"-RPGRegionChannel={number}" })
                 start.ArgumentList.Add(argument);
             if (options.DevelopmentNoSteam) start.ArgumentList.Add("-nosteam");
+            // In uncooked local games the editor can synchronously scan every mounted package
+            // after LoadMap, before the first listener tick. Keep on-demand scans and the
+            // normal ready handshake. Cooked servers use their packaged registry.
+            if (IsLocalEditor)
+                start.ArgumentList.Add("-AssetGatherAll=false");
             var process = Process.Start(start) ?? throw new InvalidOperationException("Town server failed to launch.");
             var worker = new Worker(port, number, world, region, dir, process);
             workers.Add(worker);
@@ -311,11 +316,13 @@ internal sealed partial class TownChannelPool : BackgroundService
         }
     }
 
+    private bool IsLocalEditor => options.DevelopmentNoSteam && options.Project.Length > 0;
+
     private void Maintain(Worker worker)
     {
         var now = DateTime.UtcNow;
         if (worker.Process.HasExited || now - worker.Closing > TimeSpan.FromSeconds(12) ||
-            (!worker.Ready && now - worker.Started > TimeSpan.FromSeconds(120)))
+            (!worker.Ready && now - worker.Started > TimeSpan.FromSeconds(IsLocalEditor ? 240 : 120)))
         {
             StopWorker(worker);
             return;
