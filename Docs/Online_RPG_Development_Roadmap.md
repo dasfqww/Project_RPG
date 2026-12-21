@@ -84,6 +84,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 - [x] 2026-12-20 [직업별 설치 확인](../Source/Project_RPG/Private/PlayerClass/RPGPlayerClassLoader.cpp)을 첫 요청까지 미룬다. 전체 설치 환경에서 대검 첫 조회의 선택 직업 패키지 검사는 150회에서 0회로 줄었다. 창방패 62회·궁수 26회·원소술사 62회는 해당 직업 최초 조회에만 수행한다. 비활성 직업 차단을 유지하고 UE 5.9 자동화 88건을 통과했다.
 
 - [x] 2026-12-20 《무릎 위의 왕좌》 동부 초원 편 [반란군 구함](THRONE_EASTERN_STEPPE.md)에 사흘벌의 말 거래와 군량의 출처, 가위새 추격전과 마부의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
+- [x] 2026-12-21 [대검 전사 스키닝](ITEM_INVENTORY_PROJECTION.md)을 보정했다. 연격에서 오른쪽 어깨의 같은 두 정점 사이가 7.07→2.77cm로 줄었다. UE 5.9에서 보행과 무기 소켓을 확인했다. 기본 의상 교차는 일반 0/51, 대검 30/247시점으로 유지됐다. 원본 시퀀스 단독 재생 시 손가락이 펴지거나 손이 무릎을 통과하는 자세가 있다.
 - [x] 2026-12-20 [대검 전사 체형](ITEM_INVENTORY_PROJECTION.md)의 위팔과 손목, 몸통·하체·기본 의상을 조정했다. 어깨 높이의 폭은 63.57cm다. UE 5.9 장비창과 Manny 89본·보행 9시점을 확인했다. 기본 의상 교차는 일반 0/51시점, 대검 32→30/247시점으로 새 교차 시점은 없다. 로컬 Iris 2인 동기화는 최초 체형 적용 때 확인했다.
 - [x] 2026-12-20 《무릎 위의 왕좌》 본편 뒤 [일곱 배의 빨랫날](THRONE_WESTERN_SEA.md)에 로센의 항로와 귀항 풍습, 등대의 불을 아래층으로 옮기는 협동 장면과 선원들의 후일담을 썼다. 세계관 집필안이며 게임에는 연결하지 않았다.
 - [x] 2026-12-20 [작업 지침](../AGENTS.md)과 [스킬](../Skills/project-rpg-skill-system/SKILL.md)을 줄이고 [레이드 AI](RAID_MONSTER_AI_ARCHITECTURE.md)·[연마](SKILL_AND_TRIPOD_MODULAR_ARCHITECTURE.md) 설계에서 실행 이력을 분리했다.
@@ -100,6 +101,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pb16-rig | 대검 전사 어깨·팔꿈치·손목 스키닝 보정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 보행 및 D3D11 비교 12구도, 두 체형 298시점 확인. V16/Temp/ 등 388,404,450 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 Git 해제 |
 | throne-forest-1220 | 《무릎 위의 왕좌》 뒤집힌 숲의 열매지기와 뿔장이 이야기 | Docs/THRONE_INVERTED_FOREST.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 112개와 원고 표 23개, 본편과 앞선 네 편 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | throne-wedding-1220 | 《무릎 위의 왕좌》 서쪽 장례 도시와 관장이네 두 번의 잔치 | Docs/THRONE_SKY_WEDDING.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 95개와 원고 표 21개, 본편과 앞선 세 편 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | throne-karden-1220 | 《무릎 위의 왕좌》 카르덴 하성의 집세와 문지기 부녀 이야기 | Docs/THRONE_KARDEN.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 70개와 원고 표 19개, 본편·서쪽 바다·동부 초원 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
