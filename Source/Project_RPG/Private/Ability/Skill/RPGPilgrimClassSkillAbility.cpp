@@ -12,6 +12,7 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Engine/World.h"
 #include "GameMode/RPGGameModeBase.h"
+#include "Gwangchon/GwangchonCart.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "NativeGameplayTags.h"
 #include "Player/RPGPlayerState.h"
@@ -51,11 +52,12 @@ namespace
 		return Invocations.Find(Tag);
 	}
 
-	bool SameParty(const ARPGPlayer& Caster, const ARPGPlayer& Other)
+	bool CanReceiveAid(ARPGPlayer& Caster, ARPGPlayer& Other, const AActor* MercyHit)
 	{
 		const auto* A = Caster.GetPlayerState<ARPGPlayerState>();
 		const auto* B = Other.GetPlayerState<ARPGPlayerState>();
 		if ((A && A->IsAuthenticatedIdentityRevoked()) || (B && B->IsAuthenticatedIdentityRevoked())) return false;
+		if (MercyHit && AGwangchonCart::CanShareMercy(Caster, Other, MercyHit)) return true;
 		if (Caster.GetNetMode() == NM_Standalone && (!A || !A->HasAuthenticatedCharacter())
 			&& (!B || !B->HasAuthenticatedCharacter())) return true;
 
@@ -69,7 +71,7 @@ namespace
 
 	// Include the caster even when the pawn's collision is disabled. Other players
 	// must pass the same team, distance and cover checks used by combat queries.
-	TArray<ARPGPlayer*> GatherRecipients(ARPGPlayer& Caster)
+	TArray<ARPGPlayer*> GatherRecipients(ARPGPlayer& Caster, const AActor* MercyHit)
 	{
 		TArray<ARPGPlayer*> Recipients{ &Caster };
 		auto* Queries = Caster.GetWorld()->GetSubsystem<URPGHitQuerySubsystem>();
@@ -88,7 +90,7 @@ namespace
 			for (const auto& Hit : Allies)
 			{
 				auto* Player = Cast<ARPGPlayer>(Hit.TargetActor);
-				if (Player && SameParty(Caster, *Player) && FRPGApprovedHitContext(&Caster, Player).IsCurrent(&Caster, Player))
+				if (Player && CanReceiveAid(Caster, *Player, MercyHit) && FRPGApprovedHitContext(&Caster, Player).IsCurrent(&Caster, Player))
 					Recipients.AddUnique(Player);
 				if (Recipients.Num() == 4) break;
 			}
@@ -227,7 +229,7 @@ void URPGPilgrimClassSkillAbility::OnClassMontageNotify(FName NotifyName)
 	}
 	if (Skill == TAG_Judgment) return;
 
-	const auto Recipients = GatherRecipients(*Caster);
+	const auto Recipients = GatherRecipients(*Caster, Skill == TAG_Mercy && !Applied.IsEmpty() ? Applied[0].TargetActor.Get() : nullptr);
 	if (Skill == TAG_Mercy)
 	{
 		auto* Wounded = MostInjured(Recipients);
