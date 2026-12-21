@@ -9,6 +9,10 @@
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Component/UI/QuickSlotComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/Material.h"
+#include "Misc/App.h"
 #include "PlayerClass/Development/RPGPlayerClassDevelopmentProfile.h"
 #include "PlayerClass/RPGPlayerClassComponent.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
@@ -208,6 +212,65 @@ bool FRPGPilgrimConditions::RunTest(const FString&)
 	TestEqual(TEXT("No cancelled shield"), Shield(F.Player), 0.f);
 	F.Equipment->SetActiveEquipState(EEquipState::WeaponSet_Secondary);
 	TestFalse(TEXT("No spell without staff"), F.Press(2));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGPilgrimFeedback, "ProjectRPG.Combat.PilgrimCleric.ConfirmedFeedback",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGPilgrimFeedback::RunTest(const FString&)
+{
+	using namespace RPGPilgrimTests;
+	if (!FApp::CanEverRender() || !FPackageName::DoesPackageExist(ProfilePath))
+	{
+		AddInfo(TEXT("Rendered feedback needs a rendering client and the local staff class."));
+		return true;
+	}
+	FPractice F;
+	if (!F.Start(*this)) return false;
+	// The isolated world ticks synchronously. Hold the two soft assets for the duration of the test.
+	TStrongObjectPtr<UMaterial> Light(LoadObject<UMaterial>(nullptr, TEXT("/Game/Effects/SkillSignals/M_PilgrimLight.M_PilgrimLight")));
+	TStrongObjectPtr<UStaticMesh> Plane(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
+	auto* Partner = F.AddAlly(FVector(0, 300, 0), 200.f);
+	if (!TestTrue(TEXT("Feedback fixtures ready"), Light.IsValid() && Plane.IsValid() && Partner)) return false;
+	const auto Marks = [&](ARPGPlayer* Player, bool bAttached)
+	{
+		int32 Count = 0;
+		for (auto* Part : TInlineComponentArray<UMaterialBillboardComponent*>(Player))
+		{
+			if (!Part->IsRegistered() || !Part->GetMaterial(0) || Part->GetMaterial(0)->GetMaterial() != Light.Get()) continue;
+			TestTrue(TEXT("Presentation never intercepts a hit"), Part->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+			if ((Part->GetAttachParent() == Player->GetRootComponent()) == bAttached) ++Count;
+		}
+		return Count;
+	};
+
+	if (!TestTrue(TEXT("Cast at empty space"), F.Press(0))) return false;
+	for (int32 Frame = 0; Frame < 120; ++Frame)
+	{
+		F.Tick(1);
+		if (Marks(F.Player, false) || Marks(F.Player, true) || Marks(Partner, true))
+			return TestTrue(TEXT("A miss cannot show contact or healing"), false);
+	}
+	F.Tick(330);
+	auto* Enemy = RPGSpearShieldTest::SpawnEnemy(*F.Player, 300.);
+	if (!Enemy) return false;
+	for (bool bWounded : { false, true })
+	{
+		if (bWounded)
+		{
+			F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 70.f);
+			Partner->GetRPGAbilitySystemComponent()->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 50.f);
+		}
+		const float Before = Enemy->Attributes()->GetCurrentHealth();
+		if (!TestTrue(TEXT("Mercy starts"), F.Press(0))) return false;
+		for (int32 Frame = 0; Frame < 120 && Enemy->Attributes()->GetCurrentHealth() == Before; ++Frame) F.Tick(1);
+		TestEqual(TEXT("One contact even at full health"), Marks(F.Player, false), 1);
+		TestEqual(TEXT("Healing follows only a healed partner"), Marks(Partner, true), bWounded ? 1 : 0);
+		TestEqual(TEXT("Companionship follows only a healed caster"), Marks(F.Player, true), bWounded ? 1 : 0);
+		F.Tick(450);
+		TestEqual(TEXT("Transient marks expire"), Marks(F.Player, false) + Marks(F.Player, true) + Marks(Partner, true), 0);
+	}
 	return true;
 }
 

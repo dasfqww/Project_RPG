@@ -38,8 +38,19 @@ bool FRPGNPCDebuffHUDTest::RunTest(const FString&)
 		if (!Pawn) return Pawn;
 		Pawn->AutoPossessAI = EAutoPossessAI::Disabled;
 		auto* Health = Pawn->FindComponentByClass<UWidgetComponent>();
-		if (Health) { Health->SetWidgetClass(HealthClass); Health->SetWidgetSpace(EWidgetSpace::Screen); Health->SetDrawSize(FVector2D(500,500)); Health->SetPivot(FVector2D(.5,.5)); }
+		if (Health)
+		{
+			Health->SetWidgetClass(HealthClass);
+			Health->SetWidgetSpace(EWidgetSpace::Screen);
+			Health->SetDrawSize(FVector2D(500,500));
+			Health->SetPivot(FVector2D(.5,.5));
+			// Reproduce an authored health widget that blocks the trace between two allies.
+			Health->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Health->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+		}
 		Pawn->FinishSpawning(At);
+		TestTrue(TEXT("NPC and boss health displays cannot intercept line of sight"),
+			Health && Health->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
 		return Pawn;
 	};
 	auto* NPC = Spawn(ARPGNonPlayerCharacter::StaticClass(), Transform.GetLocation());

@@ -6,6 +6,7 @@
 #include "Character/RPGPlayer.h"
 #include "Combat/RPGApprovedHitContext.h"
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
+#include "Component/Combat/RPGCombatReactionComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
@@ -18,6 +19,7 @@
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "RPGGameplayTags.h"
 #include "Skill/RPGSkillDefinition.h"
+#include "Skill/RPGSkillTargetingPolicy.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGPilgrimClassSkillAbility)
 
@@ -36,14 +38,15 @@ namespace
 	{
 		FName Montage;
 		FName Release;
+		ERPGPilgrimVisual Visual;
 	};
 
 	const FInvocation* InvocationFor(FGameplayTag Tag)
 	{
 		static const TMap<FGameplayTag, FInvocation> Invocations = {
-			{ TAG_Mercy, { TEXT("AM_FireZone"), TEXT("FireZoneRelease") } },
-			{ TAG_GuardianBell, { TEXT("AM_FrostWave"), TEXT("FrostWaveRelease") } },
-			{ TAG_Judgment, { TEXT("AM_IceSpear"), TEXT("IceSpearRelease") } }
+			{ TAG_Mercy, { TEXT("AM_FireZone"), TEXT("FireZoneRelease"), ERPGPilgrimVisual::Mercy } },
+			{ TAG_GuardianBell, { TEXT("AM_FrostWave"), TEXT("FrostWaveRelease"), ERPGPilgrimVisual::GuardianBell } },
+			{ TAG_Judgment, { TEXT("AM_IceSpear"), TEXT("IceSpearRelease"), ERPGPilgrimVisual::Judgment } }
 		};
 		return Invocations.Find(Tag);
 	}
@@ -111,7 +114,7 @@ namespace
 		return Selected;
 	}
 
-	bool Heal(ARPGPlayer& Source, ARPGPlayer& Recipient, float Fraction)
+	bool Heal(ARPGPlayer& Source, ARPGPlayer& Recipient, float Fraction, ERPGPilgrimVisual Visual)
 	{
 		auto* From = Source.GetRPGAbilitySystemComponent();
 		auto* To = Recipient.GetRPGAbilitySystemComponent();
@@ -124,7 +127,10 @@ namespace
 		if (!Spec.IsValid()) return false;
 		Spec.Data->SetSetByCallerMagnitude(HealingAmount, FMath::Min(Fraction * Maximum, Maximum - Before));
 		From->ApplyGameplayEffectSpecToTarget(*Spec.Data, To);
-		return IsValid(&Recipient) && Stats->GetCurrentHealth() > Before;
+		if (!IsValid(&Recipient) || !(Stats->GetCurrentHealth() > Before)) return false;
+		if (auto* Feedback = Recipient.FindComponentByClass<URPGCombatReactionComponent>())
+			Feedback->PresentPilgrimVisual(Visual);
+		return true;
 	}
 
 	bool HasCompanionship(const ARPGPlayer& Player)
@@ -201,18 +207,33 @@ void URPGPilgrimClassSkillAbility::OnClassMontageNotify(FName NotifyName)
 	bReleased = true;
 	const uint64 Serial = GetSkillActivationSerial();
 	const auto StillCasting = [this, Serial]() { return Serial == GetSkillActivationSerial() && IsClassCastCurrent(); };
+	// Freeze the same origin as the server query before damage callbacks can move the caster.
+	const auto Target = GetActiveSkillTargetResult();
+	FTransform Origin = Target.HitQueryTransform;
+	const bool bHasOrigin = !ActiveTargetingPolicy || ActiveTargetingPolicy->ResolveHitQueryTransform(Target, Origin);
 	TArray<FRPGHitQueryResult> Applied;
 	int32 Count = 0;
 	FText Error;
 	if (!ExecuteAuthorizedSkillDamage(DamageEffectClass, ActiveSkillSpec.BaseDamage, FGameplayTag(), Applied, Count, Error)
-		|| Count < 1 || !StillCasting() || Skill == TAG_Judgment) return;
+		|| Count < 1 || !StillCasting()) return;
+
+	if (auto* Feedback = Caster->FindComponentByClass<URPGCombatReactionComponent>(); Feedback && bHasOrigin)
+	{
+		TArray<FVector_NetQuantize> Points;
+		Points.Reserve(Applied.Num() + 1);
+		Points.Emplace(Origin.GetLocation());
+		for (const auto& Hit : Applied) Points.Emplace(Hit.QueryPoint);
+		Feedback->PresentPilgrimVisual(Invocation->Visual, Points);
+	}
+	if (Skill == TAG_Judgment) return;
 
 	const auto Recipients = GatherRecipients(*Caster);
 	if (Skill == TAG_Mercy)
 	{
 		auto* Wounded = MostInjured(Recipients);
-		if (Wounded && Heal(*Caster, *Wounded, .08f) && Wounded != Caster && StillCasting() && HasCompanionship(*Caster))
-			Heal(*Caster, *Caster, .04f);
+		if (Wounded && Heal(*Caster, *Wounded, .08f, ERPGPilgrimVisual::Healing)
+			&& Wounded != Caster && StillCasting() && HasCompanionship(*Caster))
+			Heal(*Caster, *Caster, .04f, ERPGPilgrimVisual::Companionship);
 	}
 	else if (Skill == TAG_GuardianBell)
 	{

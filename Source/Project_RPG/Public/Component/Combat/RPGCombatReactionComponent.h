@@ -9,6 +9,12 @@ class UAnimInstance;
 class UNiagaraSystem;
 class URPGHitReactionProfile;
 
+UENUM()
+enum class ERPGPilgrimVisual : uint8
+{
+	Mercy, GuardianBell, Judgment, Healing, Companionship
+};
+
 /** Shared Player/NPC receiver. A presentation profile declares cosmetic support.
  * Duration effects, control locks and forced movement remain outside this increment. */
 UCLASS(ClassGroup = (RPG), meta = (BlueprintSpawnableComponent))
@@ -29,6 +35,9 @@ public:
 	/** One cosmetic impact per server-approved hit, independent of reaction montages. */
 	static void PresentApprovedImpact(const AActor* Source, const FHitResult& ServerHit, UNiagaraSystem* System);
 
+	/** A strike carries the query origin and approved contacts. Healing plays on the recipient itself. */
+	void PresentPilgrimVisual(ERPGPilgrimVisual Visual, const TArray<FVector_NetQuantize>& Points = {});
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 		FActorComponentTickFunction* ThisTickFunction) override;
@@ -46,6 +55,10 @@ private:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastPresentImpact(const TSoftObjectPtr<UNiagaraSystem>& System, FVector_NetQuantize Location,
 		FVector_NetQuantizeNormal Normal);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPilgrimVisual(ERPGPilgrimVisual Visual, const TArray<FVector_NetQuantize>& Points,
+		double ServerTime, uint32 RecoveryRevision);
 
 	bool IsLivingReceiver() const;
 	bool ReadServerTime(double& OutTime) const;

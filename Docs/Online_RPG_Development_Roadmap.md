@@ -61,6 +61,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 ### 최근 변경
 
 - [x] 2026-12-21 [지역 장비와 가방](REGION_TRAVEL.md#지역에서-장비와-가방-관리)을 활성 캐릭터의 서버 거래에 연결했다. UE 5.9 Development·Memory·Iris 마을 2인에서 궁수의 +1 활 탈착에 따라 공격력 5.5→2.5→5.5와 기본 사격·대상 고정, 동료가 받는 무기 외형 변화를 확인했다. 가방 이동·교환·정렬, 타인 물품·이전 버전 거부, 필드에서 변경 후 왕복과 새 프로세스 재접속에서도 물품 ID·수량·슬롯·버전이 일치했다. 던전 로딩·진행 중에는 지역 신규 거래와 재입장을 막는다.
+- [x] 2026-12-21 [순례 성직자](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)의 세 스킬에 적중 연출을 추가했다. 자비의 빛으로 회복한 대상에게는 민트색 십자가가, 동행으로 회복한 시전자에게는 금빛 마름모가 뜬다. NPC 체력바가 동료 간 시야 판정을 막던 문제를 고쳤다. UE 5.9 자동화 9건을 통과했고, 로컬 Iris 2인 고정 표적 전투에서 양쪽 화면을 확인했다.
 - [x] 2026-12-20 [순례 성직자](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)의 [생성·장비·성장](../Backend/CHARACTER_PROGRESSION_API.md)과 적중 시 회복·보호막을 연결했다. Development·Memory에서 직업 옵션과 로컬 지팡이 동작·직업 패키지가 필요하다. UE 5.9 자동화 12건과 Iris 2인 고정 표적 전투에서 동료 회복·동행·보호막 복제를 확인했다.
 
 - [x] 2026-12-20 [지역 입장](REGION_TRAVEL.md) 시 강화 기록이 없는 시작·목표 장비도 착용한 상태라면 정의 버전을 확인한다. 입장 후 복원할 수 없는 버전은 입장권 발급과 지역 서버 양쪽에서 거절한다.
@@ -103,6 +104,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
 | pb16-rig | 대검 전사 어깨·팔꿈치·손목 스키닝 보정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 보행 및 D3D11 비교 12구도, 두 체형 298시점 확인. V16/Temp/ 등 388,404,450 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 Git 해제 |
+| pilgrim-fx-1220 | 순례 성직자 세 스킬의 적중·회복·동행 표시와 NPC 체력바의 시야 판정 수정 | RPGPilgrimClassSkillAbility.cpp, RPGCombatReactionComponent.h, RPGPilgrimVisuals.cpp, RPGNonPlayerCharacter.cpp, RPGPilgrimClericTests.cpp, RPGNPCDebuffHUDTests.cpp, M_PilgrimLight.uasset, 직업 설계와 12절 본인분 | UE 5.9 자동화 9건과 로컬 Iris 2인 양쪽 화면 확인. 임시 24,320,338,401 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약. 원격 일치 시 수정·Git 해제 및 gc4-1221에 능력 cpp 게시본 인계 |
 | throne-forest-1220 | 《무릎 위의 왕좌》 뒤집힌 숲의 열매지기와 뿔장이 이야기 | Docs/THRONE_INVERTED_FOREST.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 112개와 원고 표 23개, 본편과 앞선 네 편 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | throne-wedding-1220 | 《무릎 위의 왕좌》 서쪽 장례 도시와 관장이네 두 번의 잔치 | Docs/THRONE_SKY_WEDDING.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 95개와 원고 표 21개, 본편과 앞선 세 편 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |
 | throne-karden-1220 | 《무릎 위의 왕좌》 카르덴 하성의 집세와 문지기 부녀 이야기 | Docs/THRONE_KARDEN.md·THRONE_WORLD_SETTING.md와 12절 본인분 | 설정·원고·현황 링크 70개와 원고 표 19개, 본편·서쪽 바다·동부 초원 보존 확인. 문서 전용, 임시물 없음 | 집필·검증 완료. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 해제 |

@@ -160,6 +160,8 @@ void ARPGNonPlayerCharacter::BeginPlay()
 	}
 	Super::BeginPlay();
 
+	// Blueprint widget profiles can block sight between two players beside the NPC.
+	NPCHealthWidgetComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	if (URPGWidgetBase* HealthWidget=Cast<URPGWidgetBase>(NPCHealthWidgetComponent->GetUserWidgetObject()))
 	{
 		// Bosses use their existing top-screen health HUD, never a second overhead debuff row.
