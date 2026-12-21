@@ -467,7 +467,13 @@ void URPGPlayerWeaponLoadoutComponent::RetireStartupPresentation()
 		if (bRetireInput && Weapon->PlayerWeaponData.WeaponInputMappingContext)
 			Subsystem->RemoveMappingContext(Weapon->PlayerWeaponData.WeaponInputMappingContext);
 		if (bRetireAnimation && Weapon->PlayerWeaponData.WeaponAnimLayerToLink)
+		{
 			Character->GetMesh()->UnlinkAnimClassLayers(Weapon->PlayerWeaponData.WeaponAnimLayerToLink);
+			// The equipped sword can reuse the startup layer. RefreshPresentation
+			// must relink it even if the mesh and animation instance did not change.
+			if (LinkedAnimInstance.Get() == AnimInstance && LinkedLayer == Weapon->PlayerWeaponData.WeaponAnimLayerToLink)
+				LinkedLayer = nullptr;
+		}
 	}
 	RetiredStartupInputSubsystem = Subsystem;
 	RetiredStartupAnimInstance = AnimInstance;

@@ -5,6 +5,8 @@
 #include "Engine/StaticMesh.h"
 #include "Item/Weapon/RPGPlayerWeapon.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/AssetManager.h"
@@ -22,6 +24,44 @@
 namespace
 {
     constexpr TCHAR FaceSection[] = TEXT("ProjectRPG.PlayerFaces");
+
+    // A release can jump from the looping spin into a differently phased
+    // follow-through. Ease the torso and the already solved two-hand grip
+    // together for that discontinuity. Keep the planted feet and root motion.
+    void EaseSpinRelease(USkeletalMeshComponent& Mesh, float DeltaSeconds)
+    {
+        const UAnimInstance* Anim = Mesh.GetAnimInstance();
+        const UAnimMontage* Montage = Anim ? Anim->GetCurrentActiveMontage() : nullptr;
+        if (!Montage || Montage->GetFName() != TEXT("AM_PlayerToggleSkill") ||
+            DeltaSeconds <= 0.f || DeltaSeconds > .05f) return;
+
+        const FReferenceSkeleton& Rig = Mesh.GetSkeletalMeshAsset()->GetRefSkeleton();
+        const int32 Spine = Rig.FindBoneIndex(TEXT("spine_01"));
+        const int32 Chest = Rig.FindBoneIndex(TEXT("spine_05"));
+        auto& Pose = Mesh.GetEditableComponentSpaceTransforms();
+        const auto& Previous = Mesh.GetComponentSpaceTransforms();
+        if (!Pose.IsValidIndex(Spine) || !Pose.IsValidIndex(Chest) || Pose.Num() != Rig.GetNum() ||
+            Previous.Num() != Pose.Num() || Previous.GetData() == Pose.GetData()) return;
+
+        const FVector From = Previous[Chest].GetRotation().GetAxisZ().GetSafeNormal2D();
+        const FVector To = Pose[Chest].GetRotation().GetAxisZ().GetSafeNormal2D();
+        if (From.IsNearlyZero() || To.IsNearlyZero()) return;
+        const double Yaw = FMath::Atan2(FVector::CrossProduct(From, To).Z, FVector::DotProduct(From, To));
+        // Leave ordinary rotation alone and cap recovery so the blade cannot
+        // lag a full swing on a late animation update.
+        const double Limit = FMath::Max(FMath::DegreesToRadians(90.), 50. * DeltaSeconds);
+        const double Extra = FMath::Clamp(FMath::Abs(Yaw) - Limit, 0., FMath::DegreesToRadians(25.));
+        if (Extra <= 0.) return;
+
+        const FVector Pivot = Pose[Spine].GetTranslation();
+        const FQuat Lag(FVector::UpVector, -FMath::Sign(Yaw) * Extra);
+        for (int32 I = Spine; I < Pose.Num(); ++I)
+        {
+            if (I != Spine && !Rig.BoneIsChildOf(I, Spine)) continue;
+            Pose[I].SetTranslation(Pivot + Lag.RotateVector(Pose[I].GetTranslation() - Pivot));
+            Pose[I].SetRotation((Lag * Pose[I].GetRotation()).GetNormalized());
+        }
+    }
 }
 
 URPGPlayerAppearance::URPGPlayerAppearance()
@@ -115,6 +155,7 @@ void URPGPlayerAppearance::UpdateSwordGrip(float DeltaSeconds, bool bArmed)
     GripWeight = FMath::FInterpConstantTo(GripWeight, bHolding ? 1.f : 0.f, DeltaSeconds, 6.f);
     RPGGreatSwordPose::Apply(Mesh->GetSkeletalMeshAsset()->GetRefSkeleton(),
         Mesh->GetEditableComponentSpaceTransforms(), FMath::SmoothStep(0.f, 1.f, GripWeight));
+    if (GripWeight >= 1.f) EaseSpinRelease(*Mesh, DeltaSeconds);
 }
 
 void URPGPlayerAppearance::RefreshBuild()

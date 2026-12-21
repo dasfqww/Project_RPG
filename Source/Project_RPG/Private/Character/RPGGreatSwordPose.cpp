@@ -70,15 +70,15 @@ namespace
         const double Bend = FVector::DotProduct(Forearm.GetSafeNormal(), FingerDirection);
         // Ease the lead wrist through a reversal without a jump at +/- pi.
         const double Sine = FMath::Sin(Angle);
-        const double Roll = Side > 0. ? Angle - .32 * Sine
+        const double Roll = Side > 0. ? Angle - .12 * Sine
             : (1.2 * Sine + .75 * FMath::Atan2(Sine, 1.04 + FMath::Cos(Angle)))
-                * FMath::SmoothStep(0., .72, .5 - Bend);
+                * FMath::SmoothStep(0., .84, .82 - Bend);
         return (FQuat(Blade, Roll) * Hand).GetNormalized();
     }
 
     struct FClearance
     {
-        FVector Pelvis, Waist, Chest, Head, Hips[2], Knees[2];
+        FVector Front, Side, Pelvis, Waist, Chest, Head, Hips[2], Knees[2], Ankles[2];
 
         FVector Push(const FVector& Point, double Radius) const
         {
@@ -88,15 +88,16 @@ namespace
             };
             return Separation(Point, Head, 15. + Radius)
                 + Capsule(Pelvis, Waist, 16.) + Capsule(Waist, Chest, 17.)
-                + Capsule(Hips[0], Knees[0], 12.) + Capsule(Hips[1], Knees[1], 12.);
+                + Capsule(Hips[0], Knees[0], 12.) + Capsule(Hips[1], Knees[1], 12.)
+                + Capsule(Knees[0], Ankles[0], 10.) + Capsule(Knees[1], Ankles[1], 10.);
         }
     };
 
     // Only change rotation about the shoulder and elbow. Keep both measured
     // lengths and use the authored elbow as the pole, even in reverse swings.
-    void SolveArm(const FArm& Arm, TArrayView<FTransform> Pose, const FVector& Shoulder,
+    FVector SolveArm(const FArm& Arm, TArrayView<FTransform> Pose, const FVector& Shoulder,
         const FVector& Target, const FQuat& Orientation, const FVector& OtherPalm,
-        const FVector& Out, const FVector& Up, const FClearance& Body)
+        const FVector& Out, const FVector& Up, const FClearance& Body, bool bApply)
     {
         const FVector Start = Pose[Arm.Shoulder].GetTranslation();
         const FVector Bend = Pose[Arm.Elbow].GetTranslation();
@@ -110,7 +111,7 @@ namespace
         const double Along = (Upper * Upper - Lower * Lower + Reach * Reach) / (2. * Reach);
         const double Height = FMath::Sqrt(FMath::Max(0., Upper * Upper - Along * Along));
         const FVector Centre = Shoulder + Direction * Along;
-        FVector Pole = Bend - Shoulder + Out * .45 - Up * .3;
+        FVector Pole = Bend - Shoulder + Out * 1. - Up * .6;
         FVector Elbow = Bend;
         for (int32 Step = 0; Step < 5; ++Step)
         {
@@ -119,11 +120,57 @@ namespace
             Elbow = Centre + Radial * Height;
             const FVector Away = Separation(FMath::ClosestPointOnSegment(OtherPalm, Elbow, Wrist), OtherPalm, 16.);
             const FVector Fingers = Orientation.GetAxisX() * Arm.Sign;
-            const double Fold = .42 - FVector::DotProduct(Fingers, (Wrist - Elbow).GetSafeNormal());
+            const double Fold = .50 - FVector::DotProduct(Fingers, (Wrist - Elbow).GetSafeNormal());
             Pole = Elbow - Centre - Fingers * (12. * FMath::Max(0., Fold))
                 + Body.Push(Elbow, 7.) + Body.Push((Elbow + Wrist) * .5, 8.)
-                + Away * 3.6 + Out * (.7 * FMath::Max(0., FVector::DotProduct(Shoulder - Elbow, Out) - 8.));
+                + Body.Push(Elbow * .25 + Wrist * .75, 7.) * .5
+                + Away * 3.6 + Out * (.8 * FMath::Max(0., FVector::DotProduct(Shoulder - Elbow, Out) - 8.));
         }
+
+        // Project the clearance correction onto the elbow circle. The
+        // shoulder and wrist remain fixed even for a cross-body cut.
+        const FVector Lateral = Body.Side * Arm.Sign;
+        for (int32 Iteration = 0; Iteration < 4; ++Iteration)
+        {
+            const auto Clear = [&](const FVector& Point, double Radius)
+            {
+                const FVector Near = FMath::ClosestPointOnSegment(Point, Elbow, Wrist);
+                return Separation(Near, Point, Radius);
+            };
+            const FVector Rib = Body.Chest + Body.Front * 4.;
+            const FVector NearRib = FMath::ClosestPointOnSegment(Rib, Shoulder, Elbow);
+            const FVector ArmOffset = Separation(NearRib, Rib, 17.);
+            const double Inward = FVector::DotProduct(Elbow - Body.Chest, Lateral);
+            const double Forward = FVector::DotProduct(Elbow - Body.Chest, Body.Front);
+            const double Cross = FMath::SmoothStep(0., 13., 12. - Inward);
+            const FVector Fingers = Orientation.GetAxisX() * Arm.Sign;
+            const double BendError = FMath::Max(0., .55 - FVector::DotProduct(Fingers, (Wrist - Elbow).GetSafeNormal()));
+            const double Overhead = FMath::SmoothStep(12., 24., FVector::DotProduct(Elbow - Shoulder,
+                FVector::CrossProduct(Body.Side, Body.Front)));
+            const double Drop = FMath::SmoothStep(12., 24., FVector::DotProduct(Shoulder - Elbow, Up));
+            const FVector Hilt = Orientation.RotateVector(Axis);
+            const double Reverse = Arm.Sign > 0.
+                ? FMath::SmoothStep(.6, .85, FVector::DotProduct(Hilt, (Wrist - Elbow).GetSafeNormal()))
+                    * FMath::SmoothStep(47., 51., Reach) : 0.;
+            // Let the elbow lead a level backswing. Fade that bias as the
+            // blade dips, before the upper arm meets the armhole.
+            const double Dip = FVector::DotProduct(Hilt, FVector::CrossProduct(Body.Side, Body.Front));
+            const double Bias = 7.5 + 6. * (1. - FMath::SmoothStep(.12, .29, Dip));
+            const FVector Delta = Hilt * (Bias * Reverse) - Fingers * (4. * BendError)
+                + Clear(OtherPalm, 16.) * 2.1 + Clear(Body.Head, 22.)
+                + Clear(Body.Knees[0], 19.) + Clear(Body.Knees[1], 19.)
+                + Lateral * (Cross * FMath::Max(0., 11. - Inward) * FMath::SmoothStep(-.1, .3, .32 - BendError))
+                + Body.Front * (Overhead * FMath::Max(0., 20. - Forward)
+                    * FMath::SmoothStep(13., 22., FVector::Dist(Elbow, OtherPalm))
+                    + ArmOffset.Size() + Cross * FMath::Max(0., 26. - Forward))
+                + Body.Push(Elbow, 7.) + Body.Push((Elbow + Wrist) * .5, 8.)
+                + Drop * (Lateral * FMath::Max(0., 24. - Inward)
+                    + Body.Front * FMath::Max(0., 23. - Forward) * FMath::SmoothStep(6., 16., Inward));
+            const FVector Adjusted = FVector::VectorPlaneProject(Elbow - Centre + Delta, Direction);
+            Elbow = Centre + Adjusted.GetSafeNormal(UE_SMALL_NUMBER, (Elbow - Centre).GetSafeNormal()) * Height;
+        }
+
+        if (!bApply) return Elbow;
 
         const auto Swing = [&](int32 Bone, int32 Twist, int32 Twist2, FVector From, FVector To, FQuat Rotation)
         {
@@ -140,6 +187,7 @@ namespace
             FQuat::FindBetweenVectors(End - Bend, Wrist - Elbow));
         Pose[Arm.Wrist].SetTranslation(Wrist);
         Pose[Arm.Wrist].SetRotation(Orientation);
+        return Elbow;
     }
 }
 
@@ -160,6 +208,7 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
     const int32 Neck = Bone(TEXT("neck_01")), UpperNeck = Bone(TEXT("neck_02"));
     const int32 Hip[] = {Bone(TEXT("thigh_l")), Bone(TEXT("thigh_r"))};
     const int32 Knee[] = {Bone(TEXT("calf_l")), Bone(TEXT("calf_r"))};
+    const int32 Ankle[] = {Bone(TEXT("foot_l")), Bone(TEXT("foot_r"))};
     const FArm Arms[] = {
         {Bone(TEXT("clavicle_l")), Bone(TEXT("upperarm_l")), Bone(TEXT("lowerarm_l")), Bone(TEXT("hand_l")),
             Bone(TEXT("upperarm_twist_01_l")), Bone(TEXT("upperarm_twist_02_l")),
@@ -196,12 +245,14 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
     }
     // Keep both legs planted. Open the folded hip and limit the extra lumbar
     // flexion of the whirlwind wind-up so the waistband stays below the belt.
-    const FQuat Tilt = FQuat::MakeFromRotationVector(Opening.GetClampedToMaxSize(.395));
+
     const FVector HipsUp = Goal[Pelvis].GetRotation().GetAxisX();
     const FVector AxisBack = FVector::CrossProduct(Torso, HipsUp).GetSafeNormal();
     const double Flexion = FMath::Acos(FVector::DotProduct(Torso, HipsUp));
+    const double HipLimit = .45 - .055 * FMath::SmoothStep(.9, 1.21, Flexion);
+    const FQuat Tilt = FQuat::MakeFromRotationVector(Opening.GetClampedToMaxSize(HipLimit));
     const FQuat Lift = FQuat::MakeFromRotationVector(AxisBack *
-        FMath::Max(0., Flexion - FMath::DegreesToRadians(51.)));
+        FMath::Max(0., Flexion - FMath::DegreesToRadians(52.)));
     const FVector LowerBack = Point(Spine);
     Goal[Pelvis].SetRotation(Tilt * Goal[Pelvis].GetRotation());
     for (int32 I = Spine; I < Goal.Num(); ++I)
@@ -212,22 +263,64 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
         Goal[I].SetRotation((Tilt * Lift * Goal[I].GetRotation()).GetNormalized());
     }
 
+    // Share deep flexion between the lumbar and thoracic joints. Recover
+    // the original facing above each bend instead of rotating the whole rig.
+    const auto Relax = [&](int32 Joint, int32 Recover, double Fraction)
+    {
+        const FQuat Neutral = Goal[Skeleton.GetParentIndex(Joint)].GetRotation()
+            * Skeleton.GetRefBonePose()[Joint].GetRotation();
+        const FQuat Rotation = Goal[Joint].GetRotation();
+        const FQuat Offset = FQuat::Slerp(Rotation, Neutral, Fraction) * Rotation.Inverse();
+        const FVector Origin = Point(Joint);
+        const FVector End = Point(Recover);
+        const FVector Delta = Offset.RotateVector(End - Origin) - (End - Origin);
+        for (int32 I = Joint; I < Goal.Num(); ++I)
+        {
+            if (I != Joint && !Skeleton.BoneIsChildOf(I, Joint)) continue;
+            if (I == Recover || Skeleton.BoneIsChildOf(I, Recover))
+            {
+                Goal[I].AddToTranslation(Delta);
+                continue;
+            }
+            Goal[I].SetTranslation(Origin + Offset.RotateVector(Point(I) - Origin));
+            Goal[I].SetRotation((Offset * Goal[I].GetRotation()).GetNormalized());
+        }
+    };
+    Relax(Spine, Waist, .10);
+    Relax(Chest, Neck, .10 * FMath::SmoothStep(.5, .9, Flexion));
+    Relax(Neck, Head, .49);
+
     const FVector Up = (Point(Chest) - Pivot).GetSafeNormal();
+    // Let the rib cage follow a deep cross-body wind-up, without turning the feet.
+    const FVector ChestSide = Goal[Chest].GetRotation().RotateVector(FVector(0., 0., -1.));
+    const double LowReach = FVector::DotProduct(Point(Chest) - Right.GetLocation(), ChestSide);
+    const double TurnAmount = FMath::SmoothStep(.78, 1.25, Flexion) * FMath::SmoothStep(14., 44., LowReach);
+    const FQuat Follow(Up, .52 * TurnAmount);
+    const FVector Fulcrum = Point(Waist);
+    for (int32 I = Waist; I < Goal.Num(); ++I)
+    {
+        if (I != Waist && !Skeleton.BoneIsChildOf(I, Waist)) continue;
+        Goal[I].SetTranslation(Fulcrum + Follow.RotateVector(Point(I) - Fulcrum));
+        Goal[I].SetRotation((Follow * Goal[I].GetRotation()).GetNormalized());
+    }
     const FVector Across = (Point(Arms[0].Shoulder) - Point(Arms[1].Shoulder)).GetSafeNormal();
     const FVector HeadCentre = Goal[Head].TransformPositionNoScale(FVector(11., 2., 0.));
-    const FClearance Body{Pivot, Point(Waist), Point(Chest), HeadCentre,
-        {Point(Hip[0]), Point(Hip[1])}, {Point(Knee[0]), Point(Knee[1])}};
+    // Manny spine_05 faces along Y with a ten degree bind tilt.
+    const FVector Front = Goal[Chest].GetRotation().RotateVector(FVector(-.176, .9844, 0.));
+    const FVector Side = Goal[Chest].GetRotation().RotateVector(FVector(0., 0., -1.));
+    const FClearance Body{Front, Side, Pivot, Point(Waist), Point(Chest), HeadCentre,
+        {Point(Hip[0]), Point(Hip[1])}, {Point(Knee[0]), Point(Knee[1])}, {Point(Ankle[0]), Point(Ankle[1])}};
 
     // Preserve the authored blade direction. Swing the supporting palm onto
     // the handle axis with the minimum rotation so it can still roll around it.
     const FVector Blade = Right.GetRotation().RotateVector(Axis);
     const FQuat Support = FQuat::FindBetweenNormals(Left.GetRotation().RotateVector(-Axis), Blade);
     FVector Centre = Right.TransformPositionNoScale(Palm);
-    const FQuat Hands[] = {
+    FQuat Hands[] = {
         RollGrip(Support * Left.GetRotation(), Blade, Centre - Blade * Spacing - Point(Arms[0].Elbow), 1.),
         RollGrip(Right.GetRotation(), Blade, Centre - Point(Arms[1].Elbow), -1.)
     };
-    const FVector Offsets[] = {Hands[0].RotateVector(Palm) - Blade * Spacing, -Hands[1].RotateVector(Palm)};
+    FVector Offsets[] = {Hands[0].RotateVector(Palm) - Blade * Spacing, -Hands[1].RotateVector(Palm)};
     FVector Shoulders[2];
     double Reach[2];
     for (int32 I = 0; I < 2; ++I)
@@ -237,12 +330,28 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
         const FVector Anchor = Point(Arm.Clavicle);
         const double CrossBody = FVector::DotProduct(Start - Centre - Offsets[I], Across * Arm.Sign);
         const FQuat Swing(Up, Arm.Sign * .4 * FMath::SmoothStep(17., 38., CrossBody));
-        Shoulders[I] = Anchor + Swing.RotateVector(Start - Anchor);
-        Goal[Arm.Clavicle].SetRotation(Swing * Goal[Arm.Clavicle].GetRotation());
+        const FQuat Rest = Goal[Chest].GetRotation() * Skeleton.GetRefBonePose()[Arm.Clavicle].GetRotation();
+        const FQuat Original = Goal[Arm.Clavicle].GetRotation();
+        const FQuat Raised = Swing * Original;
+        const double Excess = FMath::SmoothStep(.76, 1.52, Rest.AngularDistance(Raised));
+        const FQuat Scapula = FQuat(Up, Arm.Sign * .16 * Excess)
+            * FQuat::Slerp(Rest, Raised, .98 - .30 * Excess);
+        Shoulders[I] = Anchor + (Scapula * Original.Inverse()).RotateVector(Start - Anchor);
+        Goal[Arm.Clavicle].SetRotation(Scapula);
         // Retain a slight bend even at full extension.
         Reach[I] = (Start - Point(Arm.Elbow)).Size() + (Point(Arm.Elbow) - Point(Arm.Wrist)).Size() - 1.;
         if (Reach[I] <= 12.) return;
     }
+
+    const double Forward = FVector::DotProduct(Centre - Body.Chest, Front);
+    const double High = FVector::DotProduct(Centre - Body.Chest, FVector::CrossProduct(Side, Front));
+    const double CrossGuard = FMath::SmoothStep(25., 40., High)
+        * FMath::SmoothStep(10., 22., FVector::DotProduct(Centre - Body.Chest, Side))
+        * FMath::SmoothStep(-10., 9., Forward);
+    const double Overhead = FMath::SmoothStep(29., 43., High) * FMath::SmoothStep(-50., -22., Forward)
+        * (1. - FMath::SmoothStep(9., 19., Forward));
+    Centre += Front * FMath::Max(CrossGuard * FMath::Max(0., 32. - Forward),
+        Overhead * FMath::Max(0., 26. - Forward));
 
     // Project both wrists together. Moving either hand independently here
     // would let the handle slide out of the other hand during the downswing.
@@ -251,25 +360,49 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
         const FVector Correction = Body.Push(Centre, 6.) + Body.Push(Centre - Blade * Spacing, 6.)
             + Body.Push(Centre + Offsets[0], 4.) + Body.Push(Centre + Offsets[1], 4.);
         Centre += Correction.GetClampedToMaxSize(6.) * .55;
+        for (const FVector& Offset : Offsets)
+        {
+            for (const FVector& Joint : Body.Knees)
+            {
+                Centre += Separation(Centre + Offset, Joint, 18.5) * .55;
+            }
+        }
         for (int32 I = 0; I < 2; ++I)
         {
             const FVector Delta = Centre + Offsets[I] - Shoulders[I];
             double Limit = Reach[I];
-            if (I == 1)
+            // Leave room to bend the supporting elbow when the forearm runs
+            // back along the blade. Above the head that space is needed for reach.
+            if (I == 0)
             {
-                // If the pommel crosses the leading arm, leave room for the
-                // elbow to swing out. A straight arm has no pole clearance.
-                const FVector PommelGrip = Centre - Blade * Spacing;
-                const FVector Nearest = FMath::ClosestPointOnSegment(PommelGrip, Shoulders[I], Centre + Offsets[I]);
-                Limit -= 12. * FMath::SmoothStep(0., 7., 14. - FVector::Dist(PommelGrip, Nearest));
+                Limit -= 4. * FMath::SmoothStep(.58, .77, -FVector::DotProduct(Delta.GetSafeNormal(), Blade))
+                    * (1. - FMath::SmoothStep(19., 32., High));
             }
+            const FVector Other = I == 1 ? Centre - Blade * Spacing : Centre;
+            const FVector Nearest = FMath::ClosestPointOnSegment(Other, Shoulders[I], Centre + Offsets[I]);
+            Limit -= (I == 0 ? 5. : 12.) * FMath::SmoothStep(0., 7., 14. - FVector::Dist(Other, Nearest));
             Centre += Delta.GetClampedToMaxSize(Limit) - Delta;
         }
     }
     for (int32 I = 0; I < 2; ++I)
     {
-        SolveArm(Arms[I], Goal, Shoulders[I], Centre + Offsets[I], Hands[I],
-            I == 0 ? Centre : Centre - Blade * Spacing, Across * Arms[I].Sign, Up, Body);
+        const FArm& Arm = Arms[I];
+        const FVector Grip = I == 0 ? Centre - Blade * Spacing : Centre;
+        const FVector Other = I == 0 ? Centre : Centre - Blade * Spacing;
+        const FVector Out = Across * Arm.Sign;
+        // Evaluate the pole before committing rotations. Rolling around the
+        // hilt changes the wrist target, so solve again with that correction.
+        const FVector Elbow = SolveArm(Arm, Goal, Shoulders[I], Centre + Offsets[I],
+            Hands[I], Other, Out, Up, Body, false);
+        const FQuat Adjusted = RollGrip(Hands[I], Blade, Grip - Elbow, Arm.Sign);
+        const FVector NewWrist = Grip + Adjusted.RotateVector(Palm) * Arm.Sign;
+        const double Margin = Reach[I] + .85 - FVector::Dist(Shoulders[I], NewWrist);
+        if (Margin > 0.)
+        {
+            Hands[I] = FQuat::Slerp(Hands[I], Adjusted, FMath::SmoothStep(0., 1., Margin) * .85);
+            Offsets[I] = Grip - Centre + Hands[I].RotateVector(Palm) * Arm.Sign;
+        }
+        SolveArm(Arm, Goal, Shoulders[I], Centre + Offsets[I], Hands[I], Other, Out, Up, Body, true);
         for (int32 J = 0; J < int32(UE_ARRAY_COUNT(Grasp)); ++J)
         {
             const int32 Index = Fingers[I][J];
@@ -285,13 +418,17 @@ void Apply(const FReferenceSkeleton& Skeleton, TArrayView<FTransform> Pose, floa
     for (const FArm& Arm : Arms)
     {
         const FVector Nearest = FMath::ClosestPointOnSegment(HeadCentre, Point(Arm.Elbow), Point(Arm.Wrist));
-        Dodge += Separation(HeadCentre, Nearest, 20.);
+        Dodge += Separation(HeadCentre, Nearest, 27.);
+        const FVector Brow = Goal[Head].TransformPositionNoScale(FVector(17., 8., 0.));
+        Dodge += Separation(Brow, FMath::ClosestPointOnSegment(Brow, Point(Arm.Elbow), Point(Arm.Wrist)), 13.);
+        const FVector Crown = Goal[Head].TransformPositionNoScale(FVector(21., 1., 0.));
+        Dodge += Separation(Crown, FMath::ClosestPointOnSegment(Crown, Point(Arm.Elbow), Point(Arm.Wrist)), 11.);
     }
     if (!Dodge.IsNearlyZero())
     {
         const FVector Base = Point(Neck);
         const FVector Offset = HeadCentre - Base;
-        const FQuat Turn = FQuat::FindBetweenVectors(Offset, Offset + Dodge.GetClampedToMaxSize(7.));
+        const FQuat Turn = FQuat::FindBetweenVectors(Offset, Offset + Dodge.GetClampedToMaxSize(9.));
         for (int32 I : {Neck, UpperNeck, Head})
         {
             Goal[I].SetTranslation(Base + Turn.RotateVector(Point(I) - Base));
