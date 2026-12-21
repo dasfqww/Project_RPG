@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Combat/RPGSupportBuff.h"
 #include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "RPGDungeonPartyCombatTypes.generated.h"
 
@@ -74,6 +75,7 @@ struct PROJECT_RPG_API FRPGDungeonPartyCombatMember
 	UPROPERTY(BlueprintReadOnly) double ReconnectEndServerTime = 0.0;
 	/** Owner-only combat display; no ASC pointer, effect handle, or peer identity. */
 	UPROPERTY() TArray<FRPGTargetDebuffEntry> Debuffs;
+	UPROPERTY() TArray<FRPGSupportBuff> Buffs;
 	/** Absolute server-time deadline of an actual cleanse-owned layer; -1 is untimed. */
 	UPROPERTY() double CleanseUntilServerTime = 0.;
 

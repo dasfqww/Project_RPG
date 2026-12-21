@@ -14,6 +14,8 @@
 #include "Components/ScaleBox.h"
 #include "Components/ScaleBoxSlot.h"
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
+#include "UI/Vitals/RPGSupportBuffBar.h"
+#include "Components/HorizontalBox.h"
 
 TSharedRef<SWidget> URPGDungeonPartyCombatWidget::RebuildWidget()
 {
@@ -77,6 +79,7 @@ void URPGDungeonPartyCombatWidget::NativeDestruct()
 	for (auto& Entry : DebuffPanels)
 	{
 		if (Entry.Icons.IsValid()) Entry.Icons->SetExternalPresentation({}, true);
+		if (Entry.Buffs.IsValid()) Entry.Buffs->SetParty({}, 0.);
 		if (Entry.Panel.IsValid()) Entry.Panel->SetVisibility(ESlateVisibility::Collapsed);
 		Entry.MemberSlot = INDEX_NONE;
 	}
@@ -150,7 +153,13 @@ URPGDungeonPartyCombatWidget::FDebuffPanel URPGDungeonPartyCombatWidget::AddDebu
 	auto* Icons = WidgetTree->ConstructWidget<URPGPlayerDebuffBarWidget>(URPGPlayerDebuffBarWidget::StaticClass(), Name(TEXT("PartyDebuffIcons")));
 	Icons->UsePartyLayout();
 	Icons->SetExternalPresentation({}, true);
-	if (auto* ScaleSlot = Cast<UScaleBoxSlot>(Scale->AddChild(Icons)))
+	auto* Strip = WidgetTree->ConstructWidget<UHorizontalBox>();
+	auto* Buffs = WidgetTree->ConstructWidget<URPGSupportBuffBar>(URPGSupportBuffBar::StaticClass(), Name(TEXT("PartyBuffIcons")));
+	Buffs->SetParty({}, 0.);
+	Entry.Buffs = Buffs;
+	Strip->AddChildToHorizontalBox(Buffs);
+	Strip->AddChildToHorizontalBox(Icons);
+	if (auto* ScaleSlot = Cast<UScaleBoxSlot>(Scale->AddChild(Strip)))
 	{
 		ScaleSlot->SetHorizontalAlignment(HAlign_Left); ScaleSlot->SetVerticalAlignment(VAlign_Top);
 	}
@@ -181,13 +190,19 @@ void URPGDungeonPartyCombatWidget::RefreshDebuffPanels()
 	for (int32 Index = 0; Index < DebuffPanels.Num(); ++Index)
 	{
 		auto& Entry = DebuffPanels[Index];
-		if (!Entry.Panel.IsValid() || !Entry.Icons.IsValid() || !Entry.CleanseHint.IsValid()) continue;
+		if (!Entry.Panel.IsValid() || !Entry.Icons.IsValid() || !Entry.Buffs.IsValid() || !Entry.CleanseHint.IsValid()) continue;
 		const auto* Member = Members.IsValidIndex(Index) ? &Members[Index] : nullptr;
 		const int32 MemberSlot = Member ? Member->MemberSlot : INDEX_NONE;
 		const auto Active = Member ? FRPGDungeonPartyCombatPresentation::ReadDebuffs(*Member, DisplayServerWorldTime) : TArray<FRPGHUDDebuff>{};
 		Entry.Icons->SetExternalPresentation(Active, Entry.MemberSlot != MemberSlot || !Member);
+		if (Member && Member->Presence == ERPGDungeonPartyPresence::ServerObserved
+			&& Member->State == ERPGDungeonPartyCombatState::Alive && Member->bHasHealth)
+			Entry.Buffs->SetParty(Member->Buffs, DisplayServerWorldTime);
+		else
+			Entry.Buffs->SetParty({}, DisplayServerWorldTime);
 		Entry.MemberSlot = MemberSlot;
-		Entry.Panel->SetVisibility(Active.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		Entry.Panel->SetVisibility(Active.IsEmpty() && Entry.Buffs->GetDisplayed().IsEmpty()
+			? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		Entry.CleanseHint->SetVisibility(Member && FRPGDungeonPartyCombatPresentation::NeedsCleanse(*Member, DisplayServerWorldTime)
 			? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}

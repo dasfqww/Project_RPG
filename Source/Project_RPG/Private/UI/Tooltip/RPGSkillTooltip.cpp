@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Attribute/RPGAttributeSet.h"
+#include "Combat/RPGSupportBuffDetails.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/HorizontalBox.h"
@@ -75,6 +76,8 @@ FRPGSkillTooltipPresentation FRPGSkillTooltipPresentation::ForSkill(const URPGSk
 		AddHitDamageLines(Lines, Spec, Source);
 	}
 	Lines.Add(FText::Format(LOCTEXT("Cooldown", "재사용 대기시간 {0}초"), FText::AsNumber(Spec.GetCooldownDuration())));
+	const FText Support = RPGSupportBuff::DescribeSkill(Definition.SkillTag);
+	if (!Support.IsEmpty()) Lines.Add(Support);
 	if (Spec.bGreatSwordRageSkill)
 	{
 		Lines.Add(FText::Format(LOCTEXT("RageCost", "분노 소모 {0}"), FText::AsNumber(Spec.GreatSwordRageCost)));

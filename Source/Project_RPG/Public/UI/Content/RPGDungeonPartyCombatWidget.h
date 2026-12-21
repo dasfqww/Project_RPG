@@ -8,6 +8,7 @@ class UTextBlock;
 class UVerticalBox;
 class UProgressBar;
 class URPGPlayerDebuffBarWidget;
+class URPGSupportBuffBar;
 
 /** Passive owner HUD; no input mode, focus, gameplay action or membership mutation. */
 UCLASS(Blueprintable)
@@ -44,6 +45,7 @@ private:
 	{
 		TWeakObjectPtr<UVerticalBox> Panel;
 		TWeakObjectPtr<URPGPlayerDebuffBarWidget> Icons;
+		TWeakObjectPtr<URPGSupportBuffBar> Buffs;
 		TWeakObjectPtr<UTextBlock> CleanseHint;
 		int32 MemberSlot = INDEX_NONE;
 	};

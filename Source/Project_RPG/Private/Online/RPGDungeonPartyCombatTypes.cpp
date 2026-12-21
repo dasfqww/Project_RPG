@@ -40,7 +40,7 @@ bool FRPGDungeonPartyCombatMember::operator==(const FRPGDungeonPartyCombatMember
 		&& bHasHealth == Other.bHasHealth && CurrentHealth == Other.CurrentHealth && MaxHealth == Other.MaxHealth && State == Other.State
 		&& Presence == Other.Presence && bHasReconnectDeadline == Other.bHasReconnectDeadline
 		&& FMath::IsNearlyEqual(ReconnectEndServerTime, Other.ReconnectEndServerTime, .1)
-		&& Debuffs == Other.Debuffs && CleanseUntilServerTime == Other.CleanseUntilServerTime;
+		&& Debuffs == Other.Debuffs && Buffs == Other.Buffs && CleanseUntilServerTime == Other.CleanseUntilServerTime;
 }
 
 bool FRPGDungeonPartyCombatSnapshot::operator==(const FRPGDungeonPartyCombatSnapshot& Other) const
@@ -69,15 +69,22 @@ void FRPGDungeonPartyCombatPresentation::SetVitals(FRPGDungeonPartyCombatMember&
 	Member.State = bDeathTag ? ERPGDungeonPartyCombatState::Incapacitated
 		: !Member.bHasHealth ? ERPGDungeonPartyCombatState::Unconfirmed
 		: Member.CurrentHealth <= 0.f ? ERPGDungeonPartyCombatState::Incapacitated : ERPGDungeonPartyCombatState::Alive;
-	if (Member.State != ERPGDungeonPartyCombatState::Alive) { Member.Debuffs.Reset(); Member.CleanseUntilServerTime = 0.; }
+	if (Member.State != ERPGDungeonPartyCombatState::Alive)
+	{
+		Member.Debuffs.Reset();
+		Member.Buffs.Reset();
+		Member.CleanseUntilServerTime = 0.;
+	}
 }
 
 void FRPGDungeonPartyCombatPresentation::CaptureDebuffs(FRPGDungeonPartyCombatMember& Member,
 	const UAbilitySystemComponent* ASC, const URPGCombatControlComponent* Control, double ServerWorldTime)
 {
 	Member.Debuffs.Reset(); Member.CleanseUntilServerTime = 0.;
+	Member.Buffs.Reset();
 	if (Member.Presence != ERPGDungeonPartyPresence::ServerObserved || Member.State != ERPGDungeonPartyCombatState::Alive
 		|| !Member.bHasHealth || !FMath::IsFinite(ServerWorldTime) || ServerWorldTime < 0.) return;
+	Member.Buffs = RPGSupportBuff::Read(ASC, ServerWorldTime);
 	for (const auto& Item : RPGDebuffPresentation::Read(ASC, ServerWorldTime))
 	{
 		auto& Entry = Member.Debuffs.AddDefaulted_GetRef();

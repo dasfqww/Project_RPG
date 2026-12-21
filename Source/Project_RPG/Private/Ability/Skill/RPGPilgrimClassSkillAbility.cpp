@@ -5,6 +5,8 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGPlayer.h"
 #include "Combat/RPGApprovedHitContext.h"
+#include "Combat/RPGSupportBuff.h"
+#include "Combat/RPGSupportBuffDetails.h"
 #include "Combat/HitQuery/RPGHitQuerySubsystem.h"
 #include "Component/Combat/RPGCombatReactionComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
@@ -40,14 +42,15 @@ namespace
 		FName Montage;
 		FName Release;
 		ERPGPilgrimVisual Visual;
+		ERPGSupportBuff Buff;
 	};
 
 	const FInvocation* InvocationFor(FGameplayTag Tag)
 	{
 		static const TMap<FGameplayTag, FInvocation> Invocations = {
-			{ TAG_Mercy, { TEXT("AM_FireZone"), TEXT("FireZoneRelease"), ERPGPilgrimVisual::Mercy } },
-			{ TAG_GuardianBell, { TEXT("AM_FrostWave"), TEXT("FrostWaveRelease"), ERPGPilgrimVisual::GuardianBell } },
-			{ TAG_Judgment, { TEXT("AM_IceSpear"), TEXT("IceSpearRelease"), ERPGPilgrimVisual::Judgment } }
+			{ TAG_Mercy, { TEXT("AM_FireZone"), TEXT("FireZoneRelease"), ERPGPilgrimVisual::Mercy, ERPGSupportBuff::Haste } },
+			{ TAG_GuardianBell, { TEXT("AM_FrostWave"), TEXT("FrostWaveRelease"), ERPGPilgrimVisual::GuardianBell, ERPGSupportBuff::Protection } },
+			{ TAG_Judgment, { TEXT("AM_IceSpear"), TEXT("IceSpearRelease"), ERPGPilgrimVisual::Judgment, ERPGSupportBuff::Valor } }
 		};
 		return Invocations.Find(Tag);
 	}
@@ -145,6 +148,26 @@ namespace
 	}
 }
 
+FText RPGSupportBuff::DescribeSkill(FGameplayTag Skill)
+{
+	const auto* Invocation = InvocationFor(Skill);
+	if (!Invocation) return FText::GetEmpty();
+	const auto Seconds = FText::AsNumber(Duration(Invocation->Buff));
+	switch (Invocation->Buff)
+	{
+	case ERPGSupportBuff::Haste:
+		return FText::Format(NSLOCTEXT("SupportBuff", "Haste", "적중 시 자신과 시야가 닿는 6m 이내 동료에게 신속 부여\n{0}초간 공격속도 +{1}%, 이동속도 +{2}%"),
+			Seconds, FText::AsNumber(AttackSpeedPercent), FText::AsNumber(MoveSpeedPercent));
+	case ERPGSupportBuff::Protection:
+		return FText::Format(NSLOCTEXT("SupportBuff", "Protection", "보호막을 받은 대상에게 수호 부여\n{0}초간 방어력 +{1}%"),
+			Seconds, FText::AsNumber(DefensePercent));
+	case ERPGSupportBuff::Valor:
+		return FText::Format(NSLOCTEXT("SupportBuff", "Valor", "적중 시 자신과 시야가 닿는 6m 이내 동료에게 용기 부여\n{0}초간 공격력 +{1}%, 치명타 확률 +{2}%p\n시전당 1중첩, 최대 {3}중첩. 다시 받으면 시간이 갱신됩니다."),
+			Seconds, FText::AsNumber(AttackPercent), FText::AsNumber(CriticalPoints), FText::AsNumber(MaxValorStacks));
+	default: return FText::GetEmpty();
+	}
+}
+
 URPGPilgrimHealingEffect::URPGPilgrimHealingEffect()
 {
 	DurationPolicy = EGameplayEffectDurationType::Instant;
@@ -227,9 +250,9 @@ void URPGPilgrimClassSkillAbility::OnClassMontageNotify(FName NotifyName)
 		for (const auto& Hit : Applied) Points.Emplace(Hit.QueryPoint);
 		Feedback->PresentPilgrimVisual(Invocation->Visual, Points);
 	}
-	if (Skill == TAG_Judgment) return;
-
 	const auto Recipients = GatherRecipients(*Caster, Skill == TAG_Mercy && !Applied.IsEmpty() ? Applied[0].TargetActor.Get() : nullptr);
+	TArray<FRPGApprovedHitContext, TInlineAllocator<4>> Lifetimes;
+	for (auto* Player : Recipients) Lifetimes.Emplace(Caster, Player);
 	if (Skill == TAG_Mercy)
 	{
 		auto* Wounded = MostInjured(Recipients);
@@ -237,14 +260,17 @@ void URPGPilgrimClassSkillAbility::OnClassMontageNotify(FName NotifyName)
 			&& Wounded != Caster && StillCasting() && HasCompanionship(*Caster))
 			Heal(*Caster, *Caster, .04f, ERPGPilgrimVisual::Companionship);
 	}
-	else if (Skill == TAG_GuardianBell)
+	// Resolve once per eligible player, even when a piercing or area attack hit several enemies.
+	for (int32 Index = 0; Index < Recipients.Num() && StillCasting(); ++Index)
 	{
-		for (auto* Player : Recipients)
+		auto* Player = Recipients[Index];
+		if (!IsValid(Player) || !Lifetimes[Index].IsCurrent(Caster, Player)) continue;
+		if (Skill == TAG_GuardianBell)
 		{
-			if (!StillCasting()) break;
-			if (!IsValid(Player) || !FRPGApprovedHitContext(Caster, Player).IsCurrent(Caster, Player)) continue;
 			if (auto* Shield = URPGShieldComponent::FindOrCreate(Player))
 				Shield->GrantOrRefresh(BellLayer, .08f, 4.f, ERPGShieldStyle::Holy);
 		}
+		if (StillCasting() && Lifetimes[Index].IsCurrent(Caster, Player))
+			RPGSupportBuff::Grant(*Caster, *Player, Invocation->Buff);
 	}
 }

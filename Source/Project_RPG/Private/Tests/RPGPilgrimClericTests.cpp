@@ -4,6 +4,12 @@
 #include "Ability/Player/RPGFireBoltAbility.h"
 #include "Ability/Skill/RPGElementClassSkillAbility.h"
 #include "Ability/Skill/RPGPilgrimClassSkillAbility.h"
+#include "Attribute/RPGPlayerSpeed.h"
+#include "Combat/RPGSupportBuff.h"
+#include "Component/Combat/RPGCombatControlComponent.h"
+#include "UI/Content/RPGDungeonPartyCombatWidget.h"
+#include "UI/Vitals/RPGSupportBuffBar.h"
+#include "UI/Vitals/RPGPlayerVitalsWidget.h"
 #include "Component/Combat/RPGCombatContributionComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
 #include "Component/Skill/RPGPlayerSkillComponent.h"
@@ -136,6 +142,10 @@ bool FRPGPilgrimParty::RunTest(const FString&)
 		&& Second->Attributes()->GetCurrentHealth() == 1000.f);
 	TestEqual(TEXT("Lowest eligible fraction receives 8% even at higher absolute HP"), HP(Near), 106.f);
 	TestEqual(TEXT("Companionship returns 4% once"), HP(F.Player), 64.f);
+	const auto* Stats = Near->GetRPGAbilitySystemComponent()->GetSet<URPGAttributeSet>();
+	TestTrue(TEXT("Mercy speeds attacks"), FMath::IsNearlyEqual(RPGPlayerSpeed::AttackScale(*Stats), 1.06f));
+	TestTrue(TEXT("Mercy speeds movement"), FMath::IsNearlyEqual(RPGPlayerSpeed::MovementScale(*Stats), 1.08f));
+	TestTrue(TEXT("Caster also receives haste"), F.ASC->GetNumericAttribute(URPGAttributeSet::GetAttackSpeedPercentAttribute()) > 0.f);
 	TestEqual(TEXT("No distant healing"), HP(Far), 10.f);
 	TestEqual(TEXT("No resurrection"), HP(Down), 0.f);
 	TestFalse(TEXT("Mercy cooldown"), F.Press(0));
@@ -149,19 +159,34 @@ bool FRPGPilgrimParty::RunTest(const FString&)
 	TestEqual(TEXT("Holy shield scales with ally maximum"), Shield(Near), 16.f);
 	TestEqual(TEXT("No distant shield"), Shield(Far), 0.f);
 	TestEqual(TEXT("No shield for downed allies"), Shield(Down), 0.f);
+	TestTrue(TEXT("Two hits grant one defense buff"), FMath::IsNearlyEqual(Stats->GetDefense(), 1.15f));
+	TestTrue(TEXT("No distant buffs"), RPGSupportBuff::Read(Far->GetRPGAbilitySystemComponent(), F.World->GetTimeSeconds()).IsEmpty());
+	TestTrue(TEXT("No buffs for downed allies"), RPGSupportBuff::Read(Down->GetRPGAbilitySystemComponent(), F.World->GetTimeSeconds()).IsEmpty());
 	if (auto* Layer = Near->FindComponentByClass<URPGShieldComponent>())
 		TestEqual(TEXT("Absorbs actual damage"), Layer->AbsorbDamage(6.f), 0.f);
 	F.Tick(220);
 	TestEqual(TEXT("Unspent shield expires"), Shield(Near), 0.f);
+	TestTrue(TEXT("Defense survives the shorter shield"), FMath::IsNearlyEqual(Stats->GetDefense(), 1.15f));
 
 	const float BeforeFirst = First->Attributes()->GetCurrentHealth();
 	const float BeforeSecond = Second->Attributes()->GetCurrentHealth();
+	// Isolate the attack gain from the random critical roll on the next cast.
+	F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetCriticalDamageAttribute(), 1.f);
 	if (!TestTrue(TEXT("Judgment starts"), F.Press(2))) return false;
 	F.Tick(150);
 	TestTrue(TEXT("Judgment pierces both enemies"), First->Attributes()->GetCurrentHealth() < BeforeFirst
 		&& Second->Attributes()->GetCurrentHealth() < BeforeSecond);
 	TestEqual(TEXT("Judgment contributes once"), Meter->GetContributionState().Stagger, 20.f);
 	TestEqual(TEXT("Judgment does not heal"), HP(F.Player), 64.f);
+	TestEqual(TEXT("Piercing two enemies grants one attack bonus"), Stats->GetAttack(), 1.04f);
+	TestEqual(TEXT("One critical chance bonus"), Stats->GetCriticalChance(), .32f);
+	const float AfterFirst = First->Attributes()->GetCurrentHealth();
+	F.Tick(120);
+	if (!TestTrue(TEXT("Judgment recasts inside the buff window"), F.Press(2))) return false;
+	F.Tick(150);
+	TestTrue(TEXT("Existing valor increases the next approved hit"),
+		AfterFirst - First->Attributes()->GetCurrentHealth() > BeforeFirst - AfterFirst);
+	TestEqual(TEXT("Second cast grants second stack"), Stats->GetAttack(), 1.08f);
 	return true;
 }
 
@@ -180,7 +205,9 @@ bool FRPGPilgrimConditions::RunTest(const FString&)
 	if (!F.Start(*this, false, true)) return false;
 	F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 97.f);
 	if (!TestTrue(TEXT("Empty shot starts"), F.Press(0))) return false;
-	F.Tick(450);
+	F.Tick(150);
+	TestTrue(TEXT("No haste on miss"), RPGSupportBuff::Read(F.ASC, F.World->GetTimeSeconds()).IsEmpty());
+	F.Tick(300);
 	TestEqual(TEXT("Missing cannot heal"), HP(F.Player), 97.f);
 	auto* Ally = F.AddAlly(FVector(0, 300, 0), 12.f);
 	auto* Enemy = RPGSpearShieldTest::SpawnEnemy(*F.Player, 250.);
@@ -194,7 +221,9 @@ bool FRPGPilgrimConditions::RunTest(const FString&)
 	Box->RegisterComponent();
 	Wall->SetActorLocation(F.Player->GetActorLocation() + FVector(0, 150, 0));
 	if (!TestTrue(TEXT("Fire with a covered ally"), F.Press(0))) return false;
-	F.Tick(450);
+	F.Tick(150);
+	TestTrue(TEXT("Cover blocks haste"), RPGSupportBuff::Read(Ally->GetRPGAbilitySystemComponent(), F.World->GetTimeSeconds()).IsEmpty());
+	F.Tick(300);
 	TestEqual(TEXT("Self rescue clamps at maximum"), HP(F.Player), 100.f);
 	TestEqual(TEXT("Cannot heal through cover"), HP(Ally), 12.f);
 	Wall->Destroy();
@@ -210,8 +239,108 @@ bool FRPGPilgrimConditions::RunTest(const FString&)
 	F.Tick(140);
 	TestEqual(TEXT("Cancelled release cannot damage"), Enemy->Attributes()->GetCurrentHealth(), Before);
 	TestEqual(TEXT("No cancelled shield"), Shield(F.Player), 0.f);
+	TestTrue(TEXT("No cancelled defense bonus"), FMath::IsNearlyEqual(Ally->GetRPGAbilitySystemComponent()->GetSet<URPGAttributeSet>()->GetDefense(), 1.f));
 	F.Equipment->SetActiveEquipState(EEquipState::WeaponSet_Secondary);
 	TestFalse(TEXT("No spell without staff"), F.Press(2));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSupportBuffLifetime, "ProjectRPG.Combat.SupportBuff.Lifetime",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGSupportBuffLifetime::RunTest(const FString&)
+{
+	using namespace RPGSupportBuff;
+	RPGPilgrimTests::FPractice F;
+	if (!F.Initialize(*this)) return false;
+	auto* Other = F.AddAlly(FVector(0, 300, 0), 150.f);
+	if (!TestNotNull(TEXT("Second caster"), Other)) return false;
+	auto* Control = F.Player->GetCombatControlComponent();
+	const auto* Stats = F.ASC->GetSet<URPGAttributeSet>();
+	const auto Clock = [&]() { return F.World->GetTimeSeconds(); };
+	if (!TestTrue(TEXT("First grant"), Grant(*F.Player, *F.Player, ERPGSupportBuff::Valor))) return false;
+	F.Tick(90);
+	TestTrue(TEXT("Second caster shares stack"), Grant(*Other, *F.Player, ERPGSupportBuff::Valor));
+	F.Tick(90);
+	TestTrue(TEXT("At cap refresh"), Grant(*Other, *F.Player, ERPGSupportBuff::Valor));
+	const auto State = Read(F.ASC, Clock());
+	if (!TestTrue(TEXT("One refreshed two-stack effect"), State.Num() == 1 && State[0].Stacks == 2
+		&& State[0].EndsAt > Clock() + 5.9)) return false;
+	TestEqual(TEXT("Two stacks raise attack by eight percent"), Stats->GetAttack(), 1.08f);
+	TestEqual(TEXT("Two stacks add four critical points"), Stats->GetCriticalChance(), .04f);
+	F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetAttackAttribute(), 2.f);
+	TestEqual(TEXT("New base while active"), Stats->GetAttack(), 2.16f);
+	Grant(*Other, *F.Player, ERPGSupportBuff::Haste);
+	Grant(*Other, *F.Player, ERPGSupportBuff::Protection);
+	auto* Movement = F.Player->GetCharacterMovement();
+	Movement->SetMovementMode(MOVE_Walking);
+	const float HastedSpeed = Movement->GetMaxSpeed();
+	Control->CleanseDebuffs();
+	TestEqual(TEXT("Debuff cleanse leaves all buffs"), Read(F.ASC, Clock()).Num(), 3);
+	Remove(F.ASC, ERPGSupportBuff::Haste);
+	TestTrue(TEXT("Walking speed uses haste while active"), HastedSpeed > 0.f
+		&& FMath::IsNearlyEqual(HastedSpeed, Movement->GetMaxSpeed() * 1.08f, .01f));
+	Movement->DisableMovement();
+	TestTrue(TEXT("Selective removal"), Read(F.ASC, Clock()).Num() == 2 && Stats->GetMoveSpeedPercent() == 0.f);
+	F.Tick(240);
+	TestEqual(TEXT("Outlives initial timer"), Stats->GetAttack(), 2.16f);
+	F.Tick(130);
+	TestTrue(TEXT("Expiry respects new base and other effects"), Stats->GetAttack() == 2.f
+		&& Stats->GetCriticalChance() == 0.f && Read(F.ASC, Clock()).Num() == 1);
+	F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 0.f);
+	TestTrue(TEXT("Death clears buffs"), Read(F.ASC, Clock()).IsEmpty() && Stats->GetDefense() == 1.f);
+	TestFalse(TEXT("No posthumous grant"), Grant(*Other, *F.Player, ERPGSupportBuff::Haste));
+	F.ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 100.f);
+	TestTrue(TEXT("New life"), Grant(*Other, *F.Player, ERPGSupportBuff::Haste));
+	Control->ResetForAvatarReuse();
+	TestTrue(TEXT("Avatar reset clears buffs"), Read(F.ASC, Clock()).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGSupportBuffHUD, "ProjectRPG.Combat.SupportBuff.OwnerAndParty",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FRPGSupportBuffHUD::RunTest(const FString&)
+{
+	RPGPilgrimTests::FPractice F;
+	if (!F.Initialize(*this)) return false;
+	auto* VitalsClass = LoadClass<URPGPlayerVitalsWidget>(nullptr,
+		TEXT("/Game/Blueprints/UI/PlayerHUD/Modules/WBP_PlayerVitals.WBP_PlayerVitals_C"));
+	auto* PartyClass = LoadClass<URPGDungeonPartyCombatWidget>(nullptr,
+		TEXT("/Game/Blueprints/UI/Party/WBP_DungeonPartyCombat_LeftCenter.WBP_DungeonPartyCombat_LeftCenter_C"));
+	if (!TestTrue(TEXT("Authored status hosts"), VitalsClass && PartyClass)) return false;
+	auto* Owner = CreateWidget<URPGPlayerVitalsWidget>(F.World, VitalsClass);
+	auto* Party = CreateWidget<URPGDungeonPartyCombatWidget>(F.World, PartyClass);
+	if (!TestTrue(TEXT("Both HUDs"), Owner && Party)) return false;
+	const auto OwnerSlate = Owner->TakeWidget();
+	const auto PartySlate = Party->TakeWidget();
+	auto* Local = Cast<URPGSupportBuffBar>(Owner->GetWidgetFromName(TEXT("PlayerBuffs")));
+	auto* Remote = Cast<URPGSupportBuffBar>(Party->GetWidgetFromName(TEXT("PartyBuffIcons0")));
+	if (!TestTrue(TEXT("Buff strips alongside original HUD"), Local && Remote && Owner->GetWidgetFromName(TEXT("PlayerDebuffs")))) return false;
+	Owner->SetVitalsSource(F.ASC);
+	RPGSupportBuff::Grant(*F.Player, *F.Player, ERPGSupportBuff::Haste);
+	RPGSupportBuff::Grant(*F.Player, *F.Player, ERPGSupportBuff::Valor);
+	F.Tick(10);
+	const double Now = F.World->GetTimeSeconds();
+	FRPGDungeonPartyCombatSnapshot Snapshot;
+	auto& Member = Snapshot.Members.AddDefaulted_GetRef();
+	Member.Presence = ERPGDungeonPartyPresence::ServerObserved;
+	FRPGDungeonPartyCombatPresentation::SetVitals(Member, true, 100.f, 100.f, false);
+	FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member, F.ASC, F.Player->GetCombatControlComponent(), Now);
+	Party->SetPartySnapshot(Snapshot, Now);
+	TestTrue(TEXT("Both strips use same server effects"), Local->GetDisplayed().Num() == 2
+		&& Remote->GetDisplayed() == Local->GetDisplayed() && !FRPGDungeonPartyCombatPresentation::NeedsCleanse(Member, Now));
+	const auto Before = Member;
+	FRPGDungeonPartyCombatPresentation::CaptureDebuffs(Member, F.ASC, F.Player->GetCombatControlComponent(), Now + .1);
+	TestTrue(TEXT("Stable capture"), Member == Before);
+	Party->SetPartySnapshot(Snapshot, Now + 5.2);
+	TestTrue(TEXT("First icon expires without a server delta"), Remote->GetDisplayed().Num() == 1
+		&& Remote->GetDisplayed()[0].Kind == ERPGSupportBuff::Valor);
+	Member.Presence = ERPGDungeonPartyPresence::ReconnectGrace;
+	Party->SetPartySnapshot(Snapshot, Now);
+	TestTrue(TEXT("No stale peer buffs"), Remote->GetDisplayed().IsEmpty());
+	Owner->SetVitalsSource(nullptr);
+	TestTrue(TEXT("Local unbind"), Local->GetDisplayed().IsEmpty());
 	return true;
 }
 

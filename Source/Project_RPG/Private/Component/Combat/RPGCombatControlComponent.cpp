@@ -1,6 +1,7 @@
 #include "Component/Combat/RPGCombatControlComponent.h"
 #include "Component/Combat/RPGCombatStatusVFXComponent.h"
 #include "Component/Combat/RPGShieldComponent.h"
+#include "Combat/RPGSupportBuff.h"
 #include "Riding/RPGRidingDamageScope.h"
 #include "Skill/RPGClassSkillPolicy.h"
 
@@ -122,6 +123,7 @@ void URPGCombatControlComponent::InitializeWithAbilitySystem(UAbilitySystemCompo
 		ClearOwnedAdditionalDebuffs();
 		ClearOwnedDefenseReductions();
 		ClearOwnedDamageTakenIncreases();
+		RPGSupportBuff::Remove(BoundASC.Get());
 		ClearAbilityImmunities();
 		BoundASC = &ASC;
 		BoundRecoveryRevision = RecoveryRevision();
@@ -355,6 +357,7 @@ void URPGCombatControlComponent::ResetForAvatarReuse()
 	ClearOwnedAdditionalDebuffs();
 	ClearOwnedDefenseReductions();
 	ClearOwnedDamageTakenIncreases();
+	RPGSupportBuff::Remove(BoundASC.Get());
 	RecentSlowHits.Reset();
 	RecentBurnHits.Reset();
 	RecentAdditionalHits.Reset();
@@ -406,6 +409,7 @@ void URPGCombatControlComponent::RefreshControl()
 		ClearOwnedAdditionalDebuffs();
 		ClearOwnedDefenseReductions();
 		ClearOwnedDamageTakenIncreases();
+		RPGSupportBuff::Remove(BoundASC.Get());
 		ClearAbilityImmunities();
 	}
 	if (GetOwner()->HasAuthority() && RPGStagger::HasHigherControl(GetOwner())) ClearOwnedStaggers();
@@ -526,6 +530,7 @@ void URPGCombatControlComponent::EndPlay(const EEndPlayReason::Type Reason)
 	ClearOwnedAdditionalDebuffs();
 	ClearOwnedDefenseReductions();
 	ClearOwnedDamageTakenIncreases();
+	RPGSupportBuff::Remove(BoundASC.Get());
 	ClearAbilityImmunities();
 	UpdateSlowVisual();
 	UpdateBurnVisual();

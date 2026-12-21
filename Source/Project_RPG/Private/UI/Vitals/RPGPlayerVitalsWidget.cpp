@@ -1,10 +1,13 @@
 #include "UI/Vitals/RPGPlayerVitalsWidget.h"
 #include "UI/Vitals/RPGPlayerShieldWidget.h"
+#include "UI/Vitals/RPGSupportBuffBar.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
 #include "Components/ContentWidget.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -65,6 +68,9 @@ void URPGPlayerVitalsWidget::BindAndRefresh()
 		SourceActor = ASC->GetAvatarActor() ? ASC->GetAvatarActor() : ASC->GetOwner();
 		if (auto* Actor = SourceActor.Get()) Actor->OnEndPlay.AddUniqueDynamic(this, &ThisClass::OnSourceEndPlay);
 	}
+	if (bConstructed && WidgetTree)
+		if (auto* Buffs = Cast<URPGSupportBuffBar>(WidgetTree->FindWidget(TEXT("PlayerBuffs"))))
+			Buffs->BindPersonal(BoundSource.Get());
 	RefreshPresentation();
 }
 
@@ -188,6 +194,22 @@ TSharedRef<SWidget> URPGPlayerVitalsWidget::RebuildWidget()
 	}
 	if (!IsDesignTime() && WidgetTree && HealthBar)
 	{
+		// Mirror the authored debuff strip above HP. Leave the resource bars and their fill overlay intact.
+		if (auto* Health = WidgetTree->FindWidget(TEXT("Health_RPGSizeBox_Base"));
+			Health && !WidgetTree->FindWidget(TEXT("PlayerBuffs")))
+		{
+			auto* Canvas = Cast<UCanvasPanel>(Health->GetParent());
+			auto* HealthSlot = Cast<UCanvasPanelSlot>(Health->Slot);
+			if (Canvas && HealthSlot)
+			{
+				auto* Buffs = WidgetTree->ConstructWidget<URPGSupportBuffBar>(URPGSupportBuffBar::StaticClass(), TEXT("PlayerBuffs"));
+				auto* BuffSlot = Canvas->AddChildToCanvas(Buffs);
+				BuffSlot->SetAnchors(HealthSlot->GetAnchors());
+				BuffSlot->SetPosition(HealthSlot->GetPosition() - FVector2D(0., 61.));
+				BuffSlot->SetSize(FVector2D(HealthSlot->GetSize().X, 53.));
+				BuffSlot->SetZOrder(3);
+			}
+		}
 		auto* Shield = Cast<URPGPlayerShieldWidget>(WidgetTree->FindWidget(TEXT("PlayerShield")));
 		auto* BarContainer = Cast<UContentWidget>(HealthBar->GetParent());
 		if (auto* Previous = ShieldView.Get()) Previous->OnDisplayedShieldChanged.RemoveAll(this);
