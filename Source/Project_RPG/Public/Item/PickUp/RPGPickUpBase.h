@@ -17,7 +17,6 @@ class URPGItemNameWidget;
 class UWidgetComponent;
 class URPGPickupGrantComponent;
 class URPGLootPresentationComponent;
-class UAnimMontage;
 
 UCLASS()
 class PROJECT_RPG_API ARPGPickUpBase : public AActor, public IInteractionInterface
@@ -51,7 +50,6 @@ public:
 	void InitializeDropPresentation(const FVector& Origin, int32 Seed, const FHitResult* Ground);
 
 	void PickedUp();
-	void PresentConfirmedPickup(APawn* Collector);
 	bool TryClaimPickup();
 	void ReleasePickupClaim();
 	void SetPickupQuantity(int32 Quantity);
@@ -67,12 +65,6 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Pickup | Presentation")
 	TObjectPtr<URPGLootPresentationComponent> LootPresentation;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Pickup | Presentation")
-	TObjectPtr<UAnimMontage> CollectMontage;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Pickup | Presentation")
-	TObjectPtr<UAnimMontage> CollectMontagePredecessor;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Pickup | Components")
 	TObjectPtr<UStaticMeshComponent> PickupMesh;
@@ -147,9 +139,6 @@ public:
 	FORCEINLINE FItemManifest GetItemManifest() const { return ItemManifest; }
 
 private:
-	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPresentPickup(APawn* Collector);
-
 	bool IsInstantPickup() const;
 	UPROPERTY(Transient, Replicated)
 	bool bTimedPickupReserved = false;

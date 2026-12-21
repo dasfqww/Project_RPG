@@ -1,4 +1,4 @@
-"""Author or verify the Intro 1 supply chest and potion animations."""
+"""Author or verify the Intro 1 chest opening animation and potion drop."""
 
 import json
 import sys
@@ -14,9 +14,6 @@ PLAYER_MONTAGE = "/Game/Blueprints/Character/Player/Anim/Montage/AM_PlayerSkill"
 FOLDER = "/Game/Blueprints/Character/Player/Anim/Interaction"
 SEQUENCE = FOLDER + "/A_SupplyChestOpen"
 MONTAGE = FOLDER + "/AM_SupplyChestOpen"
-PICKUP_SOURCE = "/Game/Characters/Animations/Packs/RPG_Animations_Pack/Anims/Actions/Carry/AS_Carry_A_PickUp"
-PICKUP_SEQUENCE = FOLDER + "/A_SupplyPotionPickup"
-PICKUP_MONTAGE = FOLDER + "/AM_SupplyPotionPickup"
 PICKUP_BLUEPRINT = "/Game/Maps/Progression/BP_SupplyChestPotion"
 PICKUP_TABLE = "/Game/Maps/Progression/DT_ChapterOneSupplyChest"
 ASSETS = unreal.EditorAssetLibrary
@@ -83,18 +80,7 @@ def create_montage(target_mesh, slot, source_path, sequence_path, montage_path):
         require(ASSETS.save_loaded_asset(asset, only_if_is_dirty=False), "Could not save " + asset.get_name())
 
 
-def configure_pickup(target_mesh, slot, apply):
-    if apply and not ASSETS.does_asset_exist(PICKUP_MONTAGE):
-        create_montage(target_mesh, slot, PICKUP_SOURCE, PICKUP_SEQUENCE, PICKUP_MONTAGE)
-    sequence, montage = load(PICKUP_SEQUENCE), load(PICKUP_MONTAGE)
-    predecessor = load(MONTAGE)
-    skeleton = target_mesh.get_editor_property("skeleton")
-    require(sequence.get_editor_property("skeleton") == skeleton
-            and montage.get_editor_property("skeleton") == skeleton
-            and not sequence.get_editor_property("enable_root_motion"), "Pickup must use the in-place player skeleton")
-    require(montage.get_editor_property("slot_anim_tracks")[0].get_editor_property("slot_name") == slot,
-            "Pickup slot must use the player AnimBP slot")
-
+def configure_pickup(apply):
     tables = unreal.DataTableFunctionLibrary
     table = load(PICKUP_TABLE)
     rows = json.loads(tables.export_data_table_to_json_string(table))
@@ -119,8 +105,6 @@ def configure_pickup(target_mesh, slot, apply):
     require(potion_class is not None, "Could not load the supply potion class")
     defaults = unreal.get_default_object(potion_class)
     if apply:
-        defaults.set_editor_property("collect_montage", montage)
-        defaults.set_editor_property("collect_montage_predecessor", predecessor)
         require(ASSETS.save_loaded_asset(blueprint, only_if_is_dirty=False), "Supply potion save failed")
         if potion_class.get_path_name() not in drop["ItemClass"]:
             drop["ItemClass"] = potion_class.get_path_name()
@@ -128,11 +112,16 @@ def configure_pickup(target_mesh, slot, apply):
             require(ASSETS.save_loaded_asset(table, only_if_is_dirty=False), "Supply table save failed")
     manifest = defaults.get_editor_property("item_manifest")
     tag = manifest.get_editor_property("item_tag").get_editor_property("tag_name")
-    require(defaults.get_editor_property("collect_montage") == montage
-            and defaults.get_editor_property("collect_montage_predecessor") == predecessor
-            and str(tag) == "GameItem.Consume.Potion.Red.Large", "Pickup presentation or inherited potion changed")
+    require(str(tag) == "GameItem.Consume.Potion.Red.Large", "Inherited potion changed")
     require(potion_class.get_path_name() in tables.export_data_table_to_json_string(table), "Pickup not bound to the table")
-    unreal.log("SupplyPotionPickup verified: " + montage.get_path_name())
+    registry = unreal.AssetRegistryHelpers.get_asset_registry()
+    options = unreal.AssetRegistryDependencyOptions()
+    options.set_editor_property("include_hard_package_references", True)
+    options.set_editor_property("include_soft_package_references", True)
+    dependencies = registry.get_dependencies(PICKUP_BLUEPRINT, options)
+    require(dependencies and not any(str(dep).startswith(FOLDER + "/") for dep in dependencies),
+            "Supply potion must not reference player interaction animations")
+    unreal.log("Supply potion verified: " + potion_class.get_path_name())
 
 
 def configure_map(montage, apply):
@@ -162,11 +151,11 @@ def configure_map(montage, apply):
 
 def main():
     args = unreal.SystemLibrary.get_command_line().lower().split()
+    if "-rpgbuildsupplypickup" in args or "-rpgverifysupplypickup" in args:
+        configure_pickup("-rpgbuildsupplypickup" in args)
+        return
     target_mesh = load(PLAYER_MESH)
     slot = load(PLAYER_MONTAGE).get_editor_property("slot_anim_tracks")[0].get_editor_property("slot_name")
-    if "-rpgbuildsupplypickup" in args or "-rpgverifysupplypickup" in args:
-        configure_pickup(target_mesh, slot, "-rpgbuildsupplypickup" in args)
-        return
     build = "-rpgbuildsupplychestopening" in args
     bind = "-rpgbindsupplychestopening" in args
     if build:

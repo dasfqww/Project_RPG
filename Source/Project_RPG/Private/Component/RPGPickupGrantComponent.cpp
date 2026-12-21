@@ -4,7 +4,6 @@
 #include "Component/RPGInventoryProjectionComponent.h"
 #include "Component/RPGItemCommandComponent.h"
 #include "Engine/World.h"
-#include "GameFramework/PlayerController.h"
 #include "Item/PickUp/RPGPickUpBase.h"
 #include "Item/Transaction/RPGPickupGrantReceiptPolicy.h"
 #include "TimerManager.h"
@@ -30,8 +29,6 @@ bool URPGPickupGrantComponent::BeginGrant(
 	}
 	FrozenRequest = Request;
 	ClaimantCommands = &Commands;
-	const APlayerController* Controller = Cast<APlayerController>(Commands.GetOwner());
-	ClaimantPawn = Controller ? Controller->GetPawn() : nullptr;
 	Committer = MoveTemp(InCommitter);
 	AcceptedReceipt = {};
 	RetryCount = 0;
@@ -44,7 +41,6 @@ bool URPGPickupGrantComponent::BeginGrant(
 		// No HTTP/journal write has happened. Undo only this failed local claim.
 		bPending = false;
 		ClaimantCommands.Reset();
-		ClaimantPawn.Reset();
 		Committer.Reset();
 		FrozenRequest = {};
 		bPreserveReservation = false;
@@ -67,7 +63,6 @@ void URPGPickupGrantComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 	bPending = false;
 	ClaimantCommands.Reset();
-	ClaimantPawn.Reset();
 	Committer.Reset();
 	Super::EndPlay(EndPlayReason);
 }
@@ -185,7 +180,6 @@ void URPGPickupGrantComponent::Finish(const bool bCommitted)
 	bPending = false;
 	if (GetWorld()) GetWorld()->GetTimerManager().ClearTimer(RetryTimer);
 	const TWeakObjectPtr<URPGItemCommandComponent> Commands = ClaimantCommands;
-	const TWeakObjectPtr<APawn> Pawn = ClaimantPawn;
 	const FRPGItemRepositoryCommitRequest Request = FrozenRequest;
 	const ERPGItemCommandResultCode Code = bCommitted
 			? (AcceptedReceipt.Status == ERPGItemBackendStatus::AlreadyApplied
@@ -194,19 +188,10 @@ void URPGPickupGrantComponent::Finish(const bool bCommitted)
 				AcceptedReceipt.Status == ERPGItemBackendStatus::RevisionConflict
 				? ERPGItemCommandResultCode::Conflict : ERPGItemCommandResultCode::BackendRejected);
 	ClaimantCommands.Reset();
-	ClaimantPawn.Reset();
 	Committer.Reset();
 	if (ARPGPickUpBase* Pickup = Cast<ARPGPickUpBase>(GetOwner()))
 	{
-		if (bCommitted)
-		{
-			const auto* Controller = Commands.IsValid() ? Cast<APlayerController>(Commands->GetOwner()) : nullptr;
-			if (Controller && Controller->GetPawn() == Pawn.Get() && Commands->IsAuthenticatedItemOwner(Request.Actor))
-			{
-				Pickup->PresentConfirmedPickup(Pawn.Get());
-			}
-			Pickup->PickedUp();
-		}
+		if (bCommitted) Pickup->PickedUp();
 		else Pickup->ReleasePickupClaim();
 	}
 	if (Commands.IsValid()) Commands->CompletePickupGrant(Request, Code);

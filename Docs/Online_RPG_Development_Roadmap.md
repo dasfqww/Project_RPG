@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-22 [바닥 드롭 획득](ITEM_LOOT_SOURCES.md#바닥-드롭-획득) 시 줍기 동작을 제거했다. 폐광 보급 상자를 여는 중에 물약을 주워도 개봉 동작이 이어진다. 분리 UE 5.9에서 기존 자동화 20건을 통과했다. 별도 검사에서 획득 성공을 모의해 대기 중에는 몽타주가 시작되지 않고 개봉 중에는 재생 위치가 1.25초로 유지됨을 확인했다.
 - [x] 2026-12-22 [1장 개인 의뢰 안내](NARRATIVE_RUNTIME.md#개인-의뢰-추적과-hud) · `quest-1222` · J 수첩과 현장·지도 안내, 직접 해제 유지, 승인된 진행·정산 표시를 연결했다. 분리 UE 5.9 자동화 66건과 1장 백엔드 통합 검사가 통과했다. 로컬 Iris 자동 입력으로 입문 1에서 단서 조사·재접속, 두 서브 보고, 돌진·회전 베기와 보상 수령을 확인했다. 2인 정원 검증 사본에서 서로 다른 추적·진도를 대조했다. 후반부 현장·광촌 공용 사건 동시 화면과 초행자 길 찾기는 별도 검증이 필요하다.
 - [x] 2026-12-22 [순례 성직자](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)의 두 광선이 지팡이 수정을 따라가도록 고쳤다. 회복 십자가와 동행 마름모의 빛 번짐을 줄이고 수호의 종은 공격 범위를 표시하는 고리 안에서 파문이 퍼지도록 바꿨다. 분리 UE 5.9에서 자동화 11건을 통과했고 고정 표적 전투에서 수정 전후 세 스킬의 적중 시점과 체력 변화가 같았다.
 - [x] 2026-12-22 [첫 보스의 동료 구출](COOP_ARPG_DESIGN.md#첫-보스의-동료-구출)에서 잡기 예고가 취소되던 문제를 고쳤다. 3인 일반에서 얼음창·관통 연격·관통 사격으로 각각 잡힌 동료를 구출했다. 서버가 실제 적중으로 무력화 20을 확인했고 세 번 모두 내려찍기 피해 없이 풀려났다. 기사·원소술사·성직자 3인은 일반·고난도에서 각각 아군 회복 3회와 전원 개인 정산을 확인했다.
@@ -122,6 +123,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| loot-motion-1222 | 상자 개봉 동작 유지·드롭 줍기 모션 제거 | RPGPickUpBase·RPGPickupGrantComponent, ConfigureSupplyChestOpening.py, BP_SupplyChestPotion, ITEM_LOOT_SOURCES·RPG_ANIMATIONS_PACK_CLASS_EXPANSION 및 12절 본인분 | 3a43b63f 분리 UE 5.9 D3D11·로컬 소모품 슬롯 검사 적용, 자동화 20건과 개봉 중 획득 검사 통과. Saved/Loot22/Temp/ 17,773,824,600 B 정리 | 구현·검증 완료, 입력·실행 해제. quest-1222 원격 4a0aa0bf 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 순차 예약, 원격 일치 시 수정·Git 해제 |
 | pilgrim-polish-1222 | 순례 성직자 광선·적중·회복·동행·수호의 종 연출 개선 | RPGPilgrimVisuals.{h,cpp}, RPGPlayerSkillComponent.cpp, M_PilgrimLight.uasset, 직업 설계 §4.5와 12절 본인분 | a22f673b 분리 UE 5.9 D3D11 고정 표적 두 시점·자동화 11건. Saved/PFX22/Temp 26,833,320,768 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | gc5-1221 | 광촌 운송로 영속화·채널 동기화·제빵소·장부·회신 | Backend 0019·Freight 및 등록, Private/Gwangchon, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | e91404f0 분리 UE 5.9·Iris·PG, GC5/Temp 12,314,108,186 B 정리. GC5/Play는 분리 Memory 23955~23960 시연 종료 시 자동 정리. SKM_PlayerBaseB 31591F17·M_PilgrimLight 9857880D 사본 | 구현·검증 완료, 입력·수정 해제. 백엔드 488538ae 게시. main index/ref·UE 및 문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | pb19-fit | PlayerBaseB V19 방어구 5종 체형별 맞춤 및 교체·미리보기 동기화 | .gitattributes의 Fitted 메시 LFS, Config/DefaultGame.ini의 PlayerBaseB cook, Content/Characters/PlayerBaseB/SKM_PlayerBaseB 가림 구획 및 Fitted/* 신규, Source/Project_RPG/{Public,Private}/{Item/Equipment/RPGWearableArmor,Character/RPGPlayerAppearance,UI/Inventory/Projection/RPGEquipmentPortrait}.*, Docs/ITEM_ASYNC_COMMANDS_AND_EQUIPMENT.md와 12절 본인분 | d55df6e7 분리본, UE 5.9 D3D11 전투·단품·장비창·Iris 재접속 2회·자동화 9건. Saved/Art/PlayerBaseB_1217/V19/ 임시물 12,611,833,728 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |

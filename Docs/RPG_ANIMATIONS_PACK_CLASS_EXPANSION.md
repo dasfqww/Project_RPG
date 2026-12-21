@@ -52,10 +52,9 @@
 | 기능 | 원본 모션 | 연결된 파생 에셋/사용 위치 |
 |---|---|---|
 | 폐광 보급 상자 개봉 | `Actions/Chest/InPlace/AS_Chest_Open_1_InPlace` | `A_SupplyChestOpen`, `AM_SupplyChestOpen` |
-| 폐광 보급 물약 줍기 | `Actions/Carry/AS_Carry_A_PickUp` | `A_SupplyPotionPickup`, `AM_SupplyPotionPickup` |
 | 유나 대화 제스처 | `NPC/Dialogue/AS_Dialogue_1` | `A_YunaDialogue`, 입문 1 맵의 유나 |
 
-상자와 물약은 `Content/Blueprints/Character/Player/Anim/Interaction/`, 유나의 시퀀스는 `Content/Maps/Progression/`에 존재한다. [월드 루팅 계약](ITEM_LOOT_SOURCES.md)과 [시나리오 저작 문서](NARRATIVE_CONTENT_AUTHORING.md)에 연결 및 검증 내역이 기술되어 있다.
+상자 개봉 모션은 `Content/Blueprints/Character/Player/Anim/Interaction/`에 있다. [월드 루팅 계약](ITEM_LOOT_SOURCES.md#바닥-드롭-획득)에 따라 보급 물약을 포함한 바닥 드롭은 줍기 모션을 사용하지 않는다. 유나의 시퀀스는 `Content/Maps/Progression/`에 있으며 [시나리오 저작 문서](NARRATIVE_CONTENT_AUTHORING.md)에 연결 방법을 기록했다.
 
 ## 4. 직업별 활용 후보
 

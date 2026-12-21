@@ -45,14 +45,17 @@ Manifest·정의·중첩 수량 계약을 유지한다. 재화의 실제 금액�
 에셋을 검증한다. `-rpgbuildsupplychestopening`은 로컬 원본 팩에서 시퀀스와
 몽타주를 만들고, `-rpgbindsupplychestopening`은 기존 보급 상자와 뚜껑을 연결한다.
 
-### 보급 물약 줍기 연출
+### 바닥 드롭 획득
 
-보급 상자가 떨어뜨리는 물약은 `BP_SupplyChestPotion` 자식을 사용한다. 서버에서
-획득을 확정한 뒤 요청한 플레이어가 같은 캐릭터를 조종 중이면 전신 줍기 몽타주
-`AM_SupplyPotionPickup`을 재생한다. 개봉 직후에는 개봉 몽타주에서 줍기 몽타주로 넘어간다.
-캐릭터가 공중에 있거나 다른 몽타주를 재생 중이면 줍기 모션을 생략한다.
-작성 스크립트의 `-rpgbuildsupplypickup`으로 에셋과 드롭 행을
-설정하고, `-rpgverifysupplypickup`으로 저장된 연결을 검증한다.
+플레이어의 루팅 동작은 서버가 상자 개봉을 승인할 때만 재생한다. 보급 물약을 포함해
+바닥에 떨어진 아이템을 주울 때는 캐릭터 몽타주를 시작하거나 중단하지 않는다.
+상자를 여는 도중 물약 획득이 확정돼도 개봉 동작은 그대로 이어진다.
+드롭의 비행·착지 효과와 획득 소리, 서버 지급 확정 후 픽업 제거는 유지한다.
+
+`ConfigureSupplyChestOpening.py`의 `-rpgbuildsupplypickup`은 보급 물약
+`BP_SupplyChestPotion`과 드롭 행을 설정한다. `-rpgverifysupplypickup`은
+대형 회복 물약 한 개가 확정 드롭되며 물약이 플레이어 상호작용 애니메이션을
+참조하지 않는지 검사한다.
 
 ## 발생 권한과 단일 실행
 

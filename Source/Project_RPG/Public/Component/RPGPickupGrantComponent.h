@@ -6,7 +6,6 @@
 
 class URPGItemCommandComponent;
 class IRPGItemAsyncCommitter;
-class APawn;
 
 /** Server-side lifetime of one claimed pickup and its immutable grant request. */
 UCLASS()
@@ -32,7 +31,6 @@ private:
 	FRPGItemRepositoryCommitRequest FrozenRequest;
 	FRPGItemBackendCommitResult AcceptedReceipt;
 	TWeakObjectPtr<URPGItemCommandComponent> ClaimantCommands;
-	TWeakObjectPtr<APawn> ClaimantPawn;
 	TSharedPtr<IRPGItemAsyncCommitter> Committer;
 	FTimerHandle RetryTimer;
 	int32 RetryCount = 0;
