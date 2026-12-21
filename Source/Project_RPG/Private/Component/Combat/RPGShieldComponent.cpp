@@ -4,6 +4,7 @@
 #include "Attribute/RPGAttributeSet.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Misc/CoreMisc.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
@@ -11,7 +12,7 @@ URPGShieldComponent::URPGShieldComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
 	SetIsReplicatedByDefault(true);
-	LoadVisualAssets();
+	if (!IsRunningDedicatedServer()) LoadVisualAssets();
 }
 
 URPGShieldComponent* URPGShieldComponent::FindOrCreate(AActor* Owner)
@@ -122,7 +123,9 @@ void URPGShieldComponent::Refresh()
 float URPGShieldComponent::AbsorbDamage(const float Damage, const FHitResult* Hit, const AActor* DamageSource)
 {
 	if (!GetOwner() || !GetOwner()->HasAuthority() || !FMath::IsFinite(Damage) || Damage <= 0.f) return Damage;
-	Refresh();
+	// Every player has this component. Only refresh live layers or clear stale presentation after an ASC change.
+	if (!Entries.IsEmpty() || Appearance.bActive) Refresh();
+	if (Entries.IsEmpty()) return Damage;
 	float Left = Damage;
 	const FRPGShieldAppearance Struck = Appearance;
 	TArray<FGuid> Sources;
