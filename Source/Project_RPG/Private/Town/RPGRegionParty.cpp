@@ -62,6 +62,7 @@ namespace RPGRegionParty
 static FText Destination(const FString& Dungeon, const FString& Difficulty)
 {
 	const FText Name = Dungeon == TEXT("Progression.FirstBoss") ? LOCTEXT("First", "첫 보스") :
+		Dungeon == TEXT("Progression.Intro3") ? LOCTEXT("Rescue", "입문 3 · 함께 열어야 하는 길") :
 		Dungeon == TEXT("Dungeon.RaidSwordMan") ? LOCTEXT("Sword", "검사 레이드") : FText::FromString(Dungeon);
 	const FText Mode = Difficulty == TEXT("Normal") ? LOCTEXT("Normal", "일반") :
 		Difficulty == TEXT("Hard") ? LOCTEXT("HardMode", "고난도") : FText::FromString(Difficulty);
@@ -147,9 +148,10 @@ public:
 			const auto Profile = RPGOnlineLobbyDevelopmentProfile::Resolve(FCommandLine::Get(), URPGOnlineLobbyWidget::IsDevelopmentUIEnabled());
 			if (!bBlocked && Profile.Error.IsEmpty() && !Profile.bTraining)
 			{
-				const bool bBoss = Profile.bFirstBossOnly;
-				Button(bBoss ? LOCTEXT("Boss", "첫 보스 일반 파티 만들기") : LOCTEXT("Raid", "검사 레이드 일반 파티 만들기"),
-					[this, bBoss] { return Flow->CreateDungeonSession(bBoss ? TEXT("Progression.FirstBoss") : TEXT("Dungeon.RaidSwordMan"), TEXT("Normal")); });
+				const FString Target = Profile.bIntro3Duo ? TEXT("Progression.Intro3") :
+					Profile.bFirstBossOnly ? TEXT("Progression.FirstBoss") : TEXT("Dungeon.RaidSwordMan");
+				Button(FText::Format(LOCTEXT("CreateNormal", "{0} 파티 만들기"), Destination(Target, TEXT("Normal"))),
+					[this, Target] { return Flow->CreateDungeonSession(Target, TEXT("Normal")); });
 				if (Profile.bAllowPartyHard)
 					Button(LOCTEXT("Hard", "첫 보스 고난도 파티 만들기"), [this] { return Flow->CreateDungeonSession(TEXT("Progression.FirstBoss"), TEXT("Hard")); });
 			}

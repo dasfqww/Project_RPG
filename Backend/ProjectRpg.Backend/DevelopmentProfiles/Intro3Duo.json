@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "name": "Intro3Duo",
+  "minimumPartySize": 2,
+  "maximumPartySize": 2,
+  "content": {
+    "entries": [
+      {
+        "dungeonId": "Progression.Intro3",
+        "mapPackage": "/Game/Maps/Progression/L_ProgressionIntro3",
+        "difficulties": ["Normal"]
+      }
+    ]
+  }
+}

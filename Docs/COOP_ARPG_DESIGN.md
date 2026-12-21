@@ -36,6 +36,14 @@
 
 협동 던전의 목표 인원은 2~4명이다. [ChapterOne](../Backend/ProjectRpg.Backend/DevelopmentProfiles/ChapterOne.json)은 기존 1인 진행과 일반·고난도를 유지한다. [FirstBossDuo](../Backend/ProjectRpg.Backend/DevelopmentProfiles/FirstBossDuo.json)는 첫 보스 일반 한 곳만 열고 출발 인원과 정원을 모두 2명으로 지정한다. [프로필 로더](../Backend/ProjectRpg.Backend/Configuration/DungeonDevelopmentProfiles.cs)가 이 설정을 해당 백엔드 프로세스에만 적용한다.
 
+### 입문 3 구조 임무 2인 개발 구성
+
+**함께 열어야 하는 길**은 첫 보스에 도전하기 전 두 사람이 호흡을 맞추는 구조 임무다. 두 캐릭터 모두 훈련과 입문 1·2를 마친 뒤 로비나 현장 파티에서 입문 3 일반을 선택한다. 서버가 두 사람의 입장과 접속 세대를 확인한 후 시작한다.
+
+공동 무력화 수치 100을 채우고 45초 동안 생존자를 지킨다. 두 차례에 걸쳐 등장하는 적 네 명을 모두 쓰러뜨린다. 방어를 마치면 25초 안에 두 사람 모두 안전 지점에 들어가야 한다. 이미 지점 안에 있던 사람은 나갔다가 다시 진입한다. 서버는 실제 사망이 확인되지 않은 적이 사라지면 해당 시도를 실패로 처리한다. 완료와 보상은 기존 개인별 진행 규칙을 따른다.
+
+개발용 백엔드에서 `DungeonContent__DevelopmentProfile=Intro3Duo`, 클라이언트에서 `-RPGDungeonProfile=Intro3Duo`를 사용한다. 이 프로필은 기존 `L_ProgressionIntro3`의 일반 난이도만 제공한다. 챕터 전체 의뢰와 대화를 진행할 때는 기존 `ChapterOne` 구성을 유지한다.
+
 ### 첫 보스 2인 개발 구성
 
 1. 같은 개발 저장소에서 서로 다른 두 계정의 캐릭터가 각각 훈련과 입문 1~3을 완료한다. 진행 중인 1인 세션을 마치고, 같은 영속 저장소를 사용하는 개발 백엔드를 `DungeonContent__DevelopmentProfile=FirstBossDuo`로 시작한다. 메모리 저장소의 데이터는 프로세스 종료 시 사라진다.

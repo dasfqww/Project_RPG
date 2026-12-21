@@ -16,6 +16,7 @@
 #include "GameplayEffect.h"
 #include "Manager/HttpWebManager.h"
 #include "Net/UnrealNetwork.h"
+#include "Online/RPGDungeonMembershipSnapshot.h"
 #include "Player/RPGPlayerState.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
 #include "RPGGameplayTags.h"
@@ -114,7 +115,12 @@ void ARPGIntroRescueGameMode::FailAttempt()
 }
 void ARPGIntroRescueGameMode::SpawnWave(int32 Number)
 {
-    for(int32 I=0;I<2;++I)if(auto* P=SpawnPractice(ERPGRescueRole::Threat,FVector(1000+Number*120,I?260:-260,100)))Threats.Add(P);
+    for (int32 I = 0; I < 2; ++I)
+    {
+        auto* Threat = SpawnPractice(ERPGRescueRole::Threat, FVector(1000 + Number * 120, I ? 260 : -260, 100));
+        if (!IsValid(Threat)) { FailAttempt(); return; }
+        Threats.Add(Threat);
+    }
     UE_LOG(LogTemp,Display,TEXT("INTRO3_WAVE Number=%d Attempt=%u"),Number,Attempt);
 }
 bool ARPGIntroRescueGameMode::IsCurrentThreat(const ARPGIntroRescuePawn* P) const{return Threats.Contains(P);}
@@ -151,27 +157,67 @@ void ARPGIntroRescueGameMode::Tick(float Delta)
     if(!bSame&&!Participants.IsEmpty()){FailAttempt();return;}
     if(Participants.IsEmpty())
     {
+        // IsReady verifies each present player's admission. Wait for every member
+        // of this server's current roster before starting a shared attempt.
+        const auto* Web = GetGameInstance()->GetSubsystem<UHttpWebManager>();
+        FRPGDungeonMembershipPresentation Membership;
+        if (!Web || !GetDungeonMembershipPresentation(Web->GetConfiguredDungeonSessionId(), Membership)
+            || Membership.bStale) return;
+        const auto& Roster = Membership.Snapshot;
+        if (Roster.ServerId != Web->GetGameServerId() || Roster.State != TEXT("InProgress")
+            || Roster.Members.Num() != Current.Num()) return;
+        for (const auto& Member : Roster.Members)
+        {
+            if (!Member.bHasConnectionPresentation || !Member.DisconnectedAt.IsEmpty()
+                || !Current.ContainsByPredicate([&Member](const FParticipant& Entry)
+                {
+                    const auto* State = Entry.Pawn.IsValid() ? Entry.Pawn->GetPlayerState<ARPGPlayerState>() : nullptr;
+                    return IsValid(State) && State->GetBackendCharacterId() == Member.CharacterId
+                        && State->GetAuthenticatedSteamId() == Member.SteamId
+                        && State->GetBackendConnectionGeneration() == Member.ConnectionGeneration;
+                })) return;
+        }
         if(Attempt==MAX_uint32)return;ClearAttempt();Participants=MoveTemp(Current);++Attempt;Phase=ERPGRescuePhase::Contribution;
         ContributionTarget=SpawnPractice(ERPGRescueRole::Contribution,FVector(400,0,100));Survivor=SpawnPractice(ERPGRescueRole::Survivor,FVector(1000,0,100));
         UE_LOG(LogTemp,Display,TEXT("INTRO3_STARTED Attempt=%u Members=%d"),Attempt,Participants.Num());
     }
-    if(!ContributionTarget||!Survivor){FailAttempt();return;}
+    if(!IsValid(ContributionTarget)||!IsValid(Survivor)){FailAttempt();return;}
     // Startup is asynchronous; do not treat initial zero attributes as a death.
     if(!ContributionTarget->IsNPCStartUpDataReady()||!Survivor->IsNPCStartUpDataReady())return;
     if(!ContributionTarget->Living()||!Survivor->Living()){FailAttempt();return;}
     const auto Meter=ContributionTarget->FindComponentByClass<URPGCombatContributionComponent>()->GetContributionState();
     if(Phase==ERPGRescuePhase::Contribution&&Meter.bStaggerComplete&&Meter.Stagger>=100&&Meter.StaggerThreshold==100&&Meter.PartBreakThreshold==0)
-    {Phase=ERPGRescuePhase::Defense;DefenseStart=Now;Deadline=Now+45;SpawnWave(1);}
+    {
+        Phase=ERPGRescuePhase::Defense;DefenseStart=Now;Deadline=Now+45;
+        SpawnWave(1);
+        if (Phase == ERPGRescuePhase::Failed) return;
+    }
     if(Phase==ERPGRescuePhase::Defense)
     {
-        // The two waves share a narrow approach. Retire only genuinely dead
-        // practice threats so their corpse capsules cannot block the next wave.
-        for(const auto& T:Threats)if(IsValid(T)&&T->IsNPCStartUpDataReady()&&FMath::IsFinite(T->Health())&&T->Health()<=0)
-        {T->RetireEncounterSummon();T->Destroy();}
-        if(!bSecondWave&&Now-DefenseStart>=22.5){bSecondWave=true;SpawnWave(2);}
+        // Threats holds outstanding enemies. Only a server-observed GAS death
+        // removes an entry. Disappearance before that observation fails the attempt.
+        for (int32 Index = Threats.Num() - 1; Index >= 0; --Index)
+        {
+            auto* Threat = Threats[Index].Get();
+            if (!IsValid(Threat) || Threat->IsActorBeingDestroyed()) { FailAttempt(); return; }
+            if (!Threat->IsNPCStartUpDataReady()) continue;
+            const auto* ASC = Threat->GetRPGAbilitySystemComponent();
+            if (!IsValid(ASC) || ASC->GetAvatarActor() != Threat || !IsValid(Threat->GetRPGAttributeSet())
+                || !FMath::IsFinite(Threat->Health())) { FailAttempt(); return; }
+            if (Threat->Health() != 0.f || !ASC->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death)) continue;
+            Threats.RemoveAtSwap(Index);
+            Threat->RetireEncounterSummon();
+            Threat->Destroy();
+        }
+        if (!bSecondWave && Now - DefenseStart >= 22.5)
+        {
+            bSecondWave = true;
+            SpawnWave(2);
+            if (Phase == ERPGRescuePhase::Failed) return;
+        }
         if(Now>=Deadline)
         {
-            if(!bSecondWave||Threats.Num()!=4||Threats.ContainsByPredicate([](const auto& P){return IsValid(P)&&(!P->IsNPCStartUpDataReady()||P->Living());})){FailAttempt();return;}
+            if(!bSecondWave||!Threats.IsEmpty()){FailAttempt();return;}
             Phase=ERPGRescuePhase::Escape;Deadline=Now+25;
             for(auto& P:Participants)P.bWasInside=InsideSafety(P.Pawn->GetActorLocation());
             UE_LOG(LogTemp,Display,TEXT("INTRO3_DEFENDED Attempt=%u"),Attempt);

@@ -39,10 +39,10 @@ void URPGOnlineLobbyWidget::LoadDungeonDefinitions()
 			TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_Intro1.DA_Dungeon_Intro1"))));
 		if (Profile.bIntro2) DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(
 			TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_Intro2.DA_Dungeon_Intro2"))));
-		if (Profile.bIntro3) DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(
-			TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_Intro3.DA_Dungeon_Intro3"))));
 	}
-	if (Profile.bFirstBossOnly) DungeonDefinitions.Reset();
+	if (Profile.bFirstBossOnly || Profile.bIntro3Duo) DungeonDefinitions.Reset();
+	if (Profile.bIntro3 || Profile.bIntro3Duo) DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(
+		TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_Intro3.DA_Dungeon_Intro3"))));
 	if (Profile.bChapterOne || Profile.bFirstBossOnly)
 		DungeonDefinitions.Add(TSoftObjectPtr<URPGDungeonDefinition>(FSoftObjectPath(TEXT("/Game/System/Dungeons/Progression/DA_Dungeon_FirstBoss.DA_Dungeon_FirstBoss"))));
 	if (Profile.bChapterOne)
@@ -54,9 +54,11 @@ void URPGOnlineLobbyWidget::LoadDungeonDefinitions()
 		if (!Definition) { DungeonDefinitionsLoadError = TEXT("dungeon_definition_unavailable"); continue; }
 		LoadedDungeonDefinitions.Add(Definition);
 	}
-	if ((Profile.bTraining || Profile.bFirstBossOnly) && DungeonDefinitionsLoadError.IsEmpty())
+	if ((Profile.bTraining || Profile.bFirstBossOnly || Profile.bIntro3Duo) && DungeonDefinitionsLoadError.IsEmpty())
 	{
-		const TArray<FString> Expected = Profile.bFirstBossOnly
+		const TArray<FString> Expected = Profile.bIntro3Duo
+			? TArray<FString>{TEXT("Progression.Intro3")}
+			: Profile.bFirstBossOnly
 			? TArray<FString>{TEXT("Progression.FirstBoss")}
 			: Profile.bChapterOne
             ? TArray<FString>{TEXT("Progression.Training"),TEXT("Progression.Intro1"),TEXT("Progression.Intro2"),TEXT("Progression.Intro3"),TEXT("Progression.FirstBoss"),TEXT("Story.ChapterOneReturn")}

@@ -27,11 +27,12 @@ public static class DungeonDevelopmentProfiles
             "Intro1" => "Intro1.json",
             "Intro2" => "Intro2.json",
             "Intro3" => "Intro3.json",
+            "Intro3Duo" => "Intro3Duo.json",
             "ChapterOne" => "ChapterOne.json",
             "FirstBossDuo" => "FirstBossDuo.json",
             "FirstBossParty" => "FirstBossParty.json",
             "FirstBossCoop" => "FirstBossCoop.json",
-            _ => throw new InvalidOperationException("Unknown dungeon development profile. Supported: Training, Intro1, Intro2, Intro3, ChapterOne, FirstBossDuo, FirstBossParty, FirstBossCoop.")
+            _ => throw new InvalidOperationException("Unknown dungeon development profile. Supported: Training, Intro1, Intro2, Intro3, Intro3Duo, ChapterOne, FirstBossDuo, FirstBossParty, FirstBossCoop.")
         };
 
         string path = Path.Combine(baseDirectory, "DevelopmentProfiles", fileName);

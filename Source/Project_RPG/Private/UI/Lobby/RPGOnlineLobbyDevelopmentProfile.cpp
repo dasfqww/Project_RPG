@@ -19,6 +19,14 @@ RPGOnlineLobbyDevelopmentProfile::FSelection RPGOnlineLobbyDevelopmentProfile::R
 	if (Count == 0) return {};
 	if (Count != 1) return {false, TEXT("ambiguous_development_dungeon_profile")};
 	if (!bDevelopmentUIEnabled) return {false, TEXT("development_dungeon_profile_disabled")};
+	if (Name.Equals(TEXT("Intro3Duo"), ESearchCase::CaseSensitive))
+	{
+		// Recruitment and leader departure use the dungeon menu. Solo practice
+		// entry would try to depart before the other member joins.
+		FSelection Selection;
+		Selection.bIntro3Duo = true;
+		return Selection;
+	}
 	const bool bCoop = Name.Equals(TEXT("FirstBossCoop"), ESearchCase::CaseSensitive);
 	if (bCoop || Name.Equals(TEXT("FirstBossDuo"), ESearchCase::CaseSensitive)
 		|| Name.Equals(TEXT("FirstBossParty"), ESearchCase::CaseSensitive))
