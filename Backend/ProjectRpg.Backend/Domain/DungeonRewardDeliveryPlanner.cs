@@ -103,7 +103,8 @@ public static class DungeonRewardDeliveryPlanner
             && record.Location.ContainerId == owner.OwnerId
             && record.Location.SlotIndex is >= 0 and < InventorySlotCapacity;
 
-    private static bool CanMerge(ItemRecord stack, ItemRecord reward)
+    // Compare stack properties only. Each record keeps its own seed and creation source.
+    internal static bool CanMerge(ItemRecord stack, ItemRecord reward)
         => stack.State.EquipmentProgression is null && reward.State.EquipmentProgression is null
             && stack.DefinitionType == reward.DefinitionType
             && stack.DefinitionName == reward.DefinitionName

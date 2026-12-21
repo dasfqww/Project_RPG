@@ -88,14 +88,14 @@ internal static class TownInventoryRules
     private static bool ValidStack(ItemRecord source, ItemRecord? destination, ItemRecord first, ItemRecord last, int count)
     {
         if (count <= 0 || first.State.Quantity != source.State.Quantity - count
-            || source.State.EquipmentProgression != null || InventoryBagLayout.Tab(source.DefinitionName) == 0
-            || !SameValues(first, last)) return false;
+            || source.State.EquipmentProgression != null || InventoryBagLayout.Tab(source.DefinitionName) == 0) return false;
         if (destination == null)
-            return first.Location == source.Location && last.State.Quantity == count && first.Metadata == last.Metadata;
-        // The audit source of each existing stack is preserved independently.
+            return first.Location == source.Location && last.State.Quantity == count
+                && first.Metadata == last.Metadata && SameValues(first, last);
+        // Reject already checked each mutation against its own original record.
         return (first.State.Quantity == 0 || first.Location == source.Location)
             && last.Location == destination.Location && last.State.Quantity - destination.State.Quantity == count
-            && first.Metadata == (last.Metadata with { CreationSource = first.Metadata.CreationSource });
+            && DungeonRewardDeliveryPlanner.CanMerge(destination, source);
     }
 
     private static bool CanEquip(ItemRecord item, string classId)
