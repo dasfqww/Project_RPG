@@ -10,10 +10,25 @@
 #include "Animation/BlendSpace.h"
 #include "Animation/BlendSpace1D.h"
 #include "Character/RPGPlayer.h"
+#include "Character/RPGPlayerAppearance.h"
 #include "Combat/RPGCombatControlTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/PackageName.h"
 #include "RPGGameplayTags.h"
+
+void URPGPlayerAnimInstance::NativePostEvaluateAnimation()
+{
+	Super::NativePostEvaluateAnimation();
+	// The main graph and its linked weapon layer have finished blending. The
+	// component has not yet updated kinematics, socket attachments or followers.
+	if (IsValid(OwningPlayerCharacter) && GetSkelMeshComponent() == OwningPlayerCharacter->GetMesh())
+	{
+		if (auto* Appearance = OwningPlayerCharacter->FindComponentByClass<URPGPlayerAppearance>())
+		{
+			Appearance->UpdateSwordGrip(GetDeltaSeconds(), bUseArmedLocomotion && !RidingFrame.bHasAnchor);
+		}
+	}
+}
 
 void URPGPlayerAnimInstance::NativeInitializeAnimation()
 {

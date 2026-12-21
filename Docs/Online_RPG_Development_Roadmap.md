@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-21 [대검 전사 양손 그립](ITEM_INVENTORY_PROJECTION.md#playerbaseb-직업별-체형과-얼굴-선택)을 V17에서 보정했다. V16 체형과 얼굴을 유지하고 전투 자세를 합성한 뒤 손가락과 상체를 조절한다. UE 5.9 단독 실행에서 기본 연격과 8개 스킬을 비교했다. 전투 734프레임에서 손·전완·머리·몸통 사이 7가지 조합의 표면 교차는 159→0프레임, 기본 의상 교차는 122→41프레임이었다. 별도 대검 247시점에서는 신체 3시점과 의상 20시점에 교차가 남았다.
 - [x] 2026-12-21 [광촌 수레 동행자 초대](REGION_TRAVEL.md#광촌-수레-동행자-초대)에서 상호 동의한 동료를 현장 파티 목록에 표시한다. UE 5.9 Development·Memory·Iris 2인이 마을에서 필드로 이동해 수호자 두 명을 처치하고 양쪽 짐을 고정했다. 사건의 첫 대기 300초만 개발 옵션으로 생략했다. 한쪽 제안만으로는 표시되지 않았고 상호 동행 뒤 별도 초대·수락·가입으로 2인 대기 명단을 확인했다. 자동 가입과 자동 출발은 없었다.
 - [x] 2026-12-21 [광촌 밀가루 수레](GWANGCHON_ADVENTURE_SLICE.md) · `8147a5b4` 동시 고정·전투 역할·시야와 60초 상호 동행, `bfcba7e0` 자비의 빛. 분리 UE 5.9 모듈·로컬 Iris 전용 서버 자동 입력으로 중도 교대, 회복·속박, 비전투 심지 전달, 사망 복귀, 10분 정상화와 15분 만료를 확인했다. 사람의 초행 평가는 미실시다. 사건은 해당 필드에만 남는다.
 - [x] 2026-12-21 [현장 파티](REGION_TRAVEL.md#지역에서-현장-파티-구성)의 초대 수신함 조회를 채널 전체 명단 조회와 분리했다. 빈 수신함은 본인의 활성 자리만 검증하고 클라이언트는 같은 빈 목록을 다시 그리지 않는다. 같은 채널의 다른 캐릭터 4명, 초대 0·1·2건에서 HTTP 본문이 각각 288→25, 410→147, 533→270바이트로 줄었다. 궁수와 대검 전사가 새 수신함으로 재합류한 뒤 첫 보스 일반과 개인 정산을 마쳤다.
@@ -109,6 +110,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pb17-grip | PlayerBaseB V17 대검 양손 그립·관절·신체와 기본 의상 교차 보정 | RPGPlayerAnimInstance, RPGPlayerAppearance, RPGGreatSwordPose 각 .h·.cpp, ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 분리 D3D11 전투 734프레임 및 고정 자세 298시점 비교. V17/Temp/ 등 8,654,352,074 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 본인분 순차 예약, 원격 일치 시 Git 해제 |
 | gc4-1221 | 광촌 수레 협력·상호 동행과 플레이 개선 | Private/Gwangchon/*, RPGPilgrimClassSkillAbility.cpp, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | 분리 UE 5.9·Memory·Iris. GC4/Temp 12,111,785,179 B 정리. GC4/Play 사용자 창 종료 후 정리. seat에 서버 FindWalkingPeer와 입력 순서 인계 | 구현·검증 및 소스 게시 완료. 미니맵 기존 변경 보존. 입력·수정 해제, main index/ref·문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | airdeath-1221 | 일반 NPC 에어본 사망과 Chaos 래그돌 | RPGAttributeSet, RPGCombatControlComponent, RPGAirborneDeath, 회귀 검사, 가디언·글레이서 Physics Asset, 피격·상태이상 계약과 12절 본인분 | UE 5.9 자동검사 11/11, 로컬 Iris 전용서버·2클라이언트 통과. Saved/AirD21/ 임시 27,191,216,746 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·푸시 순차 예약, origin/main 일치 시 Git 해제 |
 | pb16-rig | 대검 전사 어깨·팔꿈치·손목 스키닝 보정 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset, Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | UE 5.9 보행 및 D3D11 비교 12구도, 두 체형 298시점 확인. V16/Temp/ 등 388,404,450 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 Git 해제 |

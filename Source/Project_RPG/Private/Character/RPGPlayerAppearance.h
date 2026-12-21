@@ -23,6 +23,7 @@ public:
     void SelectFace(uint8 Index);
     uint8 GetFace() const { return Face; }
     bool HasFaceControls() const;
+    void UpdateSwordGrip(float DeltaSeconds, bool bArmed);
     bool bPreviewFace = false;
     static bool ApplyFace(USkeletalMeshComponent& Mesh, uint8 Index);
     static constexpr int32 FaceCount = 4;
@@ -36,6 +37,7 @@ private:
 
     UPROPERTY(ReplicatedUsing=RefreshBuild)
     bool bWarriorBuild = false;
+    float GripWeight = 0.f;
 
     UFUNCTION()
     void HandleProgressionChanged(FGameplayTag SkillTag);

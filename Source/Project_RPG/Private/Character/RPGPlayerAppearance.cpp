@@ -1,4 +1,9 @@
 #include "Character/RPGPlayerAppearance.h"
+#include "Character/RPGGreatSwordPose.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Item/Weapon/RPGPlayerWeapon.h"
 
 #include "Component/Skill/RPGPlayerSkillComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -80,6 +85,36 @@ void URPGPlayerAppearance::HandleProgressionChanged(FGameplayTag SkillTag)
     bWarriorBuild = bWarrior;
     RefreshBuild();
     GetOwner()->ForceNetUpdate();
+}
+
+void URPGPlayerAppearance::UpdateSwordGrip(float DeltaSeconds, bool bArmed)
+{
+    if (!bArmed || !bWarriorBuild)
+    {
+        GripWeight = 0.f;
+        return;
+    }
+
+    auto* Mesh = Body();
+    auto* Loadout = GetOwner()->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+    const auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
+    const auto* Component = IsValid(Weapon) ? Weapon->GetWeaponMesh() : nullptr;
+    const UStaticMesh* Sword = Component ? Component->GetStaticMesh() : nullptr;
+    // Use the same Manny transforms on the authority and the visible body.
+    // The grip was fitted to the original LongSword and its drawn socket.
+    if (!Mesh || !Mesh->GetSkeletalMeshAsset() || Mesh->IsSimulatingPhysics() ||
+        (!HasFaceControls() && Mesh->GetSkeletalMeshAsset()->GetFName() != TEXT("SKM_PlayerManny")) ||
+        !Sword || Sword->GetFName() != TEXT("LongSword") || Component->GetAttachParent() != Mesh ||
+        Component->GetAttachSocketName() != TEXT("WeaponHandSocket"))
+    {
+        GripWeight = 0.f;
+        return;
+    }
+
+    const bool bHolding = Loadout->GetCarryState() == ERPGWeaponCarryState::Drawn;
+    GripWeight = FMath::FInterpConstantTo(GripWeight, bHolding ? 1.f : 0.f, DeltaSeconds, 6.f);
+    RPGGreatSwordPose::Apply(Mesh->GetSkeletalMeshAsset()->GetRefSkeleton(),
+        Mesh->GetEditableComponentSpaceTransforms(), FMath::SmoothStep(0.f, 1.f, GripWeight));
 }
 
 void URPGPlayerAppearance::RefreshBuild()
