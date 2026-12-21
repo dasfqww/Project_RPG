@@ -31,7 +31,7 @@ void ARPGNarrativeInvestigation::BeginPlay()
 {
     Super::BeginPlay(); InteractableData.Name = DisplayName;
     // Rendering components can be omitted when a placed actor loads on a dedicated server.
-    if (Nameplate) Nameplate->SetText(DisplayName);
+    if (Nameplate) Nameplate->SetVisibility(false); // The player HUD uses the composite UI font.
     // This actor always uses immediate server approval, regardless of a Blueprint's legacy duration setting.
     InteractableData.InteractionDuration = 0.f;
 }
@@ -44,6 +44,12 @@ void ARPGNarrativeInvestigation::SetLocalStatus(const FText& Status, const bool 
     InteractableData.Action = bRetry ? NSLOCTEXT("RPGNarrative", "RetryInvestigation", "진행 결과 다시 확인")
         : NSLOCTEXT("RPGNarrative", "Investigate", "조사하기");
 }
+bool ARPGNarrativeInvestigation::WithinReach(const APawn& Pawn) const
+{
+    return FMath::IsFinite(InteractionDistance) && FVector::DistSquared(GetActorLocation(), Pawn.GetActorLocation())
+        <= FMath::Square(FMath::Clamp(InteractionDistance, 50.f, 1000.f));
+}
+
 bool ARPGNarrativeInvestigation::CanObserve(APlayerController* Controller) const
 {
     const APawn* Pawn = IsValid(Controller) ? Controller->GetPawn() : nullptr;

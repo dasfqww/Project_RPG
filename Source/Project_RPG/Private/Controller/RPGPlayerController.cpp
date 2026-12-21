@@ -2,6 +2,10 @@
 
 
 #include "Controller/RPGPlayerController.h"
+#include "Actor/Narrative/RPGNarrativeNPC.h"
+#include "UI/Narrative/RPGQuestJournal.h"
+#include "EnhancedActionKeyMapping.h"
+#include "Actor/Narrative/RPGNarrativeInvestigation.h"
 #include "AI/RPGBossGrabHold.h"
 #include "InputKeyEventArgs.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
@@ -243,9 +247,9 @@ void ARPGPlayerController::ClientRestart_Implementation(APawn* NewPawn)
 	RefreshControlledPawnReferences();
 }
 
-void ARPGPlayerController::PerformInteractionCheck_Around()
+AActor* ARPGPlayerController::FindNearbyInteraction()
 {
-	if (!PlayerCharacter) return;
+	if (!PlayerCharacter || GetPawn() != PlayerCharacter) return nullptr;
 	FVector Center = PlayerCharacter->GetActorLocation();
 	TArray<FOverlapResult> OverlapResults;
 	FCollisionObjectQueryParams ObjectQueryParams(ECollisionChannel::ECC_WorldDynamic);
@@ -259,15 +263,25 @@ void ARPGPlayerController::PerformInteractionCheck_Around()
 	if (bHasOverlapped)
 	{
 		AActor* ClosestInteractable = nullptr;
-		float MinDistanceSquared = FLT_MAX; 
+		float MinDistanceSquared = FLT_MAX;
 
 		for (const FOverlapResult& Result : OverlapResults)
 		{
 			AActor* OverlappedActor = Result.GetActor();
 			if (!OverlappedActor) continue;
-						
+
 			if (const auto* Interaction = Cast<IInteractionInterface>(OverlappedActor); Interaction && Interaction->CanOfferInteraction())
 			{
+                const auto* Object = Cast<ARPGNarrativeInvestigation>(OverlappedActor);
+                const auto* Person = Cast<ARPGNarrativeNPC>(OverlappedActor);
+                if (Object || Person)
+                {
+                    if ((Object && !Object->WithinReach(*PlayerCharacter)) || (Person && !Person->CanInteractWith(this))) continue;
+                    FCollisionQueryParams Sight(SCENE_QUERY_STAT(QuestFocus), false, PlayerCharacter);
+                    Sight.AddIgnoredActor(OverlappedActor);
+                    if (GetWorld()->LineTraceTestByChannel(PlayerCharacter->GetPawnViewLocation(),
+                        OverlappedActor->GetActorLocation(), ECC_Visibility, Sight)) continue;
+                }
 				float DistanceSquared = FVector::DistSquared(PlayerCharacter->GetActorLocation(), OverlappedActor->GetActorLocation());
 				if (DistanceSquared < MinDistanceSquared)
 				{
@@ -277,13 +291,18 @@ void ARPGPlayerController::PerformInteractionCheck_Around()
 			}
 		}
 
-		if (ClosestInteractable)
-		{
-			if (InteractionData.CurrentInteractable != ClosestInteractable) FoundInteractable(ClosestInteractable);
-			return;
-		}
-	}
-	NoInteractableFound();
+        return ClosestInteractable;
+    }
+    return nullptr;
+}
+
+void ARPGPlayerController::PerformInteractionCheck_Around()
+{
+    if (AActor* Target = FindNearbyInteraction())
+    {
+        if (InteractionData.CurrentInteractable != Target) FoundInteractable(Target);
+    }
+    else NoInteractableFound();
 }
 
 void ARPGPlayerController::FoundInteractable(AActor* NewInteractable)
@@ -1178,8 +1197,21 @@ void ARPGPlayerController::Input_ShowEquipmentWidget(const FInputActionValue& Va
 	ToggleInventory();
 }
 
+bool ARPGPlayerController::ToggleQuestJournal()
+{
+    if (!IsLocalController() || bItemPresentationEnded || ContentEntryPopup || GameplayAbandonmentWidget
+        || (HUD && (HUD->bIsMenuVisible || HUD->bIsOptionMenuVisible))) return false;
+    if (const auto* Input = Cast<UEnhancedPlayerInput>(PlayerInput))
+        for (const auto& Mapping : Input->GetEnhancedActionMappingsView())
+            if (Mapping.Key == EKeys::J) return false;
+    return URPGQuestJournal::Toggle(this);
+}
+
 bool ARPGPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+    // Gameplay delivery can bypass the Slate preprocessor after travel.
+    if (Params.Event == IE_Pressed && Params.Key == EKeys::J && FSlateApplication::IsInitialized()
+        && !FSlateApplication::Get().GetModifierKeys().AnyModifiersDown() && ToggleQuestJournal()) return true;
 	// A held pawn may have its normal ability input suspended. Resolve the
 	// live dodge binding at the controller before dispatching gameplay input.
 	if (Params.Event == IE_Pressed && IsLocalController() && GetPawn() && !WindowInputState->HasOpenWindows())

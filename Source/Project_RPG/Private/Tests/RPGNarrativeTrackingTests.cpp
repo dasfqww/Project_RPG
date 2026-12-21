@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Narrative/RPGNarrativeQuestTracking.h"
+#include "Narrative/RPGQuestGuide.h"
 #include "UI/Narrative/RPGNarrativeQuestTrackerWidget.h"
 #include "Misc/AutomationTest.h"
 #include "Components/Button.h"
@@ -124,5 +125,55 @@ bool FRPGTrackingWidgetTest::RunTest(const FString&)
         FRPGNarrativeTrackingTestAccess::Destruct(Reopened.Get());FRPGNarrativeTrackingTestAccess::Destruct(Hud.Get());
     }
     Game->Shutdown();GEngine->DestroyWorldContext(World);World->DestroyWorld(false);return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGQuestGuideTest, "ProjectRPG.Narrative.Tracking.PersonalGuide",Flags)
+bool FRPGQuestGuideTest::RunTest(const FString&)
+{
+    FFixture F;
+    FFixture Chain;
+    Chain.Model->Suggest();
+    Chain.Current.Quests[0].Status = ERPGQuestStatus::Completed;
+    Chain.Model->Suggest(true);
+    TestTrue(TEXT("Show the next main offer before auto-selecting a side quest"), Chain.Model->PinnedId().IsEmpty());
+    Chain.Model->Suggest();
+    TestEqual(TEXT("Fall back to a side quest without a main offer"), Chain.Model->PinnedId(), Chain.Current.Quests[1].QuestId);
+    F.Current.Quests[0].QuestId = TEXT("CH01.M07");
+    F.Model->Suggest();
+    TestEqual(TEXT("Suggest main"),F.Model->PinnedId(),F.Current.Quests[0].QuestId);
+    TestTrue(TEXT("Unpin"),F.Model->Clear(Character));
+    F.Model->Suggest();
+    TestTrue(TEXT("Refresh preserves a manual unpin"), F.Model->PinnedId().IsEmpty());
+    F.Model->Track(Character,F.Current.Quests[1].QuestId);
+    F.Model->Suggest();
+    TestEqual(TEXT("Never override a side selection"), F.Model->PinnedId(), F.Current.Quests[1].QuestId);
+    F.Model->Reward(TEXT("one"),2,0);
+    F.Model->Notify(TEXT("new"));
+    F.Model->Reward(TEXT("one"),2,0);
+    TestEqual(TEXT("Settlement is shown once"), F.Model->Notice(), FString(TEXT("new")));
+    F.Current.Account = TEXT("second");
+    TestTrue(TEXT("Isolate notifications"), F.Model->Notice().IsEmpty());
+
+    for (const auto& Guide : RPGQuestGuide::Catalog())
+    {
+        FRPGQuestProgress Row;
+        Row.QuestId = Guide.Id; Row.Title = FText::FromString(Guide.Name);
+        for (const auto& Data : Guide.Steps)
+        {
+            auto& Obj = Row.Objectives.AddDefaulted_GetRef();
+            Obj.Id = Data.Id;
+            TestEqual(TEXT("Locked before prerequisite"), RPGQuestGuide::Locked(Row, Obj), !Data.Requires.IsEmpty());
+        }
+        for (auto& Goal : Row.Objectives)
+        {
+            TestTrue(TEXT("Next available objective"), RPGQuestGuide::Next(Row) == &Goal);
+            const auto Before = Row;
+            Goal.bCompleted = true; Row.CompletedObjectives.Add(Goal.Id);
+            TestFalse(TEXT("Goal acknowledged"), RPGQuestGuide::Change(&Before,Row).IsEmpty());
+            TestTrue(TEXT("Duplicate read stays silent"), RPGQuestGuide::Change(&Row,Row).IsEmpty());
+        }
+        Row.Status = ERPGQuestStatus::Completed;
+        TestNull(TEXT("No more direction after completion"), RPGQuestGuide::Next(Row));
+    }
+    return true;
 }
 #endif

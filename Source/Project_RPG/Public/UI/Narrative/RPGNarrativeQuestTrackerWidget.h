@@ -20,6 +20,8 @@ protected:
     virtual TSharedRef<SWidget> RebuildWidget() override;
     virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
     virtual void NativeDestruct() override;
+    virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull,
+        FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
 private:
     friend struct FRPGNarrativeTrackingTestAccess;
     UFUNCTION() void TrackSelected();
@@ -31,6 +33,11 @@ private:
     float Elapsed = 0.f;
     FString OptionsKey;
     TArray<FString> CandidateIds;
+    TSharedPtr<struct FRPGQuestRoute> Route;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Heading;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Destination;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Details;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> Notice;
     UPROPERTY(Transient) TObjectPtr<UComboBoxString> Quests;
     UPROPERTY(Transient) TObjectPtr<UButton> TrackButton;
     UPROPERTY(Transient) TObjectPtr<UButton> ClearButton;

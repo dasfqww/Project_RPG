@@ -1,4 +1,5 @@
 #include "Narrative/RPGNarrativeCoordinator.h"
+#include "Narrative/RPGQuestGuide.h"
 #include "Narrative/RPGQuestManager.h"
 #include "Narrative/RPGScenarioManager.h"
 #include "Narrative/RPGDialogueManager.h"
@@ -179,23 +180,24 @@ TSharedPtr<FRPGNarrativeQuestTracking> URPGNarrativeCoordinator::GetQuestTrackin
 bool URPGNarrativeCoordinator::TickQuestTracking(float)
 {
     if (bShuttingDown || !QuestTracking) return false;
-    FRPGQuestProgress Quest;
     auto* Player = GetLocalPlayer();
     auto* PC = Player ? Player->GetPlayerController(Player->GetWorld()) : nullptr;
-    if (TrackingHUD && (!PC || TrackingHUD->GetOwningPlayer() != PC || !QuestTracking->Read(Quest)))
+    FRPGNarrativeTrackingContext Context;
+    const bool bShow = PC && QuestTracking->Context(Context) && Context.bReadable;
+    if (TrackingHUD && (!bShow || TrackingHUD->GetOwningPlayer() != PC))
     { TrackingHUD->RemoveFromParent(); TrackingHUD = nullptr; }
-    if (PC && QuestTracking->Read(Quest) && !TrackingHUD)
+    if (bShow && !TrackingHUD)
     {
         TrackingHUD = CreateWidget<URPGNarrativeQuestTrackerWidget>(PC);
         if (TrackingHUD)
         {
             TrackingHUD->Configure(QuestTracking, FGuid(), false);
-            if (!TrackingHUD->AddToPlayerScreen()) TrackingHUD = nullptr;
+            if (!TrackingHUD->AddToPlayerScreen(9)) TrackingHUD = nullptr;
         }
     }
     // Travel can remove a viewport widget while the LocalPlayer/model survives.
     if (TrackingHUD && !TrackingHUD->IsInViewport())
-    { TrackingHUD->Configure(QuestTracking, FGuid(), false); TrackingHUD->AddToPlayerScreen(); }
+    { TrackingHUD->Configure(QuestTracking, FGuid(), false); TrackingHUD->AddToPlayerScreen(9); }
     return true;
 }
 void URPGNarrativeCoordinator::ClearView()
@@ -264,6 +266,7 @@ bool URPGNarrativeCoordinator::Dispatch(const bool bWrite, const bool bDungeon)
     if (!Transport || !ContextMatches()) return false;
     const uint64 Generation = ++RequestGeneration;
     bBusy = true;
+    if (bWrite && QuestTracking) QuestTracking->Notify(TEXT("저장 확인 중…"), 2.f);
     const TWeakObjectPtr<URPGNarrativeCoordinator> WeakThis(this);
     // The previous HTTP callback has returned before a new operation begins.
     Transport->Cancel();
@@ -277,6 +280,7 @@ bool URPGNarrativeCoordinator::Dispatch(const bool bWrite, const bool bDungeon)
     if (!bSent)
     {
         bBusy = false;
+        if (bWrite && QuestTracking) QuestTracking->Notify(TEXT("저장 요청 실패  ·  다시 확인해 주세요"));
         OnRequestFinished.Broadcast(false, TEXT("narrative_not_dispatched"), bWrite);
     }
     return bSent;
@@ -307,6 +311,8 @@ void URPGNarrativeCoordinator::Receive(const uint64 Generation, const bool bWrit
     if (bContext && Result.Body.Len() <= 8192
         && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Result.Body), Object) && Object
         && Object->TryGetStringField(TEXT("error"), Code) && Code.Len() <= 96) Error = MoveTemp(Code);
+    if (bWrite && bContext && QuestTracking)
+        QuestTracking->Notify(bUncertain ? TEXT("저장 확인 필요  ·  이야기 창에서 다시 확인하세요") : TEXT("저장 실패  ·  진행 정보를 다시 확인하세요"));
     OnRequestFinished.Broadcast(false, Error, bUncertain);
     if (bDungeonConflict) ScheduleDungeonSync(true);
 }
@@ -316,6 +322,17 @@ void URPGNarrativeCoordinator::Apply(FRPGNarrativeSnapshot Snapshot)
     if (!BindManagers() || !Quests->Accepts(Snapshot.CharacterId, Snapshot.Revision, Endpoint, SteamId)
         || !Scenarios->Accepts(Snapshot.CharacterId, Snapshot.Revision, Endpoint, SteamId)) return;
     // Validate both services before publishing either; notify UI only after all views agree.
+    TArray<FString> Changes;
+    if (bHasView && Snapshot.Revision > Revision)
+    {
+        const auto Before = Quests->GetQuests(SelectedCharacter);
+        for (const auto& Quest : Snapshot.Quests)
+        {
+            const auto* Old = Before.FindByPredicate([&](const auto& Row){ return Row.QuestId == Quest.QuestId; });
+            const FString Message = RPGQuestGuide::Change(Old, Quest);
+            if (!Message.IsEmpty()) Changes.Add(Message);
+        }
+    }
     Quests->Apply(Snapshot, Endpoint, SteamId);
     Scenarios->Apply(Snapshot, Endpoint, SteamId);
     Dialogues->Dialogues = MoveTemp(Snapshot.AvailableDialogues);
@@ -324,6 +341,16 @@ void URPGNarrativeCoordinator::Apply(FRPGNarrativeSnapshot Snapshot)
     if (!Dialogues->Dialogues.ContainsByPredicate([&](const auto& D) { return D.Id == Dialogues->ActiveId; })) Dialogues->ActiveId.Reset();
     Revision = Snapshot.Revision; CatalogVersion = Snapshot.CatalogVersion; bHasView = true;
     DungeonCandidates = MoveTemp(Snapshot.DungeonObjectiveCandidates);
+    if (auto Tracking = GetQuestTracking())
+    {
+        const auto* Offer = Dialogues->Dialogues.FindByPredicate([](const FRPGDialogueNode& Node)
+        {
+            const auto* Guide = RPGQuestGuide::Find(Node.QuestId);
+            return Node.QuestAction == ERPGNarrativeQuestAction::Accept && Guide && Guide->Category == ERPGQuestCategory::Main;
+        });
+        Tracking->Suggest(Offer != nullptr);
+        if (!Changes.IsEmpty()) Tracking->Notify(FString::Join(Changes, TEXT("\n")));
+    }
     OnChanged.Broadcast();
 }
 void URPGNarrativeCoordinator::Deinitialize()

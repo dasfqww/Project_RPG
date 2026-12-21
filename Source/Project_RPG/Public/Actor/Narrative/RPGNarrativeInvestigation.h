@@ -21,6 +21,7 @@ public:
     virtual void EndFocus() override;
     virtual bool CanObserve(APlayerController* Controller) const;
     const FString& GetTargetId() const { return TargetId; }
+    bool WithinReach(const APawn& Pawn) const;
     void SetLocalStatus(const FText& Status, bool bRetry);
 protected:
     virtual void BeginPlay() override;

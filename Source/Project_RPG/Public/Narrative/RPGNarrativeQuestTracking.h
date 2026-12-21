@@ -22,8 +22,19 @@ public:
     bool Read(FRPGQuestProgress& Out);
     FString PinnedId() const { return QuestId; }
     void Reset();
+    void Suggest(bool bMainOffer = false);
+    bool IsMuted() const;
+    bool bCompact = false;
+    TWeakPtr<struct FRPGQuestRoute> WorldRoute;
+    void Notify(const FString& Text, float Seconds = 4.f);
+    FString Notice() const;
+    void Reward(const FString& Session, int32 Inventory, int32 Mail);
 private:
     bool Matches(const FRPGNarrativeTrackingContext& Current) const;
+    bool bMuted = false;
+    FString Message;
+    double Until = 0.;
+    TSet<FString> Delivered;
     FProvider Provider;
     FGuid Character;
     FString Endpoint, Account, QuestId;

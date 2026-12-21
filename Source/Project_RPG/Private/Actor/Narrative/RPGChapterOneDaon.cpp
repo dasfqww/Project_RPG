@@ -76,39 +76,19 @@ void ARPGChapterOneDaon::Tick(float Delta)
     auto* PC=GetWorld()->GetFirstPlayerController();auto* Local=PC&&PC->IsLocalController()?PC->GetLocalPlayer():nullptr;
     const APawn* Pawn=PC?PC->GetPawn():nullptr;
     if(!Local||!Pawn){Label->SetVisibility(false);return;}
-    Label->SetVisibility(FVector::DistSquared(GetActorLocation(),Pawn->GetActorLocation())<FMath::Square(700.f));
-    if(!PersonalLabel||PersonalLabel->GetOwningPlayer()!=PC)
-    {PersonalLabel=CreateWidget<URPGChapterOneClueLabel>(PC);Label->SetOwnerPlayer(Local);Label->SetWidget(PersonalLabel);}
-    if(!PersonalLabel)return;
-    FText Caption=NSLOCTEXT("ChapterOne","FindDaon","다온\n가까이에서 응답을 남긴 사람 확인");
+    Label->SetVisibility(false);
     auto* Flow=Local->GetSubsystem<URPGNarrativeCoordinator>();auto* State=PC->GetPlayerState<ARPGPlayerState>();FGuid Id;
     if(Flow&&State&&FGuid::Parse(State->GetBackendCharacterId(),Id)&&Flow->GetSelectedCharacterId()==Id&&Flow->HasCurrentSnapshot())
     {
         const auto Quests=Flow->GetQuestManager()->GetQuests(Id);
         if(const auto* Q=Quests.FindByPredicate([](const auto& V){return V.QuestId==TEXT("CH01.M05");}))
         {
-            if(Q->Status==ERPGQuestStatus::Completed)
+            if(Q->Status==ERPGQuestStatus::Active)
             {
-                const auto* Rescue=Quests.FindByPredicate([](const auto& V){return V.QuestId==TEXT("CH01.M06");});
-                Caption=Rescue&&Rescue->Status==ERPGQuestStatus::Completed
-                    ?NSLOCTEXT("ChapterOne","DaonM06Saved","[완료 저장] 함께 열어야 하는 길\n다음: 주갱도와 돌아갈 길 확보")
-                    :Rescue?NSLOCTEXT("ChapterOne","DaonM06Active","[진행] 함께 열어야 하는 길\n입문 3에서 부상자 확인·보호·내부 대피 진행")
-                    :NSLOCTEXT("ChapterOne","DaonM06Offer","[다음 의뢰] 함께 열어야 하는 길\n다온과 대화해 구조 순서를 확인하세요.");
-            }
-            else
-            {
-                if(Q->CompletedObjectives.Contains(TEXT("discovery")))Caption=NSLOCTEXT("ChapterOne","DaonFound","[발견 저장] 다온\n가까이에서 대화해 봉쇄 이유와 구조 요청 확인");
-                if(Q->CompletedObjectives.Contains(TEXT("testimony")))Caption=NSLOCTEXT("ChapterOne","DaonHeard","[증언 확인] 생존자의 증언\n공격 기회 실습과 정산 저장을 확인하세요.");
-                if(TrackingOffered!=Id)
-                {
-                    TrackingOffered=Id;FRPGQuestProgress Tracked;auto Tracking=Flow->GetQuestTracking();
-                    if(Tracking&&!Tracking->Read(Tracked))Tracking->Track(Id,TEXT("CH01.M05"));
-                }
                 const double Now=FPlatformTime::Seconds();
                 if(Now>=NextRefresh&&!Flow->IsBusy()&&!Flow->HasPendingChoice())
                 {NextRefresh=Now+2;Flow->Refresh();}
             }
         }
     }
-    PersonalLabel->SetCaption(Caption);
 }

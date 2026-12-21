@@ -165,6 +165,7 @@ private:
 	UFUNCTION() void OpenRidingCollection();
 	void HandleRidingCollectionClosed();
 	UPROPERTY(Transient) TObjectPtr<URPGRidingCollectionWidget> RidingCollectionPanel;
+	UFUNCTION() void OpenQuestJournal();
 	UFUNCTION() void OpenStoryMenu();
 	bool CanOpenNarrativeDialogues() const;
 	UFUNCTION() void OpenDungeonMenu();

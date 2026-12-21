@@ -11,6 +11,11 @@
 #include "Components/SizeBox.h"
 #include "Components/ScrollBox.h"
 #include "UI/HUD/RPGHUDLayout.h"
+#include "UI/Narrative/RPGQuestRoute.h"
+#include "Narrative/RPGQuestGuide.h"
+#include "Manager/UIManager.h"
+#include "Player/RPGPlayerState.h"
+#include "GameFramework/PlayerController.h"
 
 void URPGNarrativeQuestTrackerWidget::Configure(TSharedPtr<FRPGNarrativeQuestTracking> InModel, FGuid InCharacter, bool bInControls)
 { Model = MoveTemp(InModel); Character = InCharacter; bControls = bInControls; OptionsKey.Reset(); Render(); }
@@ -43,14 +48,37 @@ TSharedRef<SWidget> URPGNarrativeQuestTrackerWidget::RebuildWidget()
             Border->SetBrushColor(RPGHUDLayout::PanelColor()); Width->SetContent(Border);
             auto* CanvasSlot = Canvas->AddChildToCanvas(Width);
             RPGHUDLayout::PlaceRightCard(*Width, *CanvasSlot, false);
+            Route = MakeShared<FRPGQuestRoute>();
+            Heading = WidgetTree->ConstructWidget<UTextBlock>();
+            Page->AddChildToVerticalBox(Heading);
+            Heading->SetAutoWrapText(true);
+            auto HeaderFont = Heading->GetFont(); HeaderFont.Size = 15; Heading->SetFont(HeaderFont);
+            Notice = WidgetTree->ConstructWidget<UTextBlock>();
+            Notice->SetJustification(ETextJustify::Center); Notice->SetWrapTextAt(640.f);
+            Notice->SetColorAndOpacity(RPGHUDLayout::HeadingColor());
+            auto AlertFont = Notice->GetFont(); AlertFont.Size = 18; Notice->SetFont(AlertFont);
+            auto* Banner = WidgetTree->ConstructWidget<UBorder>();
+            Banner->SetBrushColor(RPGHUDLayout::PanelColor()); Banner->SetPadding(FMargin(20,9));
+            Banner->SetContent(Notice);
+            auto* Toast = Canvas->AddChildToCanvas(Banner);
+            Toast->SetAnchors(FAnchors(.5f,0.f)); Toast->SetAlignment(FVector2D(.5,0));
+            Toast->SetPosition(FVector2D(0,100)); Toast->SetAutoSize(true);
             SetVisibility(ESlateVisibility::SelfHitTestInvisible); SetIsFocusable(false);
         }
         Summary = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("TrackedQuestSummary"));
         Summary->SetAutoWrapText(true); Page->AddChildToVerticalBox(Summary);
         if (!bControls)
         {
-            auto Font = Summary->GetFont(); Font.Size = 12; Summary->SetFont(Font);
-            Summary->SetColorAndOpacity(RPGHUDLayout::HeadingColor());
+            auto Font = Summary->GetFont(); Font.Size = 18; Summary->SetFont(Font);
+            Summary->SetColorAndOpacity(FLinearColor(1.f,.96f,.84f));
+            auto AddLine = [&](int32 Size, FLinearColor Color)
+            {
+                auto* Line = WidgetTree->ConstructWidget<UTextBlock>(); Page->AddChildToVerticalBox(Line);
+                Font.Size = Size; Line->SetFont(Font); Line->SetAutoWrapText(true); Line->SetColorAndOpacity(Color);
+                return Line;
+            };
+            Destination = AddLine(14, FLinearColor(.52f,.92f,.86f));
+            Details = AddLine(13, RPGHUDLayout::BodyColor());
         }
     }
     Render(); return Super::RebuildWidget();
@@ -83,7 +111,7 @@ void URPGNarrativeQuestTrackerWidget::Render()
     const bool Tracked = Readable && Model->Read(Quest);
     if (ClearButton) ClearButton->SetIsEnabled(Tracked);
     FText Text;
-    if (Tracked)
+    if (Tracked && bControls)
     {
         TArray<FText> Lines{FRPGNarrativePresentation::QuestHeading(Quest)};
         if (Quest.Status == ERPGQuestStatus::ReadyToReport)
@@ -95,10 +123,48 @@ void URPGNarrativeQuestTrackerWidget::Render()
     }
     else if (bControls) Text = Readable ? NSLOCTEXT("RPGNarrative", "TrackerEmpty", "추적할 진행 중 의뢰를 선택해 주세요.")
         : NSLOCTEXT("RPGNarrative", "TrackerUnreadable", "현재 캐릭터의 이야기 진도를 확인해 주세요.");
-    Summary->SetText(Text);
-    if (!bControls && WidgetTree)
-        if (auto* Card = WidgetTree->FindWidget(TEXT("TrackedQuestCard")))
-            Card->SetVisibility(Tracked ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    if (bControls) { Summary->SetText(Text); return; }
+    auto* PC = GetOwningPlayer();
+    if (PC && Route)
+    {
+        if (Model) Model->WorldRoute = Route;
+        Route->Update(*PC, Tracked ? &Quest : nullptr, Current, Model && !Model->IsMuted());
+        if (Readable)
+            if (const auto* State = PC->GetPlayerState<ARPGPlayerState>())
+            {
+                FGuid Owner;
+                const auto Reward = State->GetRewardDeliveryNotice();
+                if (Reward.bApplied && FGuid::Parse(State->GetBackendCharacterId(), Owner) && Owner == Current.Character
+                    && Reward.DungeonSessionId == State->GetBackendDungeonSessionId())
+                    Model->Reward(Reward.DungeonSessionId,Reward.InventoryQuantity,Reward.MailQuantity);
+            }
+    }
+    const bool bCompact = Model && Model->bCompact;
+    const FString Alert = Readable ? Model->Notice() : FString();
+    Notice->SetText(FText::FromString(Alert));
+    if (auto* Banner = Notice->GetParent())
+        Banner->SetVisibility(Alert.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    const bool bOffer = Readable && Route && !Route->Offer.IsEmpty();
+    const bool bShow = (Tracked || bOffer) && (!PC || PC->GetPawn());
+    if (auto* Card = WidgetTree->FindWidget(TEXT("TrackedQuestCard")))
+        Card->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    if (!Tracked && !bOffer) { Summary->SetText(FText::GetEmpty()); return; }
+    using namespace RPGQuestGuide;
+    const bool bSide = Tracked && Quest.Category == ERPGQuestCategory::Side;
+    Heading->SetColorAndOpacity(bSide ? FLinearColor(.45f,.88f,1.f) : RPGHUDLayout::HeadingColor());
+    const FString Title = Tracked ? Kind(Quest.Category) + TEXT("  ·  ") + Quest.Title.ToString() : TEXT("!  개인 의뢰 수락 가능");
+    Heading->SetText(FText::FromString(Title));
+    Summary->SetText(FText::FromString(Tracked ? RPGQuestGuide::Summary(Quest) : Route->Offer));
+    Summary->SetVisibility(bCompact ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    Destination->SetText(FText::FromString(Route ? Route->Direction : FString()));
+    Destination->SetVisibility(bCompact ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    int32 Locks = 0;
+    for (const auto& Goal : Quest.Objectives) Locks += !Goal.bCompleted && Locked(Quest, Goal) ? 1 : 0;
+    FString Footer = TEXT("[J] 개인 의뢰");
+    if (Tracked && !Quest.Objectives.IsEmpty())
+        Footer += FString::Printf(TEXT("   완료 %d/%d"), Quest.CompletedObjectives.Num(), Quest.Objectives.Num());
+    if (Locks) Footer += FString::Printf(TEXT("   잠김 %d"), Locks);
+    Details->SetText(FText::FromString(Footer));
 }
 void URPGNarrativeQuestTrackerWidget::TrackSelected()
 {
@@ -112,3 +178,16 @@ FText URPGNarrativeQuestTrackerWidget::GetDisplayedTracking() { Render(); return
 void URPGNarrativeQuestTrackerWidget::NativeTick(const FGeometry& Geometry, float DeltaTime)
 { Super::NativeTick(Geometry, DeltaTime); Elapsed += DeltaTime; if (Elapsed >= .15f) { Elapsed = 0.f; Render(); } }
 void URPGNarrativeQuestTrackerWidget::NativeDestruct() { Model.Reset(); Super::NativeDestruct(); }
+
+int32 URPGNarrativeQuestTrackerWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull,
+    FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
+{
+    int32 Top = Super::NativePaint(Args, Geometry, Cull, Elements, Layer, Style, bEnabled);
+    auto* PC = GetOwningPlayer();
+    if (Route && PC && PC->GetPawn() && !UUIManager::Get(PC)->HasUIOpen())
+    {
+        Route->PaintWorld(Geometry,Elements,Top+1,*PC);
+        Top += 8;
+    }
+    return Top;
+}

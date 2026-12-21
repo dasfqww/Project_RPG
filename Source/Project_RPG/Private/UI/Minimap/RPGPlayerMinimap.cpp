@@ -1,5 +1,9 @@
 #include "UI/Minimap/RPGPlayerMinimap.h"
 #include "UI/Minimap/RPGFieldWalkableArea.h"
+#include "UI/Narrative/RPGQuestRoute.h"
+#include "Narrative/RPGNarrativeCoordinator.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/LocalPlayer.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -30,6 +34,16 @@
 
 namespace
 {
+    TSharedPtr<FRPGQuestRoute> PersonalRoute(const APawn& Pawn)
+    {
+        const auto* PC = Cast<APlayerController>(Pawn.GetController());
+        const auto* Local = PC ? PC->GetLocalPlayer() : nullptr;
+        auto* Flow = Local ? Local->GetSubsystem<URPGNarrativeCoordinator>() : nullptr;
+        if (!Flow || !Flow->HasCurrentSnapshot()) return {};
+        auto Model = Flow->GetQuestTracking();
+        return Model ? Model->WorldRoute.Pin() : nullptr;
+    }
+
 	constexpr float MapInset = 14.f;
 	constexpr double ViewRadiusCm = 1200.0;
 	const FBox2D FieldBounds(FVector2D(47600, -7800), FVector2D(63200, 7800));
@@ -248,7 +262,9 @@ namespace
 			{
 				DrawPlayer(Elements, Layer + 3, Geometry, Center, *LocalPawn, PlayerIcon.Brush, Tint);
 			}
-			return Layer + 3;
+            if (auto Route = PersonalRoute(*LocalPawn))
+                Route->PaintMap(Geometry, Elements, Layer+4, Center, PixelRadius, *LocalPawn, false, true);
+            return Layer + 7;
 		}
 
 	private:
@@ -392,7 +408,17 @@ namespace
 			{
 				DrawPlayer(Elements, Layer + 2, Geometry, TopLeft + PlayerUV * Size, *LocalPawn, PlayerIcon.Brush, Tint);
 			}
-			return Layer + 2;
+            if (auto Route = PersonalRoute(*LocalPawn))
+            {
+                for (const auto& Pin : Route->Pins)
+                {
+                    const FVector2D UV = ProjectToMap(Pin.Position, FieldBounds);
+                    if (!IsOnMap(UV) || WalkableArea.IsHidden(Pin.Position)) continue;
+                    const FVector2D Here = TopLeft + UV * Size;
+                    Route->PaintPin(Geometry, Elements, Layer+3, Here, Pin, Side * 400. / 15600.);
+                }
+            }
+            return Layer + 6;
 		}
 
 	private:
@@ -408,6 +434,21 @@ namespace
 		FMinimapImage PlayerIcon;
 		FMinimapImage PortalIcon;
 	};
+}
+
+void RPGPlayerMinimap::DrawCompassDisc(FSlateWindowElementList& Elements, int32 Layer,
+    const FGeometry& Geometry, FVector2D Center, double Radius, FLinearColor Tint)
+{
+    const auto& Handle = FCoreStyle::Get().GetBrush("WhiteBrush")->GetRenderingResource();
+    const auto* Resource = Handle.GetResourceProxy();
+    if (!Resource) return;
+    static const FMinimapDisc Disc;
+    TArray<FSlateVertex> Vertices;
+    Vertices.Reserve(Disc.Points.Num());
+    const FVector2f UV = Resource->StartUV + Resource->SizeUV * .5f;
+    for (const FVector2D& Point : Disc.Points)
+        Vertices.Add(FSlateVertex::Make(Geometry.GetAccumulatedRenderTransform(), FVector2f(Center+Point*Radius), UV, Tint.ToFColor(false)));
+    FSlateDrawElement::MakeCustomVerts(Elements,Layer,Handle,Vertices,Disc.Indices,nullptr,0,0);
 }
 
 bool RPGPlayerMinimap::SupportsWorld(const UWorld* World)

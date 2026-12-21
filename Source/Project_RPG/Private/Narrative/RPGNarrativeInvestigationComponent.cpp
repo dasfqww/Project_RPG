@@ -1,4 +1,5 @@
 #include "Narrative/RPGNarrativeInvestigationComponent.h"
+#include "Narrative/RPGNarrativeQuestTracking.h"
 #include "Actor/Narrative/RPGNarrativeInvestigation.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "Character/RPGBaseCharacter.h"
@@ -25,6 +26,9 @@ URPGNarrativeInvestigationComponent::URPGNarrativeInvestigationComponent()
 void URPGNarrativeInvestigationComponent::Status(const FText& Text, const bool bRetry)
 {
     if (auto* Target = LocalTarget.Get()) Target->SetLocalStatus(Text, bRetry);
+    if (const auto* PC = Cast<APlayerController>(GetOwner()); PC && PC->GetLocalPlayer() && ClientContextMatches())
+        if (auto* Flow = PC->GetLocalPlayer()->GetSubsystem<URPGNarrativeCoordinator>(); Flow && Flow->GetSelectedCharacterId() == LocalCharacter)
+            if (auto Tracking = Flow->GetQuestTracking()) Tracking->Notify(Text.ToString());
     OnStatus.Broadcast(Text, bRetry);
 }
 bool URPGNarrativeInvestigationComponent::ClientContextMatches() const
@@ -188,12 +192,12 @@ void URPGNarrativeInvestigationComponent::ClientInvestigationResult_Implementati
     if (bSuccess)
     {
         LocalAction.Invalidate(); bRefreshNeeded = true;
-        Status(NSLOCTEXT("RPGNarrative", "InvestigationComplete", "조사 완료"), false);
+        Status(NSLOCTEXT("RPGNarrative", "InvestigationComplete", "조사 응답 확인  ·  의뢰 기록을 확인하고 있습니다"), false);
     }
     else if (bRetryable) Status(NSLOCTEXT("RPGNarrative", "InvestigationUnknown", "진행 결과를 다시 확인해 주세요"), true);
     else
     {
-        LocalAction.Invalidate(); Status(NSLOCTEXT("RPGNarrative", "InvestigationRejected", "지금은 조사할 수 없습니다"), false);
+        LocalAction.Invalidate(); Status(NSLOCTEXT("RPGNarrative", "InvestigationRejected", "조사 실패  ·  대상이 보이는 곳에서 가까이 다가가 다시 시도하세요"), false);
     }
 }
 void URPGNarrativeInvestigationComponent::TickComponent(const float DeltaTime, const ELevelTick TickType, FActorComponentTickFunction* Function)

@@ -1,5 +1,8 @@
 #include "Actor/Narrative/RPGNarrativeNPC.h"
 #include "Shop/RPGShopSubsystem.h"
+#include "Narrative/RPGNarrativeQuestTracking.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
+#include "UI/HUD/RPGHUDLayout.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -47,7 +50,7 @@ void ARPGNarrativeNPC::BeginPlay()
 {
     Super::BeginPlay(); InteractableData.Name = DisplayName;
     if (bShopkeeper) InteractableData.Action = NSLOCTEXT("RPGShop", "BrowseMerchant", "거래하기");
-    if (Nameplate) Nameplate->SetText(DisplayName);
+    if (Nameplate) Nameplate->SetVisibility(false);
     if (GetNetMode() == NM_DedicatedServer) SetActorTickEnabled(false);
     else
     {
@@ -116,7 +119,7 @@ void ARPGNarrativeNPC::RefreshPersonalMarkers()
             const auto* NPC = WeakThis.Get(); auto* Local = WeakPlayer.Get();
             auto* Controller = Local && NPC ? Local->GetPlayerController(NPC->GetWorld()) : nullptr;
             const APawn* Pawn = Controller ? Controller->GetPawn() : nullptr;
-            const auto* Flow = Local ? Local->GetSubsystem<URPGNarrativeCoordinator>() : nullptr;
+            auto* Flow = Local ? Local->GetSubsystem<URPGNarrativeCoordinator>() : nullptr;
             const auto* Instance = Local ? Local->GetGameInstance() : nullptr;
             const auto* Dungeon = Instance ? Instance->GetSubsystem<URPGDungeonSessionSubsystem>() : nullptr; FGuid Selected;
             if (!NPC || NPC->IsActorBeingDestroyed() || !NPC->bShowPersonalQuestMarker || !NPC->HasValidEntries()
@@ -126,7 +129,24 @@ void ARPGNarrativeNPC::RefreshPersonalMarkers()
                 || FVector::DistSquared(NPC->GetActorLocation(),Pawn->GetActorLocation()) > FMath::Square(FMath::Clamp(NPC->QuestMarkerDistance,50.f,10000.f))
                 || !Flow || !Dungeon || !FGuid::Parse(Dungeon->GetSelectedCharacterId(),Selected)
                 || Flow->GetSelectedCharacterId() != Selected || !Flow->HasCurrentSnapshot()) return false;
-            Entries = NPC->DialogueEntryIds; Nodes = Flow->GetDialogueManager()->GetAvailableDialogues(); return true;
+            // The route draws the active destination, including off-screen and occluded states.
+            // Retain local nameplates only for other, visible contacts away from fixed HUD cards.
+            const auto Tracking = Flow->GetQuestTracking();
+            FRPGQuestProgress Pin;
+            const bool bPinned = Tracking && Tracking->Read(Pin);
+            const auto Available = Flow->GetDialogueManager()->GetAvailableDialogues();
+            if (Available.ContainsByPredicate([&](const auto& Node)
+                { return NPC->HasEntry(Node.Id) && (bPinned ? Node.QuestId == Pin.QuestId : Node.QuestAction == ERPGNarrativeQuestAction::Accept); }))
+                return false;
+            FVector2D Point;
+            int32 X=0,Y=0; Controller->GetViewportSize(X,Y);
+            const float Scale = UWidgetLayoutLibrary::GetViewportScale(Controller);
+            if (Scale <= 0 || !Controller->ProjectWorldLocationToScreen(NPC->GetActorLocation()+FVector(0,0,150),Point,true)
+                || !RPGHUDLayout::IsWorldLabelInSafeArea(Point/Scale,FVector2D(X*Local->Size.X,Y*Local->Size.Y)/Scale)) return false;
+            FCollisionQueryParams Params(SCENE_QUERY_STAT(QuestNPC),false,Pawn);
+            Params.AddIgnoredActor(NPC);
+            if (Pawn->GetWorld()->LineTraceTestByChannel(Pawn->GetPawnViewLocation(),NPC->GetActorLocation(),ECC_Visibility,Params)) return false;
+            Entries = NPC->DialogueEntryIds; Nodes = Available; return true;
         });
         auto* Component = NewObject<UWidgetComponent>(this, NAME_None, RF_Transient);
         AddInstanceComponent(Component); Component->SetupAttachment(RootComponent); Component->SetRelativeLocation(FVector(0,0,150));

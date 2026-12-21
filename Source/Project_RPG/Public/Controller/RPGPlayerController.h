@@ -81,6 +81,9 @@ public:
 	virtual FGenericTeamId GetGenericTeamId()const;
 	
 	void UpdateInteractionWidget() const;
+    /** Same reach, sight and nearest-target selection as BeginInteract, without changing focus. */
+    AActor* FindNearbyInteraction();
+    bool ToggleQuestJournal();
 
 	void DropItem(URPGItemBase* ItemToDrop, const int32 QuantityToDrop);
 

@@ -1,4 +1,5 @@
 #include "UI/Narrative/RPGNarrativeDialogueWidget.h"
+#include "Narrative/RPGQuestGuide.h"
 #include "UI/Narrative/RPGNarrativeWindowLayout.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -42,6 +43,11 @@ TSharedRef<SWidget> URPGNarrativeActionWidget::RebuildWidget()
         auto* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("NarrativeActionButton"));
         LabelWidget = WidgetTree->ConstructWidget<UTextBlock>();
         FRPGNarrativeWindowLayout::SetActionLabel(*LabelWidget, Caption, bPreview);
+        Button->SetBackgroundColor(FLinearColor(.20f,.13f,.075f));
+        LabelWidget->SetColorAndOpacity(FLinearColor(1.f,.87f,.61f));
+        auto Font = LabelWidget->GetFont();
+        Font.Size = 16;
+        LabelWidget->SetFont(Font);
         Button->SetContent(LabelWidget); Button->OnClicked.AddUniqueDynamic(this, &ThisClass::Click);
         WidgetTree->RootWidget = Button;
     }
@@ -64,6 +70,10 @@ TSharedRef<SWidget> URPGNarrativeDialogueWidget::RebuildWidget()
         Text(TEXT("NarrativeTitle"), Frame.Header)->SetText(NSLOCTEXT("RPGNarrative", "Title", "인물과 이야기"));
         Speaker = Text(TEXT("NarrativeSpeaker")); Body = Text(TEXT("NarrativeBody"));
         Progress = Text(TEXT("NarrativeProgress")); Status = Text(TEXT("NarrativeStatus"));
+        auto* Height = WidgetTree->ConstructWidget<USizeBox>(); Height->SetHeightOverride(205.f); Page->AddChildToVerticalBox(Height);
+        auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(); Height->SetContent(Scroll);
+        Scroll->SetScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll);
+        Actions = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("NarrativeActions")); Scroll->AddChild(Actions);
         auto* JournalHeight = WidgetTree->ConstructWidget<USizeBox>(); JournalHeight->SetHeightOverride(120.f);
         Page->AddChildToVerticalBox(JournalHeight);
         auto* JournalScroll = WidgetTree->ConstructWidget<UScrollBox>(); JournalHeight->SetContent(JournalScroll);
@@ -78,13 +88,10 @@ TSharedRef<SWidget> URPGNarrativeDialogueWidget::RebuildWidget()
         JournalScroll->AddChild(AccountHistory);
         StorySkip = WidgetTree->ConstructWidget<URPGNarrativeStorySkipPanel>(URPGNarrativeStorySkipPanel::StaticClass(), TEXT("NarrativeStorySkip"));
         JournalScroll->AddChild(StorySkip);
-        auto* Height = WidgetTree->ConstructWidget<USizeBox>(); Height->SetHeightOverride(180.f); Page->AddChildToVerticalBox(Height);
-        auto* Scroll = WidgetTree->ConstructWidget<UScrollBox>(); Height->SetContent(Scroll);
-        Scroll->SetScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll);
-        Actions = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("NarrativeActions")); Scroll->AddChild(Actions);
         auto Button = [&](const TCHAR* Name, const FText& Label, UVerticalBox* Parent = nullptr)
         {
             auto* Control = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
+            Control->SetBackgroundColor(FLinearColor(.12f,.09f,.07f));
             auto* Caption = WidgetTree->ConstructWidget<UTextBlock>(); Caption->SetText(Label); Control->SetContent(Caption);
             (Parent ? Parent : Frame.Footer)->AddChildToVerticalBox(Control)->SetPadding(FMargin(0, 4)); return Control;
         };
@@ -356,7 +363,15 @@ void URPGNarrativeDialogueWidget::Render()
             for (const auto& Node : Nodes)
                 if (Node.bEntryPoint && (!bNPCContext || SourceNPC->HasEntry(Node.Id)))
                 {
-                    AddAction(FText::Format(NSLOCTEXT("RPGNarrative", "Node", "{0}: {1}"), Node.Speaker, Node.Text), Node.Id, FString(), !bLastBusy && !bLastPending, true);
+                    FText Preview = FText::Format(NSLOCTEXT("RPGNarrative", "Node", "{0}: {1}"), Node.Speaker, Node.Text);
+                    if (const auto* Guide = RPGQuestGuide::Find(Node.QuestId))
+                    {
+                        const FString Action = Node.QuestAction == ERPGNarrativeQuestAction::Report ? TEXT("? 보고 가능") :
+                            Node.QuestAction == ERPGNarrativeQuestAction::Accept ? TEXT("! 수락 가능") : TEXT("진행 중");
+                        Preview = FText::FromString(FString::Printf(TEXT("[%s · %s]  %s  /  %s\n%s"),
+                            *RPGQuestGuide::Kind(Guide->Category), *Action, *Guide->Name, *Node.Speaker.ToString(), *Node.Text.ToString()));
+                    }
+                    AddAction(Preview, Node.Id, FString(), !bLastBusy && !bLastPending, true);
                     ++Entries;
                 }
             if (Entries == 0) Body->SetText(NSLOCTEXT("RPGNarrative", "Empty", "지금 진행할 수 있는 대화가 없습니다."));

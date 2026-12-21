@@ -1,4 +1,5 @@
 #include "Input/RPGPanelShortcutComponent.h"
+#include "Controller/RPGPlayerController.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
@@ -30,7 +31,8 @@ public:
 		const FInputChord Chord(Key, Event.IsShiftDown(), Event.IsControlDown(), Event.IsAltDown(), Event.IsCommandDown());
 		const ERPGPanelShortcutAction* Action = Shortcuts.Find(Chord);
 		const bool bFieldMap = Chord == FInputChord(EKeys::Tab);
-		if (!Action && !bFieldMap && !ConsumedKeys.Contains(Key)) return false;
+        const bool bJournal = !Action && Chord == FInputChord(EKeys::J);
+		if (!Action && !bFieldMap && !bJournal && !ConsumedKeys.Contains(Key)) return false;
 
 		UGameViewportClient* Viewport = nullptr;
 		FWidgetPath FocusPath;
@@ -44,7 +46,8 @@ public:
 			return false;
 		}
 
-		const bool bHandled = bFieldMap ? ToggleFieldMap() : (Action && Dispatch(*Action));
+        auto* RPG = Cast<ARPGPlayerController>(Controller.Get());
+        const bool bHandled = bJournal ? (RPG && RPG->ToggleQuestJournal()) : bFieldMap ? ToggleFieldMap() : (Action && Dispatch(*Action));
 		if (!bHandled) return false;
 		// A handled press is stopped before either the widget or gameplay input stack sees it.
 		ConsumedKeys.Add(Key);

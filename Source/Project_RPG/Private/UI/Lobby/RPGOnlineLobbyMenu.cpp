@@ -1,4 +1,5 @@
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "UI/Narrative/RPGQuestJournal.h"
 #include "Chat/RPGPlayerChatWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Achievements/RPGAchievementPanel.h"
@@ -50,6 +51,7 @@ void URPGOnlineLobbyWidget::BuildMenuContent(UVerticalBox& Parent)
 	Add(TEXT("OpenDungeonMenuButton"), NSLOCTEXT("RPGFrontend", "Dungeons", "던전 · 파티"));
 	Add(TEXT("OpenSkillMenuButton"), NSLOCTEXT("RPGFrontend", "Skills", "스킬 구성"));
 	Add(TEXT("OpenEquipmentMenuButton"), NSLOCTEXT("RPGFrontend", "Equipment", "장비 성장 · 제작"));
+	Add(TEXT("OpenQuestJournalButton"), NSLOCTEXT("RPGFrontend", "QuestJournal", "의뢰 수첩"));
 	Add(TEXT("OpenStoryMenuButton"), NSLOCTEXT("RPGFrontend", "Story", "인물과 이야기"));
 	if (auto* Achievements = CreateWidget<URPGAchievementPanel>(GetOwningPlayer(), URPGAchievementPanel::StaticClass()))
 		Rows->AddChildToVerticalBox(Achievements);
@@ -283,6 +285,10 @@ bool URPGOnlineLobbyWidget::CanOpenNarrativeDialogues() const
 		&& (!ConfigurationPanel || (!ConfigurationPanel->IsRequestInFlight() && !ConfigurationPanel->HasUnresolvedSave()))
 		&& (!EquipmentPanel || (!EquipmentPanel->IsBusy() && !EquipmentPanel->HasUnresolvedCommand()));
 }
+void URPGOnlineLobbyWidget::OpenQuestJournal()
+{
+    if (CanOpenNarrativeDialogues()) URPGQuestJournal::Toggle(GetOwningPlayer(), true);
+}
 void URPGOnlineLobbyWidget::OpenStoryMenu() { OpenNarrativeDialogues(); }
 bool URPGOnlineLobbyWidget::OpenNarrativeDialogues()
 {
@@ -406,6 +412,7 @@ void URPGOnlineLobbyWidget::RefreshMenuPresentation()
 				: NSLOCTEXT("RPGFrontend", "Tutorial", "튜토리얼 입장"));
 	Control(TEXT("OpenSkillMenuButton"), bHome && !bTutorialEntryActive, bHome);
 	Control(TEXT("OpenEquipmentMenuButton"), bHome && CanUseEquipmentGrowth(false, false), bHome);
+	Control(TEXT("OpenQuestJournalButton"), CanOpenNarrativeDialogues(), bHome);
 	Control(TEXT("OpenStoryMenuButton"), CanOpenNarrativeDialogues(), bHome);
 	auto* Trades = GetOwningLocalPlayer() ? GetOwningLocalPlayer()->GetSubsystem<URPGTradeSubsystem>() : nullptr;
 	Control(TEXT("OpenTradeMenuButton"), CanUseTrading(), bHome && Trades && Trades->IsAvailable());

@@ -8,6 +8,7 @@ TSharedRef<SWidget> URPGNarrativeNPCMarkerWidget::RebuildWidget()
     if (WidgetTree && !WidgetTree->RootWidget)
     {
         Caption = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("NPCPersonalQuestMarker"));
+        auto Font = Caption->GetFont(); Font.Size = 15; Caption->SetFont(Font);
         Caption->SetJustification(ETextJustify::Center); Caption->SetShadowOffset(FVector2D(1,1));
         Caption->SetShadowColorAndOpacity(FLinearColor::Black); WidgetTree->RootWidget = Caption;
         SetVisibility(ESlateVisibility::HitTestInvisible); SetIsFocusable(false);

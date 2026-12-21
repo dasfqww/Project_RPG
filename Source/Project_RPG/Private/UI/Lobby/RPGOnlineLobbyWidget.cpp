@@ -394,6 +394,7 @@ void URPGOnlineLobbyWidget::NativeConstruct()
 	BIND_ACTION("OpenAuctionMenuButton", OpenAuctionMenu);
 	BIND_ACTION("OpenShopMenuButton", OpenShopMenu);
 	BIND_ACTION("OpenRidingCollectionButton", OpenRidingCollection);
+	BIND_ACTION("OpenQuestJournalButton", OpenQuestJournal);
 	BIND_ACTION("OpenStoryMenuButton", OpenStoryMenu);
 	BIND_ACTION("OpenDungeonMenuButton", OpenDungeonMenu);
 	BIND_ACTION("CloseLobbyDetailsButton", CloseLobbyDetails);
