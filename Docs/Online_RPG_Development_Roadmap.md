@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-22 [장비창 외형 편집](ITEM_INVENTORY_PROJECTION.md#playerbaseb-직업별-체형과-얼굴-선택)에서 얼굴 4종과 피부·머리·기본 의상 각 6색을 고르고 회전과 장비 표시로 비교할 수 있다. 적용한 외형은 이 PC에 캐릭터별로 저장한다. 분리 UE 5.9 자동화 3건과 D3D11 장비창 조작, 로컬 Iris 2인의 후발 접속 및 기본값 복귀를 확인했다.
 - [x] 2026-12-22 [광촌 수레와 통로](GWANGCHON_ADVENTURE_SLICE.md) · `gc6-1222` · 다른 채널의 구조가 도착하면 화물 작업을 마무리하고 부들 작업은 이어간다. 근접 카메라의 등불 가림과 [지역 서버 첫 입장](REGION_TRAVEL.md)을 개선했다. 분리 UE 5.9·Iris·PostgreSQL에서 비대칭 복구, 5직업 협력, 동행·파티 UI와 지연 중 첫 의뢰 완료를 확인했다. GC6 화면과 계측은 로컬에 보존한다.
 - [x] 2026-12-22 [바닥 드롭 획득](ITEM_LOOT_SOURCES.md#바닥-드롭-획득) 시 줍기 동작을 제거했다. 폐광 보급 상자를 여는 중에 물약을 주워도 개봉 동작이 이어진다. 분리 UE 5.9에서 기존 자동화 20건을 통과했다. 별도 검사에서 획득 성공을 모의해 대기 중에는 몽타주가 시작되지 않고 개봉 중에는 재생 위치가 1.25초로 유지됨을 확인했다.
 - [x] 2026-12-22 [1장 개인 의뢰 안내](NARRATIVE_RUNTIME.md#개인-의뢰-추적과-hud) · `quest-1222` · J 수첩과 현장·지도 안내, 직접 해제 유지, 승인된 진행·정산 표시를 연결했다. 분리 UE 5.9 자동화 66건과 1장 백엔드 통합 검사가 통과했다. 로컬 Iris 자동 입력으로 입문 1에서 단서 조사·재접속, 두 서브 보고, 돌진·회전 베기와 보상 수령을 확인했다. 2인 정원 검증 사본에서 서로 다른 추적·진도를 대조했다. 후반부 현장·광촌 공용 사건 동시 화면과 초행자 길 찾기는 별도 검증이 필요하다.
@@ -124,6 +125,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| look-1222 | P 장비창 플레이어 외형 편집 | RPGPlayer·RPGPlayerPalette·RPGEquipmentLook·장비창·RPGPlayerPaletteTests·PlayerBaseB 재질 3개·ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | 분리 UE 5.9 자동화 3건·D3D11·로컬 Iris 2인. Saved/Look22/Temp/ 임시물 25,720,831,751 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. gc6-1222 원격 3088d7d9 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | loot-motion-1222 | 상자 개봉 동작 유지·드롭 줍기 모션 제거 | RPGPickUpBase·RPGPickupGrantComponent, ConfigureSupplyChestOpening.py, BP_SupplyChestPotion, ITEM_LOOT_SOURCES·RPG_ANIMATIONS_PACK_CLASS_EXPANSION 및 12절 본인분 | 3a43b63f 분리 UE 5.9 D3D11·로컬 소모품 슬롯 검사 적용, 자동화 20건과 개봉 중 획득 검사 통과. Saved/Loot22/Temp/ 17,773,824,600 B 정리 | 구현·검증 완료, 입력·실행 해제. quest-1222 원격 4a0aa0bf 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 순차 예약, 원격 일치 시 수정·Git 해제 |
 | pilgrim-polish-1222 | 순례 성직자 광선·적중·회복·동행·수호의 종 연출 개선 | RPGPilgrimVisuals.{h,cpp}, RPGPlayerSkillComponent.cpp, M_PilgrimLight.uasset, 직업 설계 §4.5와 12절 본인분 | a22f673b 분리 UE 5.9 D3D11 고정 표적 두 시점·자동화 11건. Saved/PFX22/Temp 26,833,320,768 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | gc5-1221 | 광촌 운송로 영속화·채널 동기화·제빵소·장부·회신 | Backend 0019·Freight 및 등록, Private/Gwangchon, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | e91404f0 분리 UE 5.9·Iris·PG, GC5/Temp 12,314,108,186 B 정리. GC5/Play는 분리 Memory 23955~23960 시연 종료 시 자동 정리. SKM_PlayerBaseB 31591F17·M_PilgrimLight 9857880D 사본 | 구현·검증 완료, 입력·수정 해제. 백엔드 488538ae 게시. main index/ref·UE 및 문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |

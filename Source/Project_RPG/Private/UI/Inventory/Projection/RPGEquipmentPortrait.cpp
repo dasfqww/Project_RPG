@@ -1,5 +1,6 @@
 #include "UI/Inventory/Projection/RPGEquipmentPortrait.h"
 #include "Character/RPGPlayerAppearance.h"
+#include "RPGEquipmentLook.h"
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PoseableMeshComponent.h"
@@ -120,13 +121,19 @@ FRPGEquipmentPortrait::FRPGEquipmentPortrait()
 
 FRPGEquipmentPortrait::~FRPGEquipmentPortrait() = default;
 
-UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float AspectRatio)
+UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float AspectRatio, const FRPGEquipmentLook* Look)
 {
 	auto* Body = Character.GetMesh();
 	if (!IsValid(Body) || !Body->IsRegistered() || !Body->GetSkeletalMeshAsset()) return nullptr;
 
+	const auto* Appearance = Character.FindComponentByClass<URPGPlayerAppearance>();
+	const bool bPlayerBody = Appearance && Appearance->HasFaceControls();
+	const bool bEditing = bPlayerBody && Look && Look->IsEditing(&Character);
 	TArray<USceneComponent*> Attachments;
-	Body->GetChildrenComponents(true, Attachments);
+	// The base outfit and hair can be covered by fitted armor. Uncover only
+	// the portrait copy, leaving the wearer's real equipment untouched.
+	const bool bHideEquipment = bEditing && !Look->bShowEquipment;
+	if (!bHideEquipment) Body->GetChildrenComponents(true, Attachments);
 	TArray<UMeshComponent*> VisibleMeshes{Body};
 	for (USceneComponent* Attachment : Attachments)
 	{
@@ -184,16 +191,22 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 			// morph indices, including fitted armor, and the same visible sections.
 			SkeletalCopy->ActiveMorphTargets = Skeletal->ActiveMorphTargets;
 			SkeletalCopy->MorphTargetWeights = Skeletal->MorphTargetWeights;
-			SkeletalCopy->MarkRenderDynamicDataDirty();
 			if (Skeletal == Body)
 			{
+				if (bEditing) Look->Preview(*SkeletalCopy);
+				else if (bPlayerBody)
+				{
+					if (const auto* Palette = Character.FindComponentByClass<URPGPlayerPalette>())
+						Palette->GetColors().ApplyTo(*SkeletalCopy);
+				}
 				for (int32 Slot = 0; Slot < Body->GetNumMaterials(); ++Slot)
 				{
-					const bool bShow = Body->IsMaterialSectionShown(Slot, 0);
+					const bool bShow = bHideEquipment || Body->IsMaterialSectionShown(Slot, 0);
 					if (SkeletalCopy->IsMaterialSectionShown(Slot, 0) != bShow)
 						SkeletalCopy->ShowMaterialSection(Slot, Slot, bShow, 0);
 				}
 			}
+			SkeletalCopy->MarkRenderDynamicDataDirty();
 		}
 		else
 		{
@@ -218,13 +231,18 @@ UTextureRenderTarget2D* FRPGEquipmentPortrait::Draw(ACharacter& Character, float
 	FVector CameraOffset = FVector(1.f, .31f, .04f).GetSafeNormal();
 	Capture->OrthoWidth = 2.24f * FMath::Max(BodyBounds.BoxExtent.Z * Width / Height, BodyBounds.BoxExtent.Y);
 	FVector Aim = BodyBounds.Origin;
-	const auto* Appearance = Character.FindComponentByClass<URPGPlayerAppearance>();
-	if (Appearance && Appearance->bPreviewFace && Appearance->HasFaceControls())
+	if (bPlayerBody && (bEditing ? Look->bFaceView : Appearance->bPreviewFace))
 	{
 		CameraOffset = FVector(1.f, -.21f, .015f).GetSafeNormal();
-		Aim = ActorFrame.InverseTransformPosition(Body->GetSocketLocation(TEXT("head"))) + FVector(0, 0, 7.5);
-		Capture->OrthoWidth = FMath::Max(29.f, 45.f * Width / Height);
+		// The head pivot sits behind the center of the skull. Leave room for
+		// the swept fringe and nose as the preview turns into profile.
+		const float Profile = bEditing ? FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Look->Yaw))) : 0.f;
+		Aim = ActorFrame.InverseTransformPosition(Body->GetSocketLocation(TEXT("head")))
+			+ FVector(bEditing ? 3.5 : 0., 0., 7.5);
+		Capture->OrthoWidth = FMath::Max(29.f + 5.f * Profile, 45.f * Width / Height);
 	}
+	if (bEditing)
+		CameraOffset = FVector(1.f, 0.f, .02f).GetSafeNormal().RotateAngleAxis(Look->Yaw, FVector::UpVector);
 	// The 100 cm engine plane covers the taller side of this portrait target.
 	const float ViewHeight = Capture->OrthoWidth * Height / Width;
 	const FVector Center = Aim - CameraOffset * 250.f;

@@ -15,6 +15,7 @@ class UEditableTextBox;
 class UImage;
 class URPGInventoryProjectionViewModel;
 class FRPGEquipmentPortrait;
+struct FRPGEquipmentLook;
 
 /**
  * Thin item view that renders the owner-only authoritative projection.
@@ -121,6 +122,7 @@ private:
 	TObjectPtr<UImage> EquipmentPortraitImage;
 
 	TSharedPtr<FRPGEquipmentPortrait> EquipmentPortrait;
+	TSharedPtr<FRPGEquipmentLook> EquipmentLook;
 	float TimeUntilPortraitUpdate = 0.f;
 
 	bool EnsureSplitQuantityControls();

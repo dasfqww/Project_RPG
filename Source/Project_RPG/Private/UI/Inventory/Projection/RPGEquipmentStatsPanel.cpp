@@ -1,4 +1,6 @@
 #include "RPGEquipmentStatsPanel.h"
+#include "RPGEquipmentLook.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 
 #include "Ability/RPGGameplayAbility.h"
 #include "AbilitySystemComponent.h"
@@ -209,21 +211,30 @@ namespace
 	};
 }
 
-void RPGEquipmentStatsPanel::Attach(UUserWidget& EquipmentWindow)
+void RPGEquipmentStatsPanel::Attach(UUserWidget& EquipmentWindow, TSharedRef<FRPGEquipmentLook> Look)
 {
 	auto* Tree = EquipmentWindow.WidgetTree.Get();
-	if (!Tree || !Tree->FindWidget(TEXT("EquipmentSilhouetteLayers")) ||
-		Tree->FindWidget(TEXT("EquipmentStatsHost"))) return;
+	if (!Tree || !Tree->FindWidget(TEXT("EquipmentSilhouetteLayers"))) return;
 
 	auto* Root = Cast<USizeBox>(Tree->FindWidget(TEXT("RootSizeBox")));
 	auto* ExistingWindow = Root ? Root->GetChildAt(0) : nullptr;
 	if (!ExistingWindow) return;
 
+	auto* Host = Cast<UNativeWidgetHost>(Tree->FindWidget(TEXT("EquipmentStatsHost")));
+	const bool bExisting = Host != nullptr;
+	if (!Host)
+		Host = Tree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("EquipmentStatsHost"));
+	Host->SetContent(SNew(SBox).WidthOverride(PanelWidth)
+	[
+		SNew(SWidgetSwitcher).WidgetIndex_Lambda([Look] { return Look->IsEditing() ? 1 : 0; })
+		+ SWidgetSwitcher::Slot()[ SNew(SRPGEquipmentStats, &EquipmentWindow) ]
+		+ SWidgetSwitcher::Slot()[ FRPGEquipmentLook::MakeEditor(EquipmentWindow, Look) ]
+	]);
+	if (bExisting) return;
+
 	const bool bHasWidth = Root->IsWidthOverride();
 	const float OriginalWidth = Root->GetWidthOverride();
 	auto* Layout = Tree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("EquipmentStatsLayout"));
-	auto* Host = Tree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("EquipmentStatsHost"));
-	Host->SetContent(SNew(SRPGEquipmentStats, &EquipmentWindow));
 
 	Root->SetContent(Layout);
 	Layout->AddChildToHorizontalBox(ExistingWindow)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));

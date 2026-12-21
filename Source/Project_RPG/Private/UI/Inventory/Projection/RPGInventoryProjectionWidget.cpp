@@ -1,5 +1,6 @@
 #include "UI/Inventory/Projection/RPGInventoryProjectionWidget.h"
 #include "RPGEquipmentPortrait.h"
+#include "RPGEquipmentLook.h"
 #include "Character/RPGPlayerAppearance.h"
 #include "Components/NativeWidgetHost.h"
 #include "Widgets/Input/SButton.h"
@@ -355,7 +356,6 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 	BindViewModel();
 	RefreshFromViewModel();
 	// Attaching the stats panel reparents the existing window and releases its Slate children.
-	if (!IsDesignTime()) RPGEquipmentStatsPanel::Attach(*this);
 	InitializeEquipmentPortrait();
 }
 
@@ -366,6 +366,8 @@ void URPGInventoryProjectionWidget::InitializeEquipmentPortrait()
 	// The authored equipment layout owns the center slot and its fallback art.
 	auto* Layers = Cast<UOverlay>(WidgetTree->FindWidget(TEXT("EquipmentSilhouetteLayers")));
 	if (!Layers) return;
+	EquipmentLook = MakeShared<FRPGEquipmentLook>();
+	RPGEquipmentStatsPanel::Attach(*this, EquipmentLook.ToSharedRef());
 
 	if (!EquipmentPortraitImage)
 	{
@@ -391,46 +393,56 @@ void URPGInventoryProjectionWidget::InitializeEquipmentPortrait()
 		APawn* Pawn = Weak.IsValid() ? Weak->GetOwningPlayerPawn() : nullptr;
 		return IsValid(Pawn) ? Pawn->FindComponentByClass<URPGPlayerAppearance>() : nullptr;
 	};
+	const auto Look = EquipmentLook.ToSharedRef();
 	auto Choices = SNew(SHorizontalBox);
 	Choices->AddSlot().AutoWidth()
 	[
 		SNew(SButton)
-		.Text_Lambda([Appearance]()
+		.Text_Lambda([Appearance, Look]()
 		{
 			const auto* Face = Appearance();
-			return Face && Face->bPreviewFace ? NSLOCTEXT("RPGEquipment", "Body", "전신")
+			return (Look->IsEditing() ? Look->bFaceView : Face && Face->bPreviewFace)
+				? NSLOCTEXT("RPGEquipment", "Body", "전신")
 				: NSLOCTEXT("RPGEquipment", "Face", "얼굴");
 		})
-		.OnClicked_Lambda([Appearance]()
+		.OnClicked_Lambda([Appearance, Look]()
 		{
-			if (auto* Face = Appearance()) Face->bPreviewFace = !Face->bPreviewFace;
+			if (Look->IsEditing()) Look->bFaceView = !Look->bFaceView;
+			else if (auto* Face = Appearance()) Face->bPreviewFace = !Face->bPreviewFace;
 			return FReply::Handled();
 		})
 	];
-	for (uint8 Index = 0; Index < URPGPlayerAppearance::FaceCount; ++Index)
-	{
-		Choices->AddSlot().AutoWidth().Padding(1.f, 0.f)
-		[
-			SNew(SButton)
-			.ContentPadding(FMargin(6.f, 4.f))
-			.Text(FText::AsCultureInvariant(FString::Chr(TEXT('A') + Index)))
-			.ButtonColorAndOpacity_Lambda([Appearance, Index]()
-			{
-				const auto* Face = Appearance();
-				return Face && Face->GetFace() == Index ? FSlateColor(FLinearColor(.17f, .65f, .65f))
-					: FSlateColor(FLinearColor(.18f, .2f, .24f));
-			})
-			.OnClicked_Lambda([Appearance, Index]()
-			{
-				if (auto* Face = Appearance())
-				{
-					Face->bPreviewFace = true;
-					Face->SelectFace(Index);
-				}
-				return FReply::Handled();
-			})
-		];
-	}
+	Choices->AddSlot().AutoWidth().Padding(4.f, 0.f)
+	[
+		SNew(SButton).Text(NSLOCTEXT("RPGEquipment", "EditLook", "외형 편집"))
+		.Visibility_Lambda([Look] { return Look->IsEditing() ? EVisibility::Collapsed : EVisibility::Visible; })
+		.OnClicked_Lambda([Appearance, Look]
+		{
+			if (auto* Face = Appearance()) Look->Begin(Cast<APawn>(Face->GetOwner()));
+			return FReply::Handled();
+		})
+	];
+	Choices->AddSlot().AutoWidth().Padding(4.f, 0.f)
+	[
+		SNew(SButton).Text(NSLOCTEXT("RPGEquipment", "Front", "정면"))
+		.Visibility_Lambda([Look] { return Look->IsEditing() ? EVisibility::Visible : EVisibility::Collapsed; })
+		.OnClicked_Lambda([Look] { Look->Yaw = 0.f; return FReply::Handled(); })
+	];
+	Choices->AddSlot().AutoWidth()
+	[
+		SNew(SButton)
+		.Visibility_Lambda([Look] { return Look->IsEditing() ? EVisibility::Visible : EVisibility::Collapsed; })
+		.Text_Lambda([Look]
+		{
+			return Look->bShowEquipment ? NSLOCTEXT("RPGEquipment", "HideGear", "장비 숨김")
+				: NSLOCTEXT("RPGEquipment", "ShowGear", "장비 보기");
+		})
+		.OnClicked_Lambda([Look]
+		{
+			Look->bShowEquipment = !Look->bShowEquipment;
+			return FReply::Handled();
+		})
+	];
 	Host->SetContent(SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly)
 		.Visibility_Lambda([Appearance]()
 		{
@@ -441,6 +453,7 @@ void URPGInventoryProjectionWidget::InitializeEquipmentPortrait()
 
 void URPGInventoryProjectionWidget::ReleaseEquipmentPortrait()
 {
+	if (EquipmentLook) EquipmentLook->Cancel();
 	if (EquipmentPortraitImage)
 	{
 		EquipmentPortraitImage->SetBrush(FSlateBrush());
@@ -464,6 +477,7 @@ void URPGInventoryProjectionWidget::NativeTick(const FGeometry& Geometry, float 
 	TimeUntilPortraitUpdate = 1.f / 15.f;
 
 	auto* Character = Cast<ACharacter>(GetOwningPlayerPawn());
+	if (EquipmentLook && !EquipmentLook->IsEditing(Character)) EquipmentLook->Cancel();
 	const USkeletalMeshComponent* Mesh = IsValid(Character) ? Character->GetMesh() : nullptr;
 	if (!IsValid(Mesh) || !Mesh->IsRegistered() || !Mesh->GetSkeletalMeshAsset())
 	{
@@ -475,7 +489,7 @@ void URPGInventoryProjectionWidget::NativeTick(const FGeometry& Geometry, float 
 	if (Size.X <= 0.f || Size.Y <= 0.f) return;
 
 	if (!EquipmentPortrait) EquipmentPortrait = MakeShared<FRPGEquipmentPortrait>();
-	if (auto* Texture = EquipmentPortrait->Draw(*Character, Size.X / Size.Y))
+	if (auto* Texture = EquipmentPortrait->Draw(*Character, Size.X / Size.Y, EquipmentLook.Get()))
 	{
 		if (EquipmentPortraitImage->GetBrush().GetResourceObject() != Texture)
 		{

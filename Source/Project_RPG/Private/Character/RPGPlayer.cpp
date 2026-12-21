@@ -2,6 +2,7 @@
 
 #include "Character/RPGPlayer.h"
 #include "Character/RPGPlayerAppearance.h"
+#include "Character/RPGPlayerPalette.h"
 #include "AI/RPGBossGrabHold.h"
 #include "Component/Combat/RPGJustGuardComponent.h"
 #include "Riding/RPGRidingComponent.h"
@@ -79,6 +80,7 @@ ARPGPlayer::ARPGPlayer(const FObjectInitializer& ObjectInitializer):
 	WeaponLoadoutComponent = CreateDefaultSubobject<URPGPlayerWeaponLoadoutComponent>(TEXT("WeaponLoadoutComponent"));
 	PlayerUIComponent = CreateDefaultSubobject<UPlayerUIComponent>(TEXT("PlayerUIComp"));
 	CreateDefaultSubobject<URPGPlayerAppearance>(TEXT("PlayerAppearance"));
+	CreateDefaultSubobject<URPGPlayerPalette>(TEXT("PlayerPalette"));
 	CreateDefaultSubobject<URPGShieldComponent>(TEXT("ShieldComponent"));
 	PlayerSkillComponent = CreateDefaultSubobject<URPGPlayerSkillComponent>(TEXT("PlayerSkillComponent"));
 	PlayerClassComponent = CreateDefaultSubobject<URPGPlayerClassComponent>(TEXT("PlayerClassComponent"));
@@ -180,6 +182,8 @@ void ARPGPlayer::PawnClientRestart()
 	Super::PawnClientRestart();
 	if (auto* Appearance = FindComponentByClass<URPGPlayerAppearance>())
 		Appearance->RestoreLocalFace();
+	if (auto* Palette = FindComponentByClass<URPGPlayerPalette>())
+		Palette->RestoreLocalColors();
 	// Initial spec/RPC replication can precede local Controller assignment.
 	// Refresh cached GAS player context only after the engine has restarted the Pawn.
 	if (RPGAbilitySystemComponent)

@@ -4,6 +4,7 @@
 #include "UObject/StrongObjectPtr.h"
 
 class ACharacter;
+struct FRPGEquipmentLook;
 class FPreviewScene;
 class UMeshComponent;
 class USceneCaptureComponent2D;
@@ -17,7 +18,7 @@ public:
 	FRPGEquipmentPortrait();
 	~FRPGEquipmentPortrait();
 
-	UTextureRenderTarget2D* Draw(ACharacter& Character, float AspectRatio);
+	UTextureRenderTarget2D* Draw(ACharacter& Character, float AspectRatio, const FRPGEquipmentLook* Look = nullptr);
 
 private:
 	TUniquePtr<FPreviewScene> Scene;
