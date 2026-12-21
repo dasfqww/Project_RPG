@@ -488,7 +488,7 @@ internal sealed partial class TownChannelPool : BackgroundService
         if (!File.Exists(Seat(worker, ticket, "active")))
         {
             worker.Tickets.Remove(character);
-            foreach (var extension in new[] { "items", "receipt", "receipt.writing", "snapshot", "snapshot.writing" })
+            foreach (var extension in new[] { "items", "receipt", "receipt.writing", "snapshot", "snapshot.writing", "walking" })
                 File.Delete(Seat(worker, ticket, extension));
         }
     }

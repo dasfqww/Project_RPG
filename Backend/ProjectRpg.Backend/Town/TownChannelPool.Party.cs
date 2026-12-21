@@ -1,6 +1,8 @@
+using System.Buffers.Text;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ProjectRpg.Backend.Data;
 using ProjectRpg.Backend.Domain;
 using PartyAction = ProjectRpg.Backend.Town.TownPartyEndpoints.Action;
@@ -24,7 +26,8 @@ internal sealed partial class TownChannelPool
     private sealed record Invite(Guid Id, Guid Sender, Guid SenderCharacter, Guid SessionId, long Revision,
         int Size, DateTimeOffset Expires, string DungeonId, string Difficulty);
 
-    private readonly record struct PeerView(Guid Id, string Name);
+    private readonly record struct PeerView(Guid Id, string Name,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Walking);
     private readonly record struct InviteView(Guid Id, string Name, string DungeonId, string Difficulty);
     private sealed record PartyView(PeerView[] Peers, InviteView[] Invites);
     private static readonly IResult EmptyInbox = Results.Ok(new PartyView([], []));
@@ -101,6 +104,39 @@ internal sealed partial class TownChannelPool
         return null;
     }
 
+    private static Guid ReadWalkingPair(Worker worker, PartySeat seat)
+    {
+        string path = Seat(worker, worker.Tickets[seat.Character].Ticket, "walking");
+        if (!File.Exists(path)) return Guid.Empty;
+        try
+        {
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            Span<byte> bytes = stackalloc byte[32];
+            if (RandomAccess.GetLength(file) == bytes.Length && RandomAccess.Read(file, bytes, 0) == bytes.Length
+                && Utf8Parser.TryParse(bytes, out Guid pair, out int read, 'N') && read == bytes.Length)
+                return pair;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return Guid.Empty;
+    }
+
+    // Only the verified field seats in this list can match. The server's
+    // transient pair ID never becomes a public handle or a party invitation.
+    private static PartySeat? FindWalkingPeer(Worker worker, PartySeat actor, Dictionary<Guid, PartySeat> peers)
+    {
+        if (worker.Region != Region.Field || peers.Count == 0) return null;
+        var pair = ReadWalkingPair(worker, actor);
+        if (pair == Guid.Empty) return null;
+        PartySeat? match = null;
+        foreach (var peer in peers.Values)
+        {
+            if (ReadWalkingPair(worker, peer) != pair) continue;
+            if (match != null) return null; // Ambiguous pair.
+            match = peer;
+        }
+        return match;
+    }
+
     private IResult PartyList(Worker worker, PartySeat actor, int maximum, bool inboxOnly,
         Dictionary<Guid, DungeonSession?>? sessions = null)
     {
@@ -112,12 +148,13 @@ internal sealed partial class TownChannelPool
         var peers = candidates.Where(key => key != actor.Character)
             .Select(key => FindPartySeat(worker, key)).OfType<PartySeat>()
             .Where(p => p.SteamId != actor.SteamId).ToDictionary(p => p.Id);
+        var walkingPeer = inboxOnly ? null : FindWalkingPeer(worker, actor, peers);
         var now = clock.GetUtcNow();
         actor.Inbox.RemoveAll(i => !peers.TryGetValue(i.Sender, out var leader)
             || (sessions != null && sessions.TryGetValue(i.Id, out var session)
                 && !CanRecruit(session, leader, maximum, now, i)));
         return Results.Ok(new PartyView(
-            inboxOnly ? [] : peers.Values.Select(p => new PeerView(p.Id, p.Name)).ToArray(),
+            inboxOnly ? [] : peers.Values.Select(p => new PeerView(p.Id, p.Name, p == walkingPeer)).ToArray(),
             actor.Inbox.Where(i => sessions != null && sessions.ContainsKey(i.Id))
                 .Select(i => new InviteView(i.Id, peers[i.Sender].Name, i.DungeonId, i.Difficulty)).ToArray()));
     }

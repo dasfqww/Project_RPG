@@ -303,6 +303,9 @@ private:
 					(*Row)->TryGetStringField(TEXT("name"), Name) && !Name.IsEmpty() && Name.Len() <= 20)
 				{
 					FText LabelText = FText::FromString(Name);
+					bool bWalking = false;
+					if (!bInvitation && (*Row)->TryGetBoolField(TEXT("walking"), bWalking) && bWalking)
+						LabelText = FText::Format(LOCTEXT("WalkingPeer", "광촌 수레 동행 · {0}"), LabelText);
 					if (bInvitation)
 					{
 						FString Dungeon, Difficulty;

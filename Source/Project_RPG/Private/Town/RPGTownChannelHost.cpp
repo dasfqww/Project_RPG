@@ -16,6 +16,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/PlayerController.h"
+#include "Gwangchon/GwangchonCart.h"
 #include "HAL/PlatformFileManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Manager/HttpWebManager.h"
@@ -189,7 +190,50 @@ void FRPGTownChannelHost::Release(AController* Controller)
 	}
 	FString Claimed;
 	if (Active.RemoveAndCopyValue(Controller, Claimed))
+	{
+		ClearWalkingPeer(Claimed);
 		FPlatformFileManager::Get().GetPlatformFile().DeleteFile(*Claimed);
+	}
+}
+
+void FRPGTownChannelHost::ClearWalkingPeer(const FString& Seat)
+{
+	FString Partner;
+	if (!WalkingPeers.RemoveAndCopyValue(Seat, Partner)) return;
+	WalkingPeers.Remove(Partner);
+	auto& Files = FPlatformFileManager::Get().GetPlatformFile();
+	Files.DeleteFile(*FPaths::ChangeExtension(Seat, TEXT("walking")));
+	Files.DeleteFile(*FPaths::ChangeExtension(Partner, TEXT("walking")));
+}
+
+void FRPGTownChannelHost::RefreshWalkingPeers()
+{
+	// Publish only an ephemeral match for discovery. An invitation and a
+	// separate acceptance are still required to join the dungeon session.
+	for (const auto& Entry : Active)
+	{
+		auto* Player = Cast<APlayerController>(Entry.Key.Get());
+		auto* Other = AGwangchonCart::FindWalkingPeer(Player);
+		const FString* Partner = IsValid(Other) && Other != Player ? Active.Find(Other) : nullptr;
+		const FString& Seat = Entry.Value;
+		if (!Partner || Transfers.Contains(Player) || Transfers.Contains(Other))
+		{
+			ClearWalkingPeer(Seat);
+			continue;
+		}
+		if (const FString* Known = WalkingPeers.Find(Seat); Known && *Known == *Partner) continue;
+		ClearWalkingPeer(Seat);
+		ClearWalkingPeer(*Partner);
+		const FString Match = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+		const auto Write = [&Match](const FString& Path)
+		{
+			return FFileHelper::SaveStringToFile(Match, *FPaths::ChangeExtension(Path, TEXT("walking")),
+				FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		};
+		WalkingPeers.Add(Seat, *Partner);
+		WalkingPeers.Add(*Partner, Seat);
+		if (!Write(Seat) || !Write(*Partner)) ClearWalkingPeer(Seat);
+	}
 }
 
 bool FRPGTownChannelHost::TakeTownArrival(AController* Controller, FTransform& OutArrival)
@@ -244,6 +288,11 @@ void FRPGTownChannelHost::BeginTransfer(APlayerController& Controller, ARPGRegio
 void FRPGTownChannelHost::PollTransfers()
 {
 	const double Now = FPlatformTime::Seconds();
+	if (bField && Active.Num() >= 2 && Now >= NextWalkingCheck)
+	{
+		NextWalkingCheck = Now + 1.;
+		RefreshWalkingPeers();
+	}
 	if (Transfers.IsEmpty() || Now < NextTransferCheck) return;
 	NextTransferCheck = Now + 0.1;
 	auto& Files = FPlatformFileManager::Get().GetPlatformFile();

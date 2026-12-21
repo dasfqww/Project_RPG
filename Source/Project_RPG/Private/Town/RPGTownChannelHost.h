@@ -32,6 +32,10 @@ private:
 	};
 
 	FString PendingPath(const FString& Options) const;
+	void RefreshWalkingPeers();
+	void ClearWalkingPeer(const FString& Seat);
+	TMap<FString, FString> WalkingPeers;
+	double NextWalkingCheck = 0;
 	FString Directory;
 	bool bField = false;
 	bool bPublishedReady = false;
