@@ -297,6 +297,8 @@ ERPGItemSlotPresentationState URPGInventoryProjectionViewModel::GetItemSlotPrese
 	const auto* Commands = CommandComponent.Get();
 	if (bHasInventoryRecovery || (Commands && !Commands->InventoryRecovery.IsEmpty()))
 		return EState::RecoveryRequired;
+	if (PendingItemCommandCount > 0 && ProjectionComponent.IsValid() && ProjectionComponent->IsRegionProjection())
+		return EState::Pending;
 	if (!ItemId.IsValid())
 	{
 		if (ContainerType == ERPGItemContainerType::Equipment)
@@ -324,7 +326,8 @@ FRPGInventoryCapacityPresentation URPGInventoryProjectionViewModel::GetInventory
 	if (!Capacity.bHasSnapshot) return Capacity;
 
 	const auto* Commands = CommandComponent.Get();
-	Capacity.bItemChangesBlocked = (ProjectionComponent.IsValid() && ProjectionComponent->IsReadOnlyRegion()) ||
+	Capacity.bItemChangesBlocked = (ProjectionComponent.IsValid() && (ProjectionComponent->IsReadOnlyRegion() ||
+		(ProjectionComponent->IsRegionProjection() && PendingItemCommandCount > 0))) ||
 		!PendingInventorySorts.IsEmpty() || !Commands || bHasInventoryRecovery || bInventoryRecoveryStorageBlocked ||
 		(Commands && (Commands->IsInventoryRecoveryStorageBlocked() || !Commands->InventoryRecovery.IsEmpty()));
 	TSet<int32> OccupiedSlots;
@@ -359,6 +362,8 @@ void URPGInventoryProjectionViewModel::RefreshPendingItemCommandCount()
 bool URPGInventoryProjectionViewModel::TryGetInventoryDragEntry(
 	const FGuid ItemId, FRPGInventoryProjectionEntry& OutEntry) const
 {
+	if (PendingItemCommandCount > 0 && ProjectionComponent.IsValid() && ProjectionComponent->IsRegionProjection())
+		return false;
 	if (bHasInventoryRecovery || LoadState != ERPGInventoryProjectionLoadState::Ready || !CommandComponent.IsValid() ||
 		!ItemId.IsValid() || !TryGetEntry(ItemId, ERPGItemContainerType::Inventory, OutEntry) ||
 		OutEntry.IsLocked() || OutEntry.GetQuantity() <= 0 || OutEntry.GetRevision() <= 0)
@@ -634,6 +639,9 @@ bool URPGInventoryProjectionViewModel::RequestConsume(
 	FGuid& OutRequestId)
 {
 	OutRequestId.Invalidate();
+	if (ProjectionComponent.IsValid() && ProjectionComponent->IsRegionProjection())
+		return RejectLocalAction(NSLOCTEXT("RPGItemFeedback", "RegionConsumeUnavailable",
+			"이 지역에서는 소모품을 사용할 수 없습니다."));
 	FRPGInventoryProjectionEntry Entry;
 	URPGItemCommandComponent* Commands = CommandComponent.Get();
 	if (LoadState != ERPGInventoryProjectionLoadState::Ready || !Commands ||
@@ -963,8 +971,8 @@ FRPGMailClaimPresentation URPGInventoryProjectionViewModel::GetMailClaimPresenta
 		break;
 	default:
 		Presentation.ActionLabel = NSLOCTEXT("RPGRewardMail", "ClaimUnavailableLabel", "Unavailable");
-		Presentation.Reason = ProjectionComponent.IsValid() && ProjectionComponent->IsReadOnlyRegion()
-			? GetCommandFeedbackText()
+		Presentation.Reason = ProjectionComponent.IsValid() && ProjectionComponent->IsRegionProjection()
+			? NSLOCTEXT("RPGRewardMail", "RegionClaimUnavailable", "이 지역에서는 우편을 확인만 할 수 있습니다.")
 			: NSLOCTEXT("RPGRewardMail", "ClaimUnavailableReason", "Items are not ready for claiming.");
 		break;
 	}
@@ -1105,6 +1113,7 @@ bool URPGInventoryProjectionViewModel::TryGetEntry(
 	const URPGInventoryProjectionComponent* Projection =
 		ProjectionComponent.Get();
 	return !IsItemAuthorityRevoked() && !bInventoryRecoveryStorageBlocked && Projection && !Projection->IsReadOnlyRegion() &&
+		(ExpectedContainer != ERPGItemContainerType::Mail || !Projection->IsRegionProjection()) &&
 		(ExpectedContainer == ERPGItemContainerType::Mail
 			? Projection->FindMailItem(ItemId, OutEntry)
 			: Projection->FindProjectedItem(ItemId, OutEntry)) &&

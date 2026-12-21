@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
+#include "Item/Backend/RPGItemBackendTypes.h"
 #include "Item/Persistence/RPGItemRecord.h"
 #include "Progression/RPGCharacterProgressionSnapshot.h"
 #include "RPGTownCharacterComponent.generated.h"
@@ -17,9 +18,17 @@ public:
 
 	const FString& GetSteamId() const { return SteamId; }
 	const FRPGCharacterProgressionSnapshot& GetRecord() const { return Record; }
+	bool HasItemChannel() const { return !ActivePath.IsEmpty(); }
+	bool SubmitItems(const FRPGItemRepositoryCommitRequest& Request, FRPGItemBackendCommitCompletion Completion);
 
 private:
 	friend struct FRPGTownChannelHost;
+	void PollItems();
+	FString ActivePath;
+	FTimerHandle ItemTimer;
+	double ReceiptDeadline = 0;
+	FRPGItemBackendCommitCompletion OnReceipt;
+	FRPGItemBackendCommitResult Pending;
 	FString SteamId;
 	FRPGCharacterProgressionSnapshot Record;
 };

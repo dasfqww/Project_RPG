@@ -124,7 +124,7 @@ ARPGWeaponBase* URPGAnimNotifyState_PerformTrace::ResolveWeapon(
 		{
 			return Cast<ARPGWeaponBase>(Snapshot.EquippedActor);
 		}
-		if (Equipment->HasWeaponSnapshots()) return nullptr;
+		if (Equipment->RequiresWeaponSnapshot()) return nullptr;
 	}
 
 	if (const UPawnCombatComponent* CombatComponent =

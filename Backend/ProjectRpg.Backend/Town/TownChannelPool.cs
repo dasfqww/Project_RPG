@@ -4,7 +4,9 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ProjectRpg.Backend.Api;
+using ProjectRpg.Backend.Application;
 using ProjectRpg.Backend.Contracts;
+using ProjectRpg.Backend.Data;
 using ProjectRpg.Backend.Domain;
 
 namespace ProjectRpg.Backend.Town;
@@ -25,11 +27,15 @@ internal sealed record TownAdmission(int Channel, string Address, Guid Ticket);
 
 // One pool owns one host's port range. Both the game server and the pool run as
 // the same OS account. Renaming pending to active competes atomically with expiry.
-internal sealed class TownChannelPool : BackgroundService
+internal sealed partial class TownChannelPool : BackgroundService
 {
     internal enum Region { Town, Field, Bellmarket, Crownward }
     private const int MaximumSeatBytes = 2 * 1024 * 1024;
-    private sealed record Reservation(Guid Ticket, byte[] Digest, bool Portal);
+    private sealed record Reservation(Guid Ticket, byte[] Digest, bool Portal)
+    {
+        public byte[]? SnapshotDigest;
+        public string? PendingReply;
+    }
 
     private sealed class Worker(int port, int number, string world, Region region, string directory, Process process)
     {
@@ -56,11 +62,18 @@ internal sealed class TownChannelPool : BackgroundService
     private readonly List<Worker> workers = [];
     private readonly TownOptions options;
     private readonly ILogger<TownChannelPool> log;
+    private readonly IDungeonSessionRepository dungeonSessions;
     private bool stopping;
 
-    public TownChannelPool(IConfiguration configuration, IHostEnvironment environment, ILogger<TownChannelPool> log)
+    public TownChannelPool(IConfiguration configuration, IHostEnvironment environment, ILogger<TownChannelPool> log,
+        ItemTransactionService transactions, IItemRepository itemRepository, IDungeonSessionRepository dungeonSessions,
+        TimeProvider clock)
     {
         this.log = log;
+        this.transactions = transactions;
+        this.itemRepository = itemRepository;
+        this.dungeonSessions = dungeonSessions;
+        this.clock = clock;
         options = configuration.GetSection("TownChannels").Get<TownOptions>() ?? new();
         if (Enabled && (!Path.IsPathFullyQualified(options.Executable) || !File.Exists(options.Executable)
             || (options.Project.Length > 0 && (!Path.IsPathFullyQualified(options.Project) || !File.Exists(options.Project)))
@@ -72,6 +85,15 @@ internal sealed class TownChannelPool : BackgroundService
     }
 
     public bool Enabled => options.Executable.Length > 0;
+
+    // Both callers hold the same character gate as dungeon ticket issuance.
+    // Waiting parties may still prepare their equipment in the region.
+    internal async Task<bool> IsDungeonActiveAsync(Guid character, string steamId, CancellationToken ct)
+    {
+        var session = await dungeonSessions.GetActiveDungeonSessionForCharacterAsync(
+            character, steamId, clock.GetUtcNow(), ct);
+        return session?.State is DungeonSessionState.Loading or DungeonSessionState.InProgress;
+    }
 
     // Commit the reservation synchronously before TownEndpoints releases this character's read gate.
     public Task<IResult> BeginAdmission(CharacterProgressionState state, LoadItemsResponse items,
@@ -250,7 +272,11 @@ internal sealed class TownChannelPool : BackgroundService
         catch { Directory.Delete(dir, true); throw; }
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Enabled ? Task.WhenAll(MaintainChannelsAsync(stoppingToken), PollItemsAsync(stoppingToken))
+                : Task.CompletedTask;
+
+    private async Task MaintainChannelsAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         try
@@ -311,8 +337,16 @@ internal sealed class TownChannelPool : BackgroundService
             now - worker.LastOccupied >= TimeSpan.FromSeconds(options.IdleSeconds)) BeginClose(worker);
     }
 
-    // The channel claims a reservation by renaming its file. Forward only those original bytes.
-    private static byte[]? ReadArrival(string path, Reservation reservation)
+    // Keep the original claim as the liveness marker. Replacing that file could
+    // resurrect a disconnected seat. Only the pool publishes inventory updates.
+    private static byte[]? ReadArrival(string active, Reservation reservation)
+    {
+        var identity = ReadVerified(active, reservation.Digest);
+        if (identity == null || reservation.SnapshotDigest == null) return identity;
+        return ReadVerified(Path.ChangeExtension(active, "snapshot"), reservation.SnapshotDigest);
+    }
+
+    private static byte[]? ReadVerified(string path, byte[] digest)
     {
         ReadOnlySpan<byte> suffix = "\nregion"u8;
         try
@@ -322,7 +356,7 @@ internal sealed class TownChannelPool : BackgroundService
             if (length <= 0 || length > MaximumSeatBytes + suffix.Length) return null;
             byte[] contents = new byte[(int)length];
             file.ReadExactly(contents);
-            if (!SHA256.HashData(contents).AsSpan().SequenceEqual(reservation.Digest)) return null;
+            if (!SHA256.HashData(contents).AsSpan().SequenceEqual(digest)) return null;
             if (contents.AsSpan().EndsWith(suffix)) return contents;
             if (length > MaximumSeatBytes) return null;
             return [.. contents, .. suffix];
@@ -341,6 +375,8 @@ internal sealed class TownChannelPool : BackgroundService
             string active = Seat(source, ticket, "active");
             string requestPath = Seat(source, ticket, "travel");
             if (!File.Exists(active) || !File.Exists(requestPath) ||
+                reservation.PendingReply != null || File.Exists(Seat(source, ticket, "items")) ||
+                File.Exists(Seat(source, ticket, "receipt")) ||
                 !Guid.TryParseExact(File.ReadAllText(requestPath), "N", out var request)) continue;
 
             source.Transfers.TryGetValue(ticket, out var transfer);
@@ -449,7 +485,12 @@ internal sealed class TownChannelPool : BackgroundService
             if (now - File.GetLastWriteTimeUtc(pending) < TimeSpan.FromSeconds(90)) return;
             File.Delete(pending);
         }
-        if (!File.Exists(Seat(worker, ticket, "active"))) worker.Tickets.Remove(character);
+        if (!File.Exists(Seat(worker, ticket, "active")))
+        {
+            worker.Tickets.Remove(character);
+            foreach (var extension in new[] { "items", "receipt", "receipt.writing", "snapshot", "snapshot.writing" })
+                File.Delete(Seat(worker, ticket, extension));
+        }
     }
 
     private static void BeginClose(Worker worker)

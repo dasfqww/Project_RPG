@@ -1,19 +1,23 @@
 #include "Component/Equipment/RPGAuthoritativeEquipmentComponent.h"
 
 #include "Character/RPGBaseCharacter.h"
+#include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Component/RPGAbilitySystemComponent.h"
+#include "Component/RPGInventoryProjectionComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "GameplayEffect/RPGEquipmentProgressionEffect.h"
 #include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "Item/Definition/RPGItemDefinition.h"
 #include "Item/Definition/RPGItemDefinitionFragments.h"
 #include "Manager/DataManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/RPGPlayerState.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(RPGAuthoritativeEquipmentComponent)
 
@@ -64,6 +68,25 @@ bool URPGAuthoritativeEquipmentComponent::HasWeaponSnapshots() const
 	{
 		return FRPGEquipmentSnapshot::IsWeaponSlot(Snapshot.SlotType);
 	});
+}
+
+bool URPGAuthoritativeEquipmentComponent::RequiresWeaponSnapshot() const
+{
+	if (HasWeaponSnapshots()) return true;
+	const auto* Pawn = Cast<APawn>(GetOwner());
+	if (!Pawn) return false;
+	// Simulated peers have no controller or item data. The public loadout carries the same gate.
+	if (!Pawn->HasAuthority())
+	{
+		const auto* Loadout = Pawn->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+		if (Loadout && Loadout->IsNativeManaged()) return true;
+	}
+	const auto* Controller = Cast<APlayerController>(Pawn->GetController());
+	if (!IsValid(Controller)) return false;
+	const auto* State = Controller->GetPlayerState<ARPGPlayerState>();
+	if (IsValid(State) && (State->HasAuthenticatedCharacter() || State->IsAuthenticatedIdentityRevoked())) return true;
+	const auto* Inventory = Controller->FindComponentByClass<URPGInventoryProjectionComponent>();
+	return IsValid(Inventory) && Inventory->IsRegionProjection();
 }
 
 bool URPGAuthoritativeEquipmentComponent::FindWeaponSnapshot(
@@ -305,6 +328,8 @@ bool URPGAuthoritativeEquipmentComponent::Reconcile(
 			return false;
 		}
 	}
+	// Bag-only commits also reconcile. A false change notification would cancel a live bow aim.
+	bool bEquipmentChanged = AppliedOwner != ExpectedOwner || AppliedBySlot.Num() != DesiredBySlot.Num();
 	TArray<EEquipmentSlotType> SlotsToRemove;
 	for (const TPair<
 		EEquipmentSlotType,
@@ -319,6 +344,7 @@ bool URPGAuthoritativeEquipmentComponent::Reconcile(
 				Pair.Value.DefinitionVersion)
 		{
 			SlotsToRemove.Add(Pair.Key);
+			bEquipmentChanged = true;
 		}
 	}
 	for (const EEquipmentSlotType SlotType : SlotsToRemove)
@@ -333,6 +359,7 @@ bool URPGAuthoritativeEquipmentComponent::Reconcile(
 		if (FRPGAppliedEquipmentRuntime* Existing =
 			AppliedBySlot.Find(Pair.Key))
 		{
+			bEquipmentChanged |= Existing->Revision != Pair.Value->GetRevision();
 			Existing->Revision = Pair.Value->GetRevision();
 			continue;
 		}
@@ -354,13 +381,16 @@ bool URPGAuthoritativeEquipmentComponent::Reconcile(
 		RPGAuthoritativeEquipment::SetError(OutError, TEXT("Equipment progression effect could not be applied."));
 		return false;
 	}
-	DesiredSnapshots.Sort([](const FRPGEquipmentSnapshot& A, const FRPGEquipmentSnapshot& B)
+	if (bEquipmentChanged)
 	{
-		return static_cast<uint8>(A.SlotType) < static_cast<uint8>(B.SlotType);
-	});
-	EquipmentSnapshots = MoveTemp(DesiredSnapshots);
-	AppliedOwner = ExpectedOwner;
-	RefreshSnapshotActors();
+		DesiredSnapshots.Sort([](const FRPGEquipmentSnapshot& A, const FRPGEquipmentSnapshot& B)
+		{
+			return static_cast<uint8>(A.SlotType) < static_cast<uint8>(B.SlotType);
+		});
+		EquipmentSnapshots = MoveTemp(DesiredSnapshots);
+		AppliedOwner = ExpectedOwner;
+		RefreshSnapshotActors();
+	}
 #if !UE_BUILD_SHIPPING
 	if (FParse::Param(FCommandLine::Get(), TEXT("RPGInventoryEquipmentRecoveryServerE2E")))
 	{
@@ -626,5 +656,9 @@ void URPGAuthoritativeEquipmentComponent::HandleActorClassLoaded(
 			Fragment->EquippedActorRelativeTransform);
 	}
 	Applied->SpawnedActor = SpawnedActor;
-	RefreshSnapshotActors();
+	// A synchronous spawn occurs before Reconcile publishes its new snapshots.
+	// Only a deferred load needs a second notification to attach the actor.
+	if (EquipmentSnapshots.ContainsByPredicate([SlotType, ItemId](const FRPGEquipmentSnapshot& Snapshot)
+		{ return Snapshot.SlotType == SlotType && Snapshot.ItemId == ItemId; }))
+		RefreshSnapshotActors();
 }

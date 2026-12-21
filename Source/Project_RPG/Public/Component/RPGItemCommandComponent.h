@@ -206,6 +206,9 @@ private:
 	bool EnsureOrchestrator();
 	void BlockInventoryRecoveryStorage();
 	bool TryGetAuthenticatedOwner(FRPGItemOwnerRef& OutOwner) const;
+	bool TryGetCommandOwner(FRPGItemOwnerRef& OutOwner) const;
+	bool IsCommandOwner(const FRPGItemOwnerRef& Owner) const;
+	TWeakObjectPtr<class URPGTownCharacterComponent> CommandSeat;
 	bool BeginRequest(const FGuid& RequestId, FName Operation, bool bRecoveryRetry = false);
 	UFUNCTION()
 	void OnRep_InventoryRecovery();

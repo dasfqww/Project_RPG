@@ -185,7 +185,7 @@ URPGGameplayAbility_Equipment::ResolveEquipmentRequirement(const AActor* Avatar,
 		bOutUsedCompatibilityFallback = bFallback;
 		return ERequirementResult::Satisfied;
 	}
-	if (Equipment && Equipment->HasWeaponSnapshots()) return ERequirementResult::Missing;
+	if (Equipment && Equipment->RequiresWeaponSnapshot()) return ERequirementResult::Missing;
 
 	// Narrow actor-only compatibility for existing class startup loadouts, not legacy item lists.
 	const UPawnCombatComponent* Combat = Avatar->FindComponentByClass<UPawnCombatComponent>();

@@ -62,6 +62,8 @@ public:
 
 	bool FindWeaponSnapshot(EWeaponHandType Hand, FRPGEquipmentSnapshot& OutSnapshot) const;
 	bool HasWeaponSnapshots() const;
+	/** An online character with an empty weapon slot must stay unarmed. */
+	bool RequiresWeaponSnapshot() const;
 	/** Native read-only proof that a cast still uses the same equipment grant and active set. */
 	bool GetEffectContext(EEquipmentSlotType Slot, FRPGEquipmentEffectContext& Out) const;
 	bool IsAbilityFromEffectContext(FGameplayAbilitySpecHandle Handle, const FRPGEquipmentEffectContext& Context) const;

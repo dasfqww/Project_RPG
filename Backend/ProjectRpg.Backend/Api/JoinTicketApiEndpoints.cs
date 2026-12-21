@@ -5,6 +5,7 @@ using ProjectRpg.Backend.Contracts;
 using ProjectRpg.Backend.Data;
 using ProjectRpg.Backend.Domain;
 using ProjectRpg.Backend.Narrative;
+using ProjectRpg.Backend.Town;
 using ProjectRpg.Backend.Validation;
 
 namespace ProjectRpg.Backend.Api;
@@ -28,6 +29,9 @@ public static class JoinTicketApiEndpoints
                 request.CharacterId, principal.SteamId, timeProvider.GetUtcNow(), cancellationToken);
             if (storyError is not null) return Results.Conflict(new { error = storyError });
 
+            // Finish any region commit admitted while the party was Waiting
+            // before the dungeon can receive a ticket and load its inventory.
+            using var lease = await TownEndpoints.EnterCharacterAsync(request.CharacterId, cancellationToken);
             int lifetimeSeconds = Math.Clamp(authOptions.Value.JoinTicketLifetimeSeconds, 10, 5 * 60);
             IssuedAccessToken ticket = accessTokenService.Issue(TimeSpan.FromSeconds(lifetimeSeconds));
             JoinTicketIssueResult result = await repository.StoreJoinTicketAsync(ticket.TokenHash,

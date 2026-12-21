@@ -160,7 +160,7 @@ ARPGWeaponBase* UPawnCombatComponent::GetCharacterCurrentEquippedWeapon() const
 {
 	const URPGAuthoritativeEquipmentComponent* Equipment = GetOwner()
 		? GetOwner()->FindComponentByClass<URPGAuthoritativeEquipmentComponent>() : nullptr;
-	if (Equipment && Equipment->HasWeaponSnapshots())
+	if (Equipment && Equipment->RequiresWeaponSnapshot())
 	{
 		FRPGEquipmentSnapshot Snapshot;
 		return Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot)
@@ -180,7 +180,7 @@ ERPGGladiatorWeaponType UPawnCombatComponent::GetCharacterCurrentEquippedWeaponT
 	const ARPGWeaponBase* Weapon = GetCharacterCurrentEquippedWeapon();
 	if (!IsValid(Weapon)) return ERPGGladiatorWeaponType::Count;
 	const auto* Equipment = GetOwner() ? GetOwner()->FindComponentByClass<URPGAuthoritativeEquipmentComponent>() : nullptr;
-	if (Equipment && Equipment->HasWeaponSnapshots())
+	if (Equipment && Equipment->RequiresWeaponSnapshot())
 	{
 		FRPGEquipmentSnapshot Snapshot;
 		return Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot) && Snapshot.EquippedActor == Weapon

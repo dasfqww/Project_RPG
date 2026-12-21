@@ -75,7 +75,7 @@ public sealed class ItemTransactionService(
         return result;
     }
 
-    private static bool IsSameCommand(
+    internal static bool IsSameCommand(
         ItemRepositoryCommitResult result,
         ItemRepositoryCommitRequest request)
     {

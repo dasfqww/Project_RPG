@@ -156,7 +156,7 @@ internal static class ItemApiContractMapper
                 record.Metadata.IsLocked));
     }
 
-    private static bool TryToDomain(
+    internal static bool TryToDomain(
         ItemRecordContract contract,
         out ItemRecord record,
         out string error)

@@ -10,6 +10,8 @@
 #include "Engine/PendingNetGame.h"
 #include "GameFramework/Pawn.h"
 #include "Component/RPGInventoryProjectionComponent.h"
+#include "Controller/RPGPlayerController.h"
+#include "UI/MVVM/RPGInventoryProjectionViewModel.h"
 #include "RegionTravel/RPGRegionTravelComponent.h"
 #include "Progression/RPGEquipmentMutationSubsystem.h"
 #include "Narrative/RPGNarrativeCoordinator.h"
@@ -164,8 +166,13 @@ bool URPGOnlineLobbySubsystem::CanReturnFromRegion(APlayerController* Controller
 	// The server confirms a channel seat through its owner-only projection, never a dungeon credential.
 	const auto* Inventory = Controller->FindComponentByClass<URPGInventoryProjectionComponent>();
 	const auto* Region = Controller->FindComponentByClass<URPGRegionTravelComponent>();
-	if (!IsValid(Inventory) || !Inventory->IsReadOnlyRegion() || Inventory->GetLoadState() != ERPGInventoryProjectionLoadState::Ready
+	if (!IsValid(Inventory) || !Inventory->IsRegionProjection() || Inventory->GetLoadState() != ERPGInventoryProjectionLoadState::Ready
 		|| !IsValid(Region) || Region->IsClientTravelPending()) return false;
+	if (auto* PlayerController = Cast<ARPGPlayerController>(Controller))
+	{
+		const auto* Model = PlayerController->GetInventoryProjectionViewModel();
+		if (Model && Model->PendingItemCommandCount > 0) return false;
+	}
 
 	const auto* Web = GI->GetSubsystem<UHttpWebManager>();
 	const auto* Auth = GI->GetSubsystem<URPGSteamAuthSubsystem>();

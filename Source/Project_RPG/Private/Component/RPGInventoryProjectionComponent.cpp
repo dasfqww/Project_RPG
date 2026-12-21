@@ -29,6 +29,7 @@ void URPGInventoryProjectionComponent::GetLifetimeReplicatedProps(
 	DOREPLIFETIME_CONDITION(ThisClass, Projection, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ThisClass, MailProjection, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ThisClass, bReadOnlyRegion, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(ThisClass, bRegionInventoryEnabled, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ThisClass, LoadState, COND_OwnerOnly);
 }
 
@@ -90,7 +91,9 @@ bool URPGInventoryProjectionComponent::InitializeTownItems(const TArray<FRPGItem
 	FRPGItemOwnerRef Owner;
 	if (AuthoritativeStore.IsInitialized() || LoadState != ERPGInventoryProjectionLoadState::Uninitialized
 		|| !TryGetTownProjectionOwner(Owner) || !ApplyAuthoritativeRecords(Owner, Items)) return false;
-	bReadOnlyRegion = true;
+	const auto* Seat = GetOwner()->FindComponentByClass<URPGTownCharacterComponent>();
+	bRegionInventoryEnabled = IsValid(Seat) && Seat->HasItemChannel();
+	bReadOnlyRegion = !bRegionInventoryEnabled;
 	SetLoadState(ERPGInventoryProjectionLoadState::Ready);
 	return true;
 }

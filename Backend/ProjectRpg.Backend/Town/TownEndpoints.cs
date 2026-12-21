@@ -8,18 +8,54 @@ namespace ProjectRpg.Backend.Town;
 
 internal static class TownEndpoints
 {
-    private const int MaximumItems = 500;
+    internal const int MaximumItems = 500;
     private const int EquipmentSlots = 14; // EEquipmentSlotType::Count
 
-    // Serialize reads through reservation, not the channel's (potentially slow) startup.
-    // Counts include queued readers, including those that may cancel before they enter.
-    private sealed class AdmissionRead
+    // A reconnect must load after any accepted mutation, even when the channel
+    // vanishes mid-commit. Count waiting callers too, including cancellations.
+    private sealed class CharacterGate(Guid characterId) : IDisposable
     {
         public readonly SemaphoreSlim Gate = new(1, 1);
         public int Users;
+
+        public void Dispose()
+        {
+            Gate.Release();
+            DropReference();
+        }
+
+        public void DropReference()
+        {
+            lock (Gates)
+            {
+                if (--Users != 0) return;
+                Gates.Remove(characterId);
+                Gate.Dispose();
+            }
+        }
     }
 
-    private static readonly Dictionary<Guid, AdmissionRead> Reads = [];
+    private static readonly Dictionary<Guid, CharacterGate> Gates = [];
+
+    internal static async Task<IDisposable> EnterCharacterAsync(Guid characterId, CancellationToken ct)
+    {
+        CharacterGate entry;
+        lock (Gates)
+        {
+            if (!Gates.TryGetValue(characterId, out entry!)) Gates.Add(characterId, entry = new(characterId));
+            entry.Users++;
+        }
+        try
+        {
+            await entry.Gate.WaitAsync(ct);
+            return entry;
+        }
+        catch
+        {
+            entry.DropReference();
+            throw;
+        }
+    }
 
     public static void MapTownChannels(this WebApplication app)
     {
@@ -45,18 +81,12 @@ internal static class TownEndpoints
             var rosters = await repository.GetRostersAsync(principal.SteamId, ct);
             var roster = rosters.FirstOrDefault(r => r.RosterId == character.RosterId);
             if (roster == null) return Results.StatusCode(403);
-            AdmissionRead read;
-            lock (Reads)
-            {
-                if (!Reads.TryGetValue(characterId, out read!)) Reads.Add(characterId, read = new());
-                read.Users++;
-            }
             Task<IResult> pending;
-            bool entered = false;
             try
             {
-                await read.Gate.WaitAsync(ct);
-                entered = true;
+                using var lease = await EnterCharacterAsync(characterId, ct);
+                if (await pool.IsDungeonActiveAsync(characterId, principal.SteamId, ct))
+                    return Results.Conflict(new { error = "active_dungeon_region_locked" });
                 var state = await progression.LoadProgressionAsync(characterId, clock.GetUtcNow(), ct);
                 if (state == null || state.CharacterId != characterId)
                     return Results.Conflict(new { error = "progression_not_initialized" });
@@ -75,23 +105,11 @@ internal static class TownEndpoints
             {
                 return Results.Conflict(new { error = error.Message });
             }
-            finally
-            {
-                if (entered) read.Gate.Release();
-                lock (Reads)
-                {
-                    if (--read.Users == 0)
-                    {
-                        Reads.Remove(characterId);
-                        read.Gate.Dispose();
-                    }
-                }
-            }
             return await pending;
         });
     }
 
-    private static bool ValidItems(ItemOwnerRef owner, IReadOnlyList<ItemRecord> records)
+    internal static bool ValidItems(ItemOwnerRef owner, IReadOnlyList<ItemRecord> records)
     {
         HashSet<Guid> ids = [];
         HashSet<ItemLocation> locations = [];

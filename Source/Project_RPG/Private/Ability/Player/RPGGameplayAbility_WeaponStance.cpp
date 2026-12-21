@@ -12,7 +12,7 @@ bool IsNative(const AActor* Avatar)
 	if (!Avatar) return false;
 	const auto* Equipment = Avatar->FindComponentByClass<URPGAuthoritativeEquipmentComponent>();
 	const auto* Loadout = Avatar->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
-	return (Equipment && Equipment->HasWeaponSnapshots()) || (Loadout && Loadout->IsNativeManaged());
+	return (Equipment && Equipment->RequiresWeaponSnapshot()) || (Loadout && Loadout->IsNativeManaged());
 }
 }
 

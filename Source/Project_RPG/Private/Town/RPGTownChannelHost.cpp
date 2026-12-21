@@ -1,6 +1,7 @@
 #include "Town/RPGTownChannelHost.h"
 #include "Town/RPGTownCharacterComponent.h"
 #include "Component/RPGInventoryProjectionComponent.h"
+#include "Component/RPGItemCommandComponent.h"
 #include "Item/Backend/RPGItemBackendJsonCodec.h"
 #include "Item/Equipment/RPGEquipmentProgressionRules.h"
 #include "Item/Policy/RPGItemInventoryPolicy.h"
@@ -154,6 +155,7 @@ bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options,
 	const FString Claimed = FPaths::ChangeExtension(Pending, TEXT("active"));
 	if (!Files.MoveFile(*Claimed, *Pending)) return false;
 	auto* Seat = NewObject<URPGTownCharacterComponent>(&Controller);
+	Seat->ActivePath = Claimed;
 	Seat->SteamId = MoveTemp(SteamId);
 	Seat->Record = MoveTemp(Record);
 	Seat->RegisterComponent();
@@ -211,7 +213,14 @@ void FRPGTownChannelHost::BeginTransfer(APlayerController& Controller, ARPGRegio
 		? !Gate.StandaloneDestinationMap.IsNull()
 		: Gate.RegionLevel.IsNull() && IsValid(Gate.Destination) && !Gate.Destination->RegionLevel.IsNull();
 	if (!Seat || !bPortal || !IsValid(Pawn) || !Gate.Trigger->IsOverlappingActor(Pawn) || !Travel ||
-		Transfers.Contains(&Controller) || !Travel->HoldForServerTravel(*Pawn)) return;
+		Transfers.Contains(&Controller)) return;
+	const auto* Commands = Controller.FindComponentByClass<URPGItemCommandComponent>();
+	if (Commands && Commands->HasInFlightCommands())
+	{
+		Travel->ClientManagedRegionNotice(NSLOCTEXT("RPGRegionTravel", "ItemsPending", "장비와 가방 변경이 끝나면 통로에 다시 들어가 주세요."));
+		return;
+	}
+	if (!Travel->HoldForServerTravel(*Pawn)) return;
 
 	const FString Nonce = FGuid::NewGuid().ToString(EGuidFormats::Digits).ToLower();
 	const FString Request = FPaths::ChangeExtension(*Seat, TEXT("travel"));

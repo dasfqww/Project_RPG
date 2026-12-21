@@ -27,6 +27,8 @@
 #include "Item/Transaction/RPGInventoryCommandJournal.h"
 #include "Manager/DataManager.h"
 #include "Player/RPGPlayerState.h"
+#include "RegionTravel/RPGRegionTravelComponent.h"
+#include "Town/RPGTownCharacterComponent.h"
 #include "RPGGameplayTags.h"
 #include "Net/UnrealNetwork.h"
 #include "HAL/PlatformTime.h"
@@ -124,7 +126,37 @@ private:
 	TWeakObjectPtr<URPGItemBackendSubsystem> Backend;
 };
 
-/** One shared pre-HTTP guard for every inventory mutation, including frozen retries. */
+bool IsRegionOperation(FName Operation)
+{
+	return Operation == MoveOperation || Operation == SwapOperation || Operation == StackTransferOperation ||
+		Operation == SplitOperation || Operation == EquipOperation || Operation == UnequipOperation ||
+		Operation == TEXT("Item.Sort");
+}
+
+class FRegionCommitter final : public IRPGItemAsyncCommitter
+{
+public:
+	explicit FRegionCommitter(URPGTownCharacterComponent& InSeat) : Seat(&InSeat) {}
+
+	bool Commit(const FRPGItemRepositoryCommitRequest& Request, FRPGItemBackendCommitCompletion Completion) override
+	{
+		if (Seat.IsValid() && IsRegionOperation(Request.Operation))
+			return Seat->SubmitItems(Request, MoveTemp(Completion));
+		FRPGItemBackendCommitResult Result;
+		Result.Status = ERPGItemBackendStatus::Forbidden;
+		Result.RequestId = Request.RequestId;
+		Result.Operation = Request.Operation;
+		Result.CommandFingerprint = Request.CommandFingerprint;
+		Result.Actor = Request.Actor;
+		Completion(MoveTemp(Result));
+		return false;
+	}
+
+private:
+	TWeakObjectPtr<URPGTownCharacterComponent> Seat;
+};
+
+/** One shared guard for every inventory mutation, including frozen retries. */
 class FInventorySlotCommitter final : public IRPGItemAsyncCommitter
 {
 public:
@@ -275,7 +307,7 @@ void URPGItemCommandComponent::ServerRetryUncertainInventoryCommand_Implementati
 {
 	FRPGItemOwnerRef Owner;
 	FName Operation;
-	if (!TryGetAuthenticatedOwner(Owner) || !IsAuthenticatedItemOwner(Owner) || !Orchestrator ||
+	if (!TryGetCommandOwner(Owner) || !Orchestrator ||
 		!Orchestrator->FindUncertainInventoryCommand(RequestId, Owner, Operation)) return;
 	if (FPlatformTime::Seconds() < NextInventoryRecoveryRetryTime)
 	{
@@ -406,7 +438,7 @@ bool URPGItemCommandComponent::IsInventoryLocationReserved(const FRPGItemLocatio
 
 bool URPGItemCommandComponent::TrackInventorySlotRequest(const FRPGItemRepositoryCommitRequest& Request)
 {
-	if (!Request.RequestId.IsValid() || !IsAuthenticatedItemOwner(Request.Actor) || Request.Mutations.IsEmpty()) return false;
+	if (!Request.RequestId.IsValid() || !IsCommandOwner(Request.Actor) || Request.Mutations.IsEmpty()) return false;
 	if (const auto* Existing = PendingInventorySlotRequests.Find(Request.RequestId))
 	{
 		FString Before, Retry;
@@ -631,7 +663,7 @@ void URPGItemCommandComponent::ServerMoveItem_Implementation(
 		return;
 	}
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(RequestId, RPGItemCommandComponent::MoveOperation, {});
 		return;
@@ -666,7 +698,7 @@ void URPGItemCommandComponent::ServerSwapInventoryItems_Implementation(
 		return;
 	}
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(RequestId, RPGItemCommandComponent::SwapOperation, {});
 		return;
@@ -698,7 +730,7 @@ void URPGItemCommandComponent::ServerSplitInventoryItem_Implementation(
 {
 	if (!BeginRequest(RequestId, RPGItemCommandComponent::SplitOperation)) return;
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(RequestId, RPGItemCommandComponent::SplitOperation, {});
 		return;
@@ -728,7 +760,7 @@ void URPGItemCommandComponent::ServerMergeInventoryItems_Implementation(
 		return;
 	}
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(RequestId, RPGItemCommandComponent::StackTransferOperation, {});
 		return;
@@ -767,7 +799,7 @@ void URPGItemCommandComponent::ServerEquipItem_Implementation(
 		return;
 	}
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(
 			RequestId,
@@ -811,7 +843,7 @@ void URPGItemCommandComponent::ServerUnequipItem_Implementation(
 		return;
 	}
 	FRPGItemOwnerRef Owner;
-	if (!TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{
 		HandleOutcome(
 			RequestId,
@@ -947,7 +979,7 @@ bool URPGItemCommandComponent::ApplyCommitAndReconcile(
 	const FRPGItemBackendCommitResult& Result,
 	FString& OutError)
 {
-	if (!IsAuthenticatedItemOwner(ExpectedOwner))
+	if (!IsCommandOwner(ExpectedOwner))
 	{
 		OutError = TEXT("Item commit application requires the current authenticated owner.");
 		return false;
@@ -1070,6 +1102,7 @@ void URPGItemCommandComponent::DiscardConsumeEffect(const FGuid& RequestId)
 
 bool URPGItemCommandComponent::EnqueueFirstCommitEffect(const FRPGItemBackendCommitResult& Result, FString& OutError)
 {
+	if (RPGItemCommandComponent::IsRegionOperation(Result.Operation)) return IsCommandOwner(Result.Actor);
 	if (bAuthenticatedIdentityRevoked || !IsAuthenticatedItemOwner(Result.Actor))
 	{
 		OutError = TEXT("A first-commit effect requires the current authenticated owner.");
@@ -1144,7 +1177,7 @@ bool URPGItemCommandComponent::EnsureOrchestrator()
 	if (Orchestrator.IsValid())
 	{
 		FRPGItemOwnerRef Owner;
-		if (!TryGetAuthenticatedOwner(Owner) || !IsAuthenticatedItemOwner(Owner)) { BlockInventoryRecoveryStorage(); return false; }
+		if (!TryGetCommandOwner(Owner)) { BlockInventoryRecoveryStorage(); return false; }
 		if (Orchestrator->IsInventoryPersistenceBlocked()) { BlockInventoryRecoveryStorage(); return false; }
 		return true;
 	}
@@ -1164,23 +1197,33 @@ bool URPGItemCommandComponent::EnsureOrchestrator()
 	const IRPGItemRecordSource* Records = Projection
 		? Projection->GetAuthoritativeRecordSource()
 		: nullptr;
-	if (!Backend || !Backend->IsAvailable() ||
-		!DataManager || !Projection || !Records)
+	if (!DataManager || !Projection || !Records)
 	{
 		return false;
 	}
 	FRPGItemOwnerRef Owner;
 	const auto* Controller = Cast<APlayerController>(GetOwner());
 	const auto* State = Controller ? Controller->GetPlayerState<ARPGPlayerState>() : nullptr;
-	if (!State || !TryGetAuthenticatedOwner(Owner) || !IsAuthenticatedItemOwner(Owner)) return false;
-	InventoryJournal = Backend->OpenInventoryJournal(State->GetBackendDungeonSessionId(), Owner.OwnerId, State->GetAuthenticatedSteamId());
-	if (!InventoryJournal || !InventoryJournal->IsHealthy() || InventoryJournal->IsRevoked())
+	if (!State || !TryGetCommandOwner(Owner)) return false;
+	if (State->HasAuthenticatedCharacter())
 	{
-		BlockInventoryRecoveryStorage();
-		return false;
+		if (!Backend || !Backend->IsAvailable()) return false;
+		InventoryJournal = Backend->OpenInventoryJournal(State->GetBackendDungeonSessionId(), Owner.OwnerId, State->GetAuthenticatedSteamId());
+		if (!InventoryJournal || !InventoryJournal->IsHealthy() || InventoryJournal->IsRevoked())
+		{
+			BlockInventoryRecoveryStorage();
+			return false;
+		}
+		CommitterAdapter = MakeSlotAwareCommitter(MakeUnique<RPGItemCommandComponent::FBackendCommitter>(*Backend));
+	}
+	else
+	{
+		// Region submissions are tied to one claim. Re-entry loads a fresh durable
+		// snapshot, never a command journal belonging to a dungeon session.
+		CommandSeat = Controller->FindComponentByClass<URPGTownCharacterComponent>();
+		CommitterAdapter = MakeSlotAwareCommitter(MakeUnique<RPGItemCommandComponent::FRegionCommitter>(*CommandSeat.Get()));
 	}
 
-	CommitterAdapter = MakeSlotAwareCommitter(MakeUnique<RPGItemCommandComponent::FBackendCommitter>(*Backend));
 	CommitSinkAdapter = MakeUnique<
 		RPGItemCommandComponent::FCommitSink>(*this);
 	FirstCommitSinkAdapter = MakeUnique<
@@ -1196,6 +1239,7 @@ bool URPGItemCommandComponent::EnsureOrchestrator()
 		*FirstCommitSinkAdapter,
 		InventoryJournal);
 	// Re-publish original IDs before accepting a new command. Restoring never dispatches HTTP.
+	if (!InventoryJournal) return true;
 	for (const auto& Entry : InventoryJournal->GetPending())
 	{
 		SetInventoryRecovery(Entry.Key, Entry.Value.Operation, true);
@@ -1228,6 +1272,26 @@ bool URPGItemCommandComponent::TryGetAuthenticatedOwner(
 	return true;
 }
 
+bool URPGItemCommandComponent::TryGetCommandOwner(FRPGItemOwnerRef& OutOwner) const
+{
+	if (bEndingPlay || bAuthenticatedIdentityRevoked || !IsValid(GetOwner()) || !GetOwner()->HasAuthority()) return false;
+	if (TryGetAuthenticatedOwner(OutOwner))
+		return CommandSeat.IsExplicitlyNull() && IsAuthenticatedItemOwner(OutOwner);
+
+	const auto* Seat = GetOwner()->FindComponentByClass<URPGTownCharacterComponent>();
+	const auto* Projection = GetOwner()->FindComponentByClass<URPGInventoryProjectionComponent>();
+	return !InventoryJournal && IsValid(Seat) && Seat->HasItemChannel() &&
+		(!Orchestrator || CommandSeat.Get() == Seat) && IsValid(Projection) &&
+		Projection->GetLoadState() == ERPGInventoryProjectionLoadState::Ready &&
+		Projection->TryGetTownProjectionOwner(OutOwner);
+}
+
+bool URPGItemCommandComponent::IsCommandOwner(const FRPGItemOwnerRef& Owner) const
+{
+	FRPGItemOwnerRef Current;
+	return TryGetCommandOwner(Current) && Current == Owner;
+}
+
 bool URPGItemCommandComponent::BeginRequest(
 	const FGuid& RequestId,
 	const FName Operation,
@@ -1235,10 +1299,9 @@ bool URPGItemCommandComponent::BeginRequest(
 {
 	FRPGItemOwnerRef Owner;
 	if (bEndingPlay || bAuthenticatedIdentityRevoked) return false;
-	const bool bHasOwner = TryGetAuthenticatedOwner(Owner);
-	if (!bHasOwner || !IsAuthenticatedItemOwner(Owner))
+	if (!TryGetCommandOwner(Owner))
 	{
-		if (bHasOwner && InventoryJournal) BlockInventoryRecoveryStorage();
+		if (InventoryJournal) BlockInventoryRecoveryStorage();
 		// Keep the normal unauthenticated failure notification. Revoked/ended
 		// components above are silent, and neither path admits a backend command.
 		FRPGItemCommandClientResult Result;
@@ -1254,6 +1317,21 @@ bool URPGItemCommandComponent::BeginRequest(
 		Result.RequestId = RequestId; Result.Operation = Operation; Result.Result = ERPGItemCommandResultCode::ServerStateError;
 		ClientNotifyItemCommand(Result);
 		return false;
+	}
+	const auto* Seat = GetOwner()->FindComponentByClass<URPGTownCharacterComponent>();
+	if (Seat)
+	{
+		const auto* Travel = GetOwner()->FindComponentByClass<URPGRegionTravelComponent>();
+		const bool bAllowed = RPGItemCommandComponent::IsRegionOperation(Operation);
+		if (!bAllowed || !Travel || Travel->IsServerTravelPending() || !InFlightRequestIds.IsEmpty())
+		{
+			FRPGItemCommandClientResult Result;
+			Result.RequestId = RequestId;
+			Result.Operation = Operation;
+			Result.Result = bAllowed ? ERPGItemCommandResultCode::Busy : ERPGItemCommandResultCode::Forbidden;
+			ClientNotifyItemCommand(Result);
+			return false;
+		}
 	}
 	bool bSortBlocked = false;
 	if (!bRecoveryRetry) for (const auto& Pending : PendingInventorySlotRequests) bSortBlocked |= Pending.Value.Operation == TEXT("Item.Sort");
@@ -1305,7 +1383,7 @@ void URPGItemCommandComponent::HandleOutcome(
 	FRPGItemAsyncCommandOutcome Outcome)
 {
 	FRPGItemOwnerRef Owner;
-	if (bEndingPlay || bAuthenticatedIdentityRevoked || !TryGetAuthenticatedOwner(Owner) || !IsAuthenticatedItemOwner(Owner)) return;
+	if (!TryGetCommandOwner(Owner)) return;
 	if (Orchestrator && Orchestrator->IsInventoryPersistenceBlocked()) bInventoryRecoveryStorageBlocked = true;
 #if !UE_BUILD_SHIPPING
 	// Read-only opt-in evidence: distinguish a durable conflict from an earlier planner rejection.
@@ -1403,7 +1481,7 @@ bool URPGItemCommandComponent::ReconcileEquipmentFromProjection(
 			URPGInventoryProjectionComponent>()
 		: nullptr;
 	FRPGItemOwnerRef Owner;
-	// A region seat can restore worn gear after possession. Command authorization stays dungeon-only.
+	// Projection restoration also runs before the seat is ready for commands.
 	if (!TryGetAuthenticatedOwner(Owner) && (!Projection || !Projection->TryGetTownProjectionOwner(Owner))) return true;
 	const IRPGItemRecordSource* Records = Projection
 		? Projection->GetAuthoritativeRecordSource()
@@ -1455,7 +1533,7 @@ void URPGItemCommandComponent::ServerSortInventoryTab_Implementation(const FGuid
 	}
 	if (!BeginRequest(RequestId, Operation)) return;
 	FRPGItemOwnerRef Owner;
-	if (!RPGItemInventoryPolicy::IsTab(Category) || !TryGetAuthenticatedOwner(Owner) || !EnsureOrchestrator())
+	if (!RPGItemInventoryPolicy::IsTab(Category) || !TryGetCommandOwner(Owner) || !EnsureOrchestrator())
 	{ HandleOutcome(RequestId, Operation, {}); return; }
 	const TWeakObjectPtr<URPGItemCommandComponent> WeakThis(this);
 	Orchestrator->Sort(RequestId, Owner, Category, [WeakThis, RequestId, Operation](FRPGItemAsyncCommandOutcome Outcome)

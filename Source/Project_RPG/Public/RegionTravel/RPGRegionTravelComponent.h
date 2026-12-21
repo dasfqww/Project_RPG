@@ -19,6 +19,7 @@ public:
 	URPGRegionTravelComponent();
 	void BeginTransfer(ARPGRegionGate* Source, ACharacter* Character);
 	bool HoldForServerTravel(ACharacter& Character);
+	bool IsServerTravelPending() const { return bServerPending; }
 	void ReleaseServerTravel();
 	bool IsClientTravelPending() const { return bManagedRegionWaiting || ClientId != 0 || bAwaitingArrival; }
 	UFUNCTION(Client, Reliable)

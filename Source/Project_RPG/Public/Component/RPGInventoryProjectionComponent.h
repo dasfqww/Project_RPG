@@ -39,10 +39,11 @@ public:
 	/** Starts the Dedicated Server load after backend admission succeeds. */
 	bool LoadAuthenticatedCharacterItems();
 
-	/** Read-only projection from a claimed region seat. Never authorizes item commands. */
+	/** The seat supplies the initial snapshot. Replicated flags describe UI access only. */
 	bool InitializeTownItems(const TArray<FRPGItemRecord>& Items);
 	bool TryGetTownProjectionOwner(FRPGItemOwnerRef& OutOwner) const;
 	bool IsReadOnlyRegion() const { return bReadOnlyRegion; }
+	bool IsRegionProjection() const { return bReadOnlyRegion || bRegionInventoryEnabled; }
 
 	/** Owner may retry only a failed initial read; the server keeps identity and rate authority. */
 	UFUNCTION(Server, Reliable)
@@ -141,6 +142,10 @@ private:
 	/** A ready snapshot can be read-only. Never infer command rights from PlayerState replication order. */
 	UPROPERTY(ReplicatedUsing = OnRep_LoadState)
 	bool bReadOnlyRegion = false;
+
+	/** Equipment and bag commands only. Mail, consumption and pickup require separate authority. */
+	UPROPERTY(ReplicatedUsing = OnRep_LoadState)
+	bool bRegionInventoryEnabled = false;
 
 	uint32 ActiveLoadGeneration = 0;
 	double LastRetryLoadSeconds = -1.0;

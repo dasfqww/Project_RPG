@@ -258,7 +258,7 @@ void URPGPlayerWeaponLoadoutComponent::RefreshLoadout()
 	BindEquipment();
 	if (!GetOwner()->HasAuthority()) { RefreshPresentation(); return; }
 	auto* Equipment = ObservedEquipment.Get();
-	const bool bNative = Equipment && Equipment->HasWeaponSnapshots();
+	const bool bNative = Equipment && Equipment->RequiresWeaponSnapshot();
 	FRPGEquipmentSnapshot Snapshot;
 	auto* Weapon = bNative && Equipment->FindWeaponSnapshot(EWeaponHandType::Count, Snapshot)
 		? Cast<ARPGPlayerWeapon>(Snapshot.EquippedActor) : nullptr;
