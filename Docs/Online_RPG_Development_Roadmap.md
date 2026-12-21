@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-22 [순례 성직자](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)의 두 광선이 지팡이 수정을 따라가도록 고쳤다. 회복 십자가와 동행 마름모의 빛 번짐을 줄이고 수호의 종은 공격 범위를 표시하는 고리 안에서 파문이 퍼지도록 바꿨다. 분리 UE 5.9에서 자동화 11건을 통과했고 고정 표적 전투에서 수정 전후 세 스킬의 적중 시점과 체력 변화가 같았다.
 - [x] 2026-12-22 [첫 보스의 동료 구출](COOP_ARPG_DESIGN.md#첫-보스의-동료-구출)에서 잡기 예고가 취소되던 문제를 고쳤다. 3인 일반에서 얼음창·관통 연격·관통 사격으로 각각 잡힌 동료를 구출했다. 서버가 실제 적중으로 무력화 20을 확인했고 세 번 모두 내려찍기 피해 없이 풀려났다. 기사·원소술사·성직자 3인은 일반·고난도에서 각각 아군 회복 3회와 전원 개인 정산을 확인했다.
 - [x] 2026-12-22 [광촌 모험 4단계](GWANGCHON_ADVENTURE_SLICE.md) · `gc5-1221` · 월드별 밀가루 운송로를 PostgreSQL 19번 마이그레이션과 Memory에 연결했다. 제빵소·창고와 저울 옆 장부에 입고와 첫 심지 회신이 남는다. 로컬 UE 5.9 Iris 자동 입력으로 구조자 퇴장, 새 모험가의 회신, 재접속, 서버 재기동, 두 필드의 동시 성공과 두 마을의 같은 기록을 확인했다. 사람 초행은 미실시다.
 - [x] 2026-12-22 [순례 성직자의 파티 버프](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자)를 적중 시 부여한다. 신속은 공격·이동속도, 수호는 방어력, 용기는 공격력과 치명타 확률을 높인다. 용기는 대상별 최대 2중첩이다. 분리 UE 5.9 자동화 33건이 성공했다. NullRHI에서 기존 연출 검사는 그리기를 건너뛰었다. 별도 로컬 Iris 전용 서버와 클라이언트 2개에서 서버 직접 부여·선택 해제·만료에 따른 능력치와 양쪽 개인 HUD의 3→2→0개 갱신을 확인했다.
@@ -119,6 +120,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pilgrim-polish-1222 | 순례 성직자 광선·적중·회복·동행·수호의 종 연출 개선 | RPGPilgrimVisuals.{h,cpp}, RPGPlayerSkillComponent.cpp, M_PilgrimLight.uasset, 직업 설계 §4.5와 12절 본인분 | a22f673b 분리 UE 5.9 D3D11 고정 표적 두 시점·자동화 11건. Saved/PFX22/Temp 26,833,320,768 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | gc5-1221 | 광촌 운송로 영속화·채널 동기화·제빵소·장부·회신 | Backend 0019·Freight 및 등록, Private/Gwangchon, GWANGCHON_ADVENTURE_SLICE.md 및 12절 본인분 | e91404f0 분리 UE 5.9·Iris·PG, GC5/Temp 12,314,108,186 B 정리. GC5/Play는 분리 Memory 23955~23960 시연 종료 시 자동 정리. SKM_PlayerBaseB 31591F17·M_PilgrimLight 9857880D 사본 | 구현·검증 완료, 입력·수정 해제. 백엔드 488538ae 게시. main index/ref·UE 및 문서 커밋·푸시 후 origin/main 일치 시 Git 해제 |
 | pb18-motion | PlayerBaseB V18 대검 전사 의상·전투 자세와 장비 교체 동기화 | SKM_PlayerBaseB, RPGGreatSwordPose.cpp, RPGPlayerAppearance.cpp, RPGPlayerWeaponLoadoutComponent.cpp, ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 전투 734프레임·고정 298시점·Iris 실제 적·자동화 8건. V18/Temp/Game/ 등 11,217,865,502 B 정리 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 Git 해제 |
 | pb17-grip | PlayerBaseB V17 대검 양손 그립·관절·신체와 기본 의상 교차 보정 | RPGPlayerAnimInstance, RPGPlayerAppearance, RPGGreatSwordPose 각 .h·.cpp, ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | UE 5.9 분리 D3D11 전투 734프레임 및 고정 자세 298시점 비교. V17/Temp/ 등 8,654,352,074 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. main index/ref·커밋·origin/main 푸시 본인분 순차 예약, 원격 일치 시 Git 해제 |

@@ -2,6 +2,7 @@
 #include "HAL/PlatformTime.h"
 #include "Animation/AnimMontage.h"
 #include "AnimNotify/RPGStreamedNiagara.h"
+#include "Component/Combat/RPGPilgrimVisuals.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "PlayerClass/RPGPlayerClassLoader.h"
@@ -524,6 +525,7 @@ void URPGPlayerSkillComponent::RefreshSkillPresentation()
 		{
 			// Local refinement changes can precede server reconciliation.
 			TSet<FSoftObjectPath> Paths;
+			GatherRPGPilgrimPresentation(Definition->ClassId, Paths);
 			if (IsClassIdentityUnlocked())
 				GatherRPGMontagePresentation(Definition->IdentityEntryMontage, Paths);
 			for (const auto& Binding : Definition->Skills)
