@@ -29,7 +29,8 @@ internal sealed partial class TownChannelPool
     private readonly record struct PeerView(Guid Id, string Name,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Walking);
     private readonly record struct InviteView(Guid Id, string Name, string DungeonId, string Difficulty);
-    private sealed record PartyView(PeerView[] Peers, InviteView[] Invites);
+    private sealed record PartyView(PeerView[] Peers, InviteView[] Invites,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LobbyRevision = 0);
     private static readonly IResult EmptyInbox = Results.Ok(new PartyView([], []));
 
     private readonly ConditionalWeakTable<Reservation, PartySeat> partySeats = new();
@@ -138,25 +139,29 @@ internal sealed partial class TownChannelPool
     }
 
     private IResult PartyList(Worker worker, PartySeat actor, int maximum, bool inboxOnly,
-        Dictionary<Guid, DungeonSession?>? sessions = null)
+        Dictionary<Guid, DungeonSession?> sessions, DungeonSession? party)
     {
         // A sender can rejoin on a different seat before an older invitation
         // expires. Read each sender once and match its current handle below.
-        IEnumerable<Guid> candidates = inboxOnly
-            ? actor.Inbox.Select(i => i.SenderCharacter).Distinct()
-            : worker.Tickets.Keys;
+        var now = clock.GetUtcNow();
+        IEnumerable<Guid> candidates = worker.Tickets.Keys;
+        if (inboxOnly)
+            candidates = actor.Inbox.Select(i => i.SenderCharacter).Distinct();
+        else if (party != null)
+            candidates = CanRecruit(party, actor, maximum, now)
+                ? worker.Tickets.Keys.Except(party.Members.Select(m => m.CharacterId))
+                : [];
         var peers = candidates.Where(key => key != actor.Character)
             .Select(key => FindPartySeat(worker, key)).OfType<PartySeat>()
             .Where(p => p.SteamId != actor.SteamId).ToDictionary(p => p.Id);
         var walkingPeer = inboxOnly ? null : FindWalkingPeer(worker, actor, peers);
-        var now = clock.GetUtcNow();
-        actor.Inbox.RemoveAll(i => !peers.TryGetValue(i.Sender, out var leader)
-            || (sessions != null && sessions.TryGetValue(i.Id, out var session)
-                && !CanRecruit(session, leader, maximum, now, i)));
+        actor.Inbox.RemoveAll(i => sessions.TryGetValue(i.Id, out var session)
+            && (!peers.TryGetValue(i.Sender, out var leader) || !CanRecruit(session, leader, maximum, now, i)));
         return Results.Ok(new PartyView(
             inboxOnly ? [] : peers.Values.Select(p => new PeerView(p.Id, p.Name, p == walkingPeer)).ToArray(),
-            actor.Inbox.Where(i => sessions != null && sessions.ContainsKey(i.Id))
-                .Select(i => new InviteView(i.Id, peers[i.Sender].Name, i.DungeonId, i.Difficulty)).ToArray()));
+            actor.Inbox.Where(i => sessions.ContainsKey(i.Id))
+                .Select(i => new InviteView(i.Id, peers[i.Sender].Name, i.DungeonId, i.Difficulty)).ToArray(),
+            !inboxOnly && party?.LeaderCharacterId == actor.Character ? party.LobbyRevision : 0));
     }
 
     private async Task<IResult> ReadPartyAsync(Guid character, string steamId, IGameRepository repository,
@@ -174,21 +179,20 @@ internal sealed partial class TownChannelPool
                 var now = clock.GetUtcNow();
                 actor.Inbox.RemoveAll(i => i.Expires <= now);
             }
-            if (actor.Inbox.Count == 0)
-                return inboxOnly ? EmptyInbox : PartyList(worker, actor, maximum, inboxOnly);
+            if (inboxOnly && actor.Inbox.Count == 0) return EmptyInbox;
             inbox = actor.Inbox.ToArray();
         }
 
         Dictionary<Guid, DungeonSession?> sessions = [];
-        bool inParty = await repository.GetActiveDungeonSessionForCharacterAsync(
-            character, steamId, clock.GetUtcNow(), ct) != null;
+        var party = await repository.GetActiveDungeonSessionForCharacterAsync(
+            character, steamId, clock.GetUtcNow(), ct);
         foreach (var invitation in inbox)
-            sessions[invitation.Id] = inParty ? null : await repository.GetDungeonSessionAsync(
+            sessions[invitation.Id] = party != null ? null : await repository.GetDungeonSessionAsync(
                 invitation.SessionId, clock.GetUtcNow(), ct);
         lock (gate)
         {
             if (FindPartySeat(worker, character) != actor) return Results.Conflict();
-            return PartyList(worker, actor, maximum, inboxOnly, sessions);
+            return PartyList(worker, actor, maximum, inboxOnly, sessions, party);
         }
     }
 

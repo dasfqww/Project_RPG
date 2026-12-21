@@ -322,7 +322,14 @@ bool URPGDungeonSessionSubsystem::RefreshDungeonSession()
 		return false;
 	}
 
-	const bool bRecheckMembership = !GetDungeonAdmissionBlockReason().IsEmpty();
+	// A join or leave can invalidate the revision saved with a departure.
+	// Only the authenticated owner's snapshot can reconcile a stale request.
+	if (HasUnresolvedDeparture() && !IsDepartureScopeCurrent())
+	{
+		RejectRequest(TEXT("departure_recovery_scope_mismatch"));
+		return false;
+	}
+	const bool bRecheckMembership = HasUnresolvedDeparture() || !GetDungeonAdmissionBlockReason().IsEmpty();
 	if (!BeginOperation(
 		bRecheckMembership ? EPendingOperation::RecheckMembership : EPendingOperation::Refresh,
 		ERPGDungeonClientFlowState::RefreshingSession))

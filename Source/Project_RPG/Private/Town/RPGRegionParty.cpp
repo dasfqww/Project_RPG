@@ -138,7 +138,11 @@ public:
 		if (bRetry)
 		{
 			if (Flow->HasUnresolvedDeparture())
-				Button(LOCTEXT("Retry", "출발 요청 결과 다시 확인"), [this] { return Flow->RetryDeparture(); });
+			{
+				Label(LOCTEXT("Unconfirmed", "출발 결과를 확인하지 못했습니다. 파티원이 바뀌었다면 먼저 명단을 확인하세요."));
+				Button(LOCTEXT("Recheck", "서버에서 현재 파티 확인"), [this] { return Flow->RefreshDungeonSession(); });
+				Button(LOCTEXT("Retry", "같은 출발 요청 다시 확인"), [this] { return Flow->RetryDeparture(); });
+			}
 			else Label(LOCTEXT("Recovery", "출발 기록을 확인할 수 없습니다. 재접속 후 다시 확인하세요."));
 			return;
 		}
@@ -183,7 +187,11 @@ public:
 				Button(LOCTEXT("Leave", "파티 탈퇴"), [this] { return Flow->LeaveDungeonSession(); });
 			if (!bBlocked && Flow->CanSetDeparture(false))
 			{
-				Button(LOCTEXT("Depart", "던전 출발 요청"), [this] { return Flow->SetDeparture(false); });
+				const auto Profile = RPGOnlineLobbyDevelopmentProfile::Resolve(FCommandLine::Get(), URPGOnlineLobbyWidget::IsDevelopmentUIEnabled());
+				if (Session.Members.Num() < Profile.MinimumPartySize)
+					Label(FText::Format(LOCTEXT("Recruit", "출발하려면 {0}명 이상이 필요합니다. 동료가 합류하면 파티 상태를 새로고침하세요."), Profile.MinimumPartySize));
+				else
+					Button(LOCTEXT("Depart", "던전 출발 요청"), [this] { return Flow->SetDeparture(false); });
 				ShowList(false);
 			}
 			if (Flow->CanSetDeparture(true))
@@ -288,11 +296,16 @@ private:
 			Notice = LOCTEXT("Sent", "초대를 보냈습니다. 동료가 지역 메뉴에서 수락할 수 있습니다.");
 			return;
 		}
-		auto Read = [&Json](const TCHAR* Field, TMap<FString, FText>& List, bool bInvitation)
+		auto Read = [this, &Json](const TCHAR* Field, TMap<FString, FText>& List, bool bInvitation)
 		{
-			List.Reset();
+			TMap<FString, FText> Updated;
 			const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
-			if (!Json->TryGetArrayField(Field, Values)) return;
+			if (!Json->TryGetArrayField(Field, Values))
+			{
+				bDirty |= !List.IsEmpty();
+				List.Reset();
+				return;
+			}
 			for (const auto& Value : *Values)
 			{
 				const TSharedPtr<FJsonObject>* Row = nullptr;
@@ -313,14 +326,33 @@ private:
 							!(*Row)->TryGetStringField(TEXT("difficulty"), Difficulty)) continue;
 						LabelText = FText::Format(LOCTEXT("Proposal", "{0}\n{1}"), LabelText, Destination(Dungeon, Difficulty));
 					}
-					List.Add(Id, LabelText);
+					Updated.Add(Id, MoveTemp(LabelText));
 				}
 			}
+			if (Updated.Num() == List.Num())
+			{
+				bool bSame = true;
+				for (const auto& Pair : Updated)
+				{
+					const FText* PreviousLabel = List.Find(Pair.Key);
+					if (!PreviousLabel || !PreviousLabel->EqualTo(Pair.Value)) { bSame = false; break; }
+				}
+				if (bSame) return;
+			}
+			List = MoveTemp(Updated);
+			bDirty = true;
 		};
-		const bool bHadInvites = !Invites.IsEmpty();
-		if (!bInbox) Read(TEXT("peers"), Peers, false);
+		if (!bInbox)
+		{
+			Read(TEXT("peers"), Peers, false);
+			// A roster hint can only trigger a read. Never use it to approve departure.
+			int64 Revision = 0;
+			const auto Session = Flow->GetCurrentDungeonSession();
+			if (Session.State == TEXT("Waiting") && Session.LeaderCharacterId == Flow->GetSelectedCharacterId()
+				&& Json->TryGetNumberField(TEXT("lobbyRevision"), Revision) && Revision > Session.LobbyRevision)
+				Flow->RefreshDungeonSession();
+		}
 		Read(TEXT("invites"), Invites, true);
-		bDirty |= !bInbox || bHadInvites || !Invites.IsEmpty();
 	}
 
 	TWeakObjectPtr<APlayerController> Controller;

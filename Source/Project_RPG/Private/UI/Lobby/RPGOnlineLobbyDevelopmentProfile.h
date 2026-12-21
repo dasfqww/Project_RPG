@@ -16,6 +16,7 @@ struct FSelection
 	bool bFirstBossOnly = false;
 	bool bAllowPartyHard = false;
 	bool bIntro3Duo = false;
+	int32 MinimumPartySize = 1;
 	FString EntryDungeonId(int32 Milestones) const
 	{
 		return bTraining && Error.IsEmpty() ? (bIntro3 && (Milestones & 4) != 0 ? TEXT("Progression.Intro3") : bIntro2 && (Milestones & 2) != 0 ? TEXT("Progression.Intro2") : bIntro1 && (Milestones & 1) != 0

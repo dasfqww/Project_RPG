@@ -25,6 +25,7 @@ RPGOnlineLobbyDevelopmentProfile::FSelection RPGOnlineLobbyDevelopmentProfile::R
 		// entry would try to depart before the other member joins.
 		FSelection Selection;
 		Selection.bIntro3Duo = true;
+		Selection.MinimumPartySize = 2;
 		return Selection;
 	}
 	const bool bCoop = Name.Equals(TEXT("FirstBossCoop"), ESearchCase::CaseSensitive);
@@ -34,6 +35,7 @@ RPGOnlineLobbyDevelopmentProfile::FSelection RPGOnlineLobbyDevelopmentProfile::R
 		FSelection Selection;
 		Selection.bFirstBossOnly = true;
 		Selection.bAllowPartyHard = bCoop;
+		Selection.MinimumPartySize = Name == TEXT("FirstBossParty") ? 3 : 2;
 		return Selection;
 	}
 	if (Name.Equals(TEXT("Intro1"), ESearchCase::CaseSensitive)) return {true, {}, true};
