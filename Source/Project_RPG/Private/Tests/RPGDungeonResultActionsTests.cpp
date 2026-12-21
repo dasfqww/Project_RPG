@@ -50,11 +50,11 @@ bool FRPGDungeonResultActionsTest::RunTest(const FString& Parameters)
 	}
 	Session.State = TEXT("Cleared");
 	const auto Ready = Present();
-	TestTrue(TEXT("Partial-stack overflow displays inventory quantity"), Ready.RewardSummary.ToString().Contains(TEXT("Inventory 2")));
-	TestTrue(TEXT("Partial-stack overflow displays mail quantity"), Ready.RewardSummary.ToString().Contains(TEXT("Mail 2")));
+	TestTrue(TEXT("Partial-stack overflow displays inventory quantity"), Ready.RewardSummary.ToString().Contains(TEXT("가방 2개")));
+	TestTrue(TEXT("Partial-stack overflow displays mail quantity"), Ready.RewardSummary.ToString().Contains(TEXT("우편 2개")));
 	Notice.InventoryQuantity = 0;
 	Notice.MailQuantity = 4;
-	TestTrue(TEXT("Full-inventory overflow displays all mail units"), Present().RewardSummary.ToString().Contains(TEXT("Mail 4")));
+	TestTrue(TEXT("Full-inventory overflow displays all mail units"), Present().RewardSummary.ToString().Contains(TEXT("우편 4개")));
 	Notice.DungeonSessionId = TEXT("old-session");
 	TestTrue(TEXT("A previous dungeon reward notice is never displayed"), Present().RewardSummary.IsEmpty());
 	Notice.DungeonSessionId = TEXT("OWN-SESSION");
@@ -76,7 +76,8 @@ bool FRPGDungeonResultActionsTest::RunTest(const FString& Parameters)
 	const auto FailedRequest = Present(ERPGDungeonClientFlowState::Error, false, TEXT("refresh_dungeon_session_failed"));
 	TestTrue(TEXT("A request failure keeps a terminal session retryable"), FailedRequest.bCanReturn);
 	TestTrue(TEXT("A request failure keeps manual refresh available"), FailedRequest.bCanRefresh);
-	TestTrue(TEXT("A stable request error code is visible"), FailedRequest.Status.ToString().Contains(TEXT("refresh_dungeon_session_failed")));
+	TestTrue(TEXT("A request failure offers recovery"), FailedRequest.Status.ToString().Contains(TEXT("다시 확인")));
+	TestFalse(TEXT("Internal request codes stay out of the UI"), FailedRequest.Status.ToString().Contains(TEXT("refresh_dungeon_session_failed")));
 	Session.State = TEXT("SettlementPending");
 	const auto Expired = Present(ERPGDungeonClientFlowState::InSession, false, FString(), true);
 	TestFalse(TEXT("Polling expiry never treats settlement as completed"), Expired.bCanReturn);
@@ -211,8 +212,8 @@ bool FRPGDungeonDefeatActionsTest::RunTest(const FString&)
 	TestTrue(TEXT("Admitted defeat permits party retry"), Ready.bCanRetry);
 	TestTrue(TEXT("Defeat permits explicit session-retaining escape without an HTTP error"), Ready.bCanDisconnect);
 	TestFalse(TEXT("Defeat never authorizes normal settled return"), Ready.bCanReturn);
-	TestTrue(TEXT("Defeat describes membership retention"), Ready.Status.ToString().Contains(TEXT("not abandonment")));
-	TestFalse(TEXT("Defeat is not waiting for rewards"), Ready.Status.ToString().Contains(TEXT("reward settlement")));
+	TestTrue(TEXT("Defeat describes membership retention"), Ready.Status.ToString().Contains(TEXT("포기하지 않습니다")));
+	TestFalse(TEXT("Defeat is not waiting for rewards"), Ready.Status.ToString().Contains(TEXT("보상 저장 확인 중")));
 	for (const auto Busy : { Present(true, true), Present(true, false, true),
 		Present(true, false, false, true, true, ERPGDungeonClientFlowState::ReturningToLobby) })
 	{
@@ -272,7 +273,7 @@ bool FRPGDungeonResultAuthenticationTest::RunTest(const FString&)
 		TestFalse(TEXT("In-flight HTTP keeps the result action locked"), View(false, false, true).bCanDisconnect);
 		TestFalse(TEXT("Foreign account cannot use the result escape action"), View(false, false, false, false).bCanDisconnect);
 		TestFalse(TEXT("Already delivered owner notice remains visible"), View().RewardSummary.IsEmpty());
-		TestTrue(TEXT("Expiry has an actionable authentication message"), View().Status.ToString().Contains(TEXT("Authentication expired")));
+		TestTrue(TEXT("Expiry has an actionable authentication message"), View().Status.ToString().Contains(TEXT("인증이 만료")));
 		TestFalse(TEXT("Login blocks duplicate authentication"), View(false, true).bCanAuthenticate);
 		TestFalse(TEXT("Login blocks return"), View(true, true).bCanReturn);
 		TestFalse(TEXT("Login blocks refresh"), View(true, true).bCanRefresh);

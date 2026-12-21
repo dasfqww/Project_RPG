@@ -37,7 +37,7 @@ FRPGDungeonResultActionsPresentation URPGDungeonResultActionsWidget::BuildPresen
 			{ return Member.CharacterId.Equals(SelectedCharacterId, ESearchCase::CaseSensitive); });
 	if (!View.bSessionMatches)
 	{
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Unavailable", "Dungeon session is not ready.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Unavailable", "던전 입장 정보를 기다리고 있습니다.");
 		return View;
 	}
 	const bool bReturning = FlowState == ERPGDungeonClientFlowState::ReturningToLobby;
@@ -56,33 +56,32 @@ FRPGDungeonResultActionsPresentation URPGDungeonResultActionsWidget::BuildPresen
 		&& Notice.InventoryQuantity >= 0 && Notice.MailQuantity >= 0)
 	{
 		View.RewardSummary = FText::Format(NSLOCTEXT("RPGDungeonResult", "Rewards",
-			"Rewards delivered: Inventory {0}, Mail {1}"),
+			"던전 보상 수령   ·   가방 {0}개   /   우편 {1}개"),
 			FText::AsNumber(Notice.InventoryQuantity), FText::AsNumber(Notice.MailQuantity));
 	}
 	if (bReturning)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Returning", "Returning to the lobby...");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Returning", "로비로 돌아가는 중…");
 	else if (bAuthenticationRequest)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Authenticating", "Signing in again with the same account...");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Authenticating", "같은 계정으로 다시 로그인하는 중…");
 	else if (bRequestInFlight)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Checking", "Checking dungeon status...");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Checking", "던전 상태 확인 중…");
 	else if (bRetryRequest)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Retrying", "Requesting a party retry from the server...");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Retrying", "파티 재도전 요청 중…");
 	else if (!bBackendAuthenticated)
-		View.Status = FText::Format(NSLOCTEXT("RPGDungeonResult", "AuthenticationRequired",
-			"Authentication expired. Sign in again with the same Steam account, then recheck dungeon completion. {0}"), FText::FromString(ErrorCode));
+		View.Status = NSLOCTEXT("RPGDungeonResult", "AuthenticationRequired",
+			"인증이 만료되었습니다. 같은 Steam 계정으로 다시 로그인한 뒤 던전 완료를 확인하세요.");
 	else if (!ErrorCode.IsEmpty())
-		View.Status = FText::Format(NSLOCTEXT("RPGDungeonResult", "FailedRequest",
-			"Unable to complete the request. Refresh or try again. ({0})"), FText::FromString(ErrorCode));
+		View.Status = NSLOCTEXT("RPGDungeonResult", "FailedRequest", "던전 상태를 확인할 수 없습니다. 다시 확인을 눌러 주세요.");
 	else if (bCleared)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Saved", "Rewards saved. You can return to the lobby.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Saved", "정산 저장 완료   ·   로비로 돌아갈 수 있습니다.");
 	else if (bFailed)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Ended", "Dungeon ended. You can return to the lobby.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Ended", "던전 종료   ·   로비로 돌아갈 수 있습니다.");
 	else if (bDefeatedResult && !bTerminal)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Defeated", "Battle lost. Retry with the party, or disconnect to the lobby while retaining membership. Disconnecting is not abandonment.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Defeated", "전투에서 패배했습니다. 파티와 재도전하거나 참가를 유지하고 로비로 이동하세요. 연결을 끊어도 던전을 포기하지 않습니다.");
 	else if (bPollingExpired)
-		View.Status = NSLOCTEXT("RPGDungeonResult", "PendingTimeout", "Rewards are still pending. Refresh to check again.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "PendingTimeout", "아직 보상을 정산하고 있습니다. 다시 확인을 눌러 주세요.");
 	else
-		View.Status = NSLOCTEXT("RPGDungeonResult", "Pending", "Waiting for dungeon completion and reward settlement...");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "Pending", "던전 완료 및 보상 저장 확인 중…");
 	return View;
 }
 
@@ -117,10 +116,10 @@ TSharedRef<SWidget> URPGDungeonResultActionsWidget::RebuildWidget()
 		UCanvasPanelSlot* CanvasSlot = Canvas->AddChildToCanvas(Size);
 		CanvasSlot->SetAnchors(FAnchors(.5f, 1.f));
 		CanvasSlot->SetAlignment(FVector2D(.5f, 1.f));
-		CanvasSlot->SetPosition(FVector2D(0.f, -24.f));
+		CanvasSlot->SetPosition(FVector2D(0.f, bGameplayAbandonment ? -24.f : -288.f));
 		CanvasSlot->SetAutoSize(true);
 		UBorder* Border = WidgetTree->ConstructWidget<UBorder>();
-		Border->SetBrushColor(FLinearColor(0.04f, 0.055f, 0.075f, 0.98f));
+		Border->SetBrushColor(FLinearColor(.035f, .026f, .021f, .96f));
 		Border->SetPadding(FMargin(16.f));
 		Size->SetContent(Border);
 		UVerticalBox* Rows = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -130,6 +129,7 @@ TSharedRef<SWidget> URPGDungeonResultActionsWidget::RebuildWidget()
 		Rows->AddChildToVerticalBox(StatusText);
 		RewardText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RewardSummary"));
 		RewardText->SetAutoWrapText(true);
+		RewardText->SetColorAndOpacity(FLinearColor(.52f,.92f,.86f));
 		Rows->AddChildToVerticalBox(RewardText);
 		UHorizontalBox* Actions = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Rows->AddChildToVerticalBox(Actions);
@@ -138,13 +138,14 @@ TSharedRef<SWidget> URPGDungeonResultActionsWidget::RebuildWidget()
 			UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
 			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
 			Label->SetText(Text);
+			Button->SetBackgroundColor(FLinearColor(.26f,.16f,.08f));
 			Button->SetContent(Label);
 			Row->AddChildToHorizontalBox(Button)->SetPadding(FMargin(8.f));
 			return Button;
 		};
-		RetryButton = AddAction(Actions, TEXT("RetryBattleButton"), NSLOCTEXT("RPGDungeonResult", "Retry", "Retry battle (party)"));
-		ReturnButton = AddAction(Actions, TEXT("ReturnToLobbyButton"), NSLOCTEXT("RPGDungeonResult", "Return", "Return to lobby"));
-		RefreshButton = AddAction(Actions, TEXT("RefreshDungeonButton"), NSLOCTEXT("RPGDungeonResult", "Refresh", "Refresh"));
+		RetryButton = AddAction(Actions, TEXT("RetryBattleButton"), NSLOCTEXT("RPGDungeonResult", "Retry", "파티 재도전"));
+		ReturnButton = AddAction(Actions, TEXT("ReturnToLobbyButton"), NSLOCTEXT("RPGDungeonResult", "Return", "로비로 돌아가기"));
+		RefreshButton = AddAction(Actions, TEXT("RefreshDungeonButton"), NSLOCTEXT("RPGDungeonResult", "Refresh", "다시 확인"));
 		UHorizontalBox* AbandonActions = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Rows->AddChildToVerticalBox(AbandonActions);
 		AbandonButton = AddAction(AbandonActions, TEXT("AbandonDungeonFromResultButton"),
@@ -165,12 +166,12 @@ TSharedRef<SWidget> URPGDungeonResultActionsWidget::RebuildWidget()
 		UHorizontalBox* RecoveryActions = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Rows->AddChildToVerticalBox(RecoveryActions);
 		DisconnectButton = AddAction(RecoveryActions, TEXT("DisconnectToLobbyButton"),
-			NSLOCTEXT("RPGDungeonResult", "Disconnect", "Disconnect to lobby (session retained; rewards not yet confirmed)"));
+			NSLOCTEXT("RPGDungeonResult", "Disconnect", "로비로 이동 (참가 유지 · 보상 미확정)"));
 		UHorizontalBox* LoginActions = WidgetTree->ConstructWidget<UHorizontalBox>();
 		Rows->AddChildToVerticalBox(LoginActions);
-		LoginSteamButton = AddAction(LoginActions, TEXT("ResultLoginSteamButton"), NSLOCTEXT("RPGDungeonResult", "LoginSteam", "Sign in again with Steam"));
+		LoginSteamButton = AddAction(LoginActions, TEXT("ResultLoginSteamButton"), NSLOCTEXT("RPGDungeonResult", "LoginSteam", "Steam 다시 로그인"));
 		if (URPGOnlineLobbyWidget::IsDevelopmentUIEnabled())
-			LoginDevelopmentButton = AddAction(LoginActions, TEXT("ResultLoginDevelopmentButton"), NSLOCTEXT("RPGDungeonResult", "LoginDevelopment", "Development re-login (not Steam)"));
+			LoginDevelopmentButton = AddAction(LoginActions, TEXT("ResultLoginDevelopmentButton"), NSLOCTEXT("RPGDungeonResult", "LoginDevelopment", "개발 계정 다시 로그인"));
 	}
 	return Super::RebuildWidget();
 }
@@ -289,7 +290,7 @@ FRPGDungeonResultActionsPresentation URPGDungeonResultActionsWidget::CurrentPres
 		View.Status = NSLOCTEXT("RPGDungeonResult", "ConfirmingAbandon", "아직 포기 요청을 보내지 않았습니다. 아래 내용을 확인하거나 취소하세요.");
 	}
 	if (View.bCanRetry && AuthenticationError.IsEmpty() && Controller && !Controller->GetBossBattleRestartErrorCode().IsEmpty())
-		View.Status = NSLOCTEXT("RPGDungeonResult", "RetryUnavailable", "Retry was not confirmed. Recheck the dungeon status or try again.");
+		View.Status = NSLOCTEXT("RPGDungeonResult", "RetryUnavailable", "재도전을 확인할 수 없습니다. 던전 상태를 다시 확인하세요.");
 	return View;
 }
 
