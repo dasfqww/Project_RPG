@@ -25,7 +25,7 @@ void URPGPlayerAnimInstance::NativePostEvaluateAnimation()
 	{
 		if (auto* Appearance = OwningPlayerCharacter->FindComponentByClass<URPGPlayerAppearance>())
 		{
-			Appearance->UpdateSwordGrip(GetDeltaSeconds(), bUseArmedLocomotion && !RidingFrame.bHasAnchor);
+			Appearance->UpdateWeaponGrip(GetDeltaSeconds(), bUseArmedLocomotion && !RidingFrame.bHasAnchor);
 		}
 	}
 }

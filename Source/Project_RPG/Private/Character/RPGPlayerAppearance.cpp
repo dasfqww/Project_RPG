@@ -1,5 +1,6 @@
 #include "Character/RPGPlayerAppearance.h"
 #include "Character/RPGGreatSwordPose.h"
+#include "Character/RPGStaffPose.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -78,7 +79,7 @@ void URPGPlayerAppearance::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
     DOREPLIFETIME(URPGPlayerAppearance, Face);
-    DOREPLIFETIME(URPGPlayerAppearance, bWarriorBuild);
+    DOREPLIFETIME(URPGPlayerAppearance, Style);
 }
 
 USkeletalMeshComponent* URPGPlayerAppearance::Body() const
@@ -90,7 +91,7 @@ USkeletalMeshComponent* URPGPlayerAppearance::Body() const
 void URPGPlayerAppearance::BeginPlay()
 {
     Super::BeginPlay();
-    // Skill records are owner-only. Peers only need the resulting body shape.
+    // Skill records are owner-only. Publish just the resulting appearance.
     if (GetOwner()->HasAuthority())
     {
         if (auto* Skills = GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>())
@@ -123,16 +124,18 @@ void URPGPlayerAppearance::HandleProgressionChanged(FGameplayTag SkillTag)
     if (SkillTag.IsValid()) return; // Only whole-record changes affect the class.
     const auto* Skills = GetOwner()->FindComponentByClass<URPGPlayerSkillComponent>();
     const auto* Definition = Skills ? Skills->GetPlayerClassDefinition() : nullptr;
-    const bool bWarrior = Definition && Definition->ClassId == TEXT("GreatSwordWarrior");
-    if (bWarriorBuild == bWarrior) return;
-    bWarriorBuild = bWarrior;
+    ERPGPlayerStyle Next = ERPGPlayerStyle::Default;
+    if (Definition && Definition->ClassId == TEXT("GreatSwordWarrior")) Next = ERPGPlayerStyle::GreatSwordWarrior;
+    if (Definition && Definition->ClassId == TEXT("PilgrimCleric")) Next = ERPGPlayerStyle::PilgrimCleric;
+    if (Style == Next) return;
+    Style = Next;
     RefreshBuild();
     GetOwner()->ForceNetUpdate();
 }
 
-void URPGPlayerAppearance::UpdateSwordGrip(float DeltaSeconds, bool bArmed)
+void URPGPlayerAppearance::UpdateWeaponGrip(float DeltaSeconds, bool bArmed)
 {
-    if (!bArmed || !bWarriorBuild)
+    if (!bArmed || Style == ERPGPlayerStyle::Default)
     {
         GripWeight = 0.f;
         return;
@@ -142,19 +145,41 @@ void URPGPlayerAppearance::UpdateSwordGrip(float DeltaSeconds, bool bArmed)
     auto* Loadout = GetOwner()->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
     const auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
     const auto* Component = IsValid(Weapon) ? Weapon->GetWeaponMesh() : nullptr;
-    const UStaticMesh* Sword = Component ? Component->GetStaticMesh() : nullptr;
+    const UStaticMesh* Model = Component ? Component->GetStaticMesh() : nullptr;
     // Use the same Manny transforms on the authority and the visible body.
-    // The grip was fitted to the original LongSword and its drawn socket.
     if (!Mesh || !Mesh->GetSkeletalMeshAsset() || Mesh->IsSimulatingPhysics() ||
         (!HasFaceControls() && Mesh->GetSkeletalMeshAsset()->GetFName() != TEXT("SKM_PlayerManny")) ||
-        !Sword || Sword->GetFName() != TEXT("LongSword") || Component->GetAttachParent() != Mesh ||
-        Component->GetAttachSocketName() != TEXT("WeaponHandSocket"))
+        !Model || Component->GetAttachParent() != Mesh)
     {
         GripWeight = 0.f;
         return;
     }
 
     const bool bHolding = Loadout->GetCarryState() == ERPGWeaponCarryState::Drawn;
+    if (UsesPilgrimGrip())
+    {
+        if (RPGStaffPose::Matches(*Weapon) && Component->GetAttachSocketName() == TEXT("hand_r"))
+        {
+            // The staff is in hand throughout both carry montages.
+            const UAnimInstance* Anim = Mesh->GetAnimInstance();
+            const bool bDrawing = Loadout->GetCarryState() == ERPGWeaponCarryState::Drawing;
+            float ReachBack = bHolding || bDrawing ? 0.f : 1.f;
+            if (const UAnimMontage* Carry = !bHolding && Anim ? Anim->GetCurrentActiveMontage() : nullptr)
+            {
+                const float Progress = FMath::SmoothStep(0.f, .75f * Carry->GetPlayLength(), Anim->Montage_GetPosition(Carry));
+                ReachBack = bDrawing ? 1.f - Progress : Progress;
+            }
+            const float Tuck = Anim ? Anim->CalcSlotMontageLocalWeight(TEXT("FullBodySlot")) : 0.f;
+            RPGStaffPose::Apply(Mesh->GetSkeletalMeshAsset()->GetRefSkeleton(),
+                Mesh->GetEditableComponentSpaceTransforms(), ReachBack, Tuck);
+        }
+        return;
+    }
+    if (Model->GetFName() != TEXT("LongSword") || Component->GetAttachSocketName() != TEXT("WeaponHandSocket"))
+    {
+        GripWeight = 0.f;
+        return;
+    }
     GripWeight = FMath::FInterpConstantTo(GripWeight, bHolding ? 1.f : 0.f, DeltaSeconds, 6.f);
     RPGGreatSwordPose::Apply(Mesh->GetSkeletalMeshAsset()->GetRefSkeleton(),
         Mesh->GetEditableComponentSpaceTransforms(), FMath::SmoothStep(0.f, 1.f, GripWeight));
@@ -163,7 +188,19 @@ void URPGPlayerAppearance::UpdateSwordGrip(float DeltaSeconds, bool bArmed)
 
 void URPGPlayerAppearance::RefreshBuild()
 {
-    if (HasFaceControls()) Body()->SetMorphTarget(TEXT("Body_Warrior"), bWarriorBuild ? 1.f : 0.f);
+    GripWeight = 0.f;
+    if (HasFaceControls()) Body()->SetMorphTarget(TEXT("Body_Warrior"), Style == ERPGPlayerStyle::GreatSwordWarrior ? 1.f : 0.f);
+
+    // Equipment and class restoration can arrive in either order. Refit an
+    // already drawn staff on class changes, including a rollback to default.
+    auto* Loadout = GetOwner()->FindComponentByClass<URPGPlayerWeaponLoadoutComponent>();
+    auto* Weapon = Loadout ? Loadout->GetPresentationWeapon() : nullptr;
+    auto* Mesh = Body();
+    if (Mesh && IsValid(Weapon) && RPGStaffPose::Matches(*Weapon) &&
+        Loadout->GetCarryState() != ERPGWeaponCarryState::Stowed && Weapon->GetWeaponMesh()->GetAttachParent() == Mesh)
+    {
+        Weapon->ApplyCarryAttachment(*Mesh, true);
+    }
 }
 
 void URPGPlayerAppearance::InstallBody()

@@ -3,6 +3,8 @@
 
 #include "Item/Weapon/RPGPlayerWeapon.h"
 #include "Animation/RPGWeaponActionProfile.h"
+#include "Character/RPGPlayerAppearance.h"
+#include "Character/RPGStaffPose.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Misc/PackageName.h"
 
@@ -19,7 +21,12 @@ TArray<FGameplayAbilitySpecHandle> ARPGPlayerWeapon::GetGrantedAbilitySpecHandle
 void ARPGPlayerWeapon::ApplyCarryAttachment(USkeletalMeshComponent& Mesh, bool bDrawn)
 {
 	const FName Socket = bDrawn ? DrawnPresentationSocket : StowedPresentationSocket;
-	const FTransform& Offset = bDrawn ? DrawnPresentationOffset : StowedPresentationOffset;
+	FTransform Offset = bDrawn ? DrawnPresentationOffset : StowedPresentationOffset;
+	if (bDrawn && Mesh.GetOwner() && RPGStaffPose::Matches(*this))
+	{
+		const auto* Appearance = Mesh.GetOwner()->FindComponentByClass<URPGPlayerAppearance>();
+		if (Appearance && Appearance->UsesPilgrimGrip()) Offset = RPGStaffPose::HandOffset();
+	}
 	if (Mesh.DoesSocketExist(Socket)
 		&& AttachToComponent(&Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket))
 	{

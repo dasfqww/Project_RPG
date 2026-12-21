@@ -8,7 +8,15 @@
 class USkeletalMesh;
 class USkeletalMeshComponent;
 
-/** The server publishes the class silhouette and the player's selected face. */
+UENUM()
+enum class ERPGPlayerStyle : uint8
+{
+    Default,
+    GreatSwordWarrior,
+    PilgrimCleric
+};
+
+/** Peers need the silhouette and grip, even when they don't own the class record. */
 UCLASS()
 class URPGPlayerAppearance final : public UActorComponent
 {
@@ -23,7 +31,8 @@ public:
     void SelectFace(uint8 Index);
     uint8 GetFace() const { return Face; }
     bool HasFaceControls() const;
-    void UpdateSwordGrip(float DeltaSeconds, bool bArmed);
+    bool UsesPilgrimGrip() const { return Style == ERPGPlayerStyle::PilgrimCleric; }
+    void UpdateWeaponGrip(float DeltaSeconds, bool bArmed);
     bool bPreviewFace = false;
     static bool ApplyFace(USkeletalMeshComponent& Mesh, uint8 Index);
     static constexpr int32 FaceCount = 4;
@@ -36,7 +45,7 @@ private:
     uint8 Face = 1; // A, B (neutral), C, D
 
     UPROPERTY(ReplicatedUsing=RefreshBuild)
-    bool bWarriorBuild = false;
+    ERPGPlayerStyle Style = ERPGPlayerStyle::Default;
     float GripWeight = 0.f;
 
     UFUNCTION()
