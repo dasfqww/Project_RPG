@@ -17,6 +17,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "RPGGameplayTags.h"
+#include "Town/RPGTownCharacterComponent.h"
 #include "Component/UI/RPGInteractionProgressComponent.h"
 #include "Riding/RPGRidingTimedInteractionLease.h"
 #include "Riding/RPGRidingComponent.h"
@@ -71,6 +72,7 @@ void AGwangchonTask::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
     DOREPLIFETIME(ThisClass, Slot);
     DOREPLIFETIME(ThisClass, Wick);
     DOREPLIFETIME(ThisClass, Attempt);
+    DOREPLIFETIME(ThisClass, Invite);
 }
 
 bool AGwangchonTask::CanOfferInteraction() const
@@ -111,7 +113,7 @@ void AGwangchonTask::ServerWork_Implementation(APawn* Pawn, FGuid Expected)
     Worker = Pawn;
     FinishAt = GetWorld()->GetTimeSeconds() + 2;
     if (Slot < 2) Cart->StartWork();
-    ClientWork(Pawn, 2, false);
+    ClientWork(Pawn, 2, false, false);
 }
 
 void AGwangchonTask::UpdateWork()
@@ -124,17 +126,28 @@ void AGwangchonTask::UpdateWork()
         R->GetRidingState().Key.StateRevision == FootRevision && !FRPGRidingTimedInteractionLease::HasPending(P) &&
         CanApproveRidingTimedInteraction(PC) && !RPGCombatControl::IsActionBlocked(P);
     if (Valid && GetWorld()->GetTimeSeconds() < FinishAt) return;
+    const bool Hit = bInterrupted;
     bWorking = bInterrupted = false;
     Worker.Reset();
-    if (PC) ClientWork(P, 0, Valid);
+    if (PC) ClientWork(P, 0, Valid, Hit);
     if (Valid) Cart->FinishWork(*this);
     else UE_LOG(LogTemp, Display, TEXT("Freight cancelled slot=%d"), Slot);
 }
 
-void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Completed)
+void AGwangchonTask::ClientWork_Implementation(APawn* P, float Seconds, bool Completed, bool Hit)
 {
     auto* PC = Cast<APlayerController>(GetOwner());
     if (!PC || !P || PC->GetPawn() != P) return;
+    LocalStart = GetWorld()->GetTimeSeconds();
+    LocalDuration = Seconds;
+    if (Seconds > 0) WorkingLabel = Prompt();
+    if (IsValid(Cart))
+    {
+        Cart->NoticeUntil = Seconds > 0 ? 0 : LocalStart + 1.65f;
+        Cart->bNoticeSuccess = Completed;
+        Cart->WorkNotice = Completed ? WorkingLabel + TEXT(" 완료") :
+            Hit ? TEXT("피격으로 중단  ·  짐승을 떼어 내세요") : TEXT("작업 중단  ·  남은 짐을 확인하세요");
+    }
     auto* Progress = PC->FindComponentByClass<URPGInteractionProgressComponent>();
     if (!Progress) return;
     if (Seconds > 0) Progress->BeginInteraction(P, this, FText::FromString(Prompt()), Seconds);
@@ -191,6 +204,7 @@ void AGwangchonCart::BeginPlay()
     }
     if (GetNetMode() != NM_DedicatedServer)
     {
+        SetActorTickInterval(0.f);
         DressBank();
         AHUD::OnHUDPostRender.AddUObject(this, &ThisClass::Draw);
     }
@@ -199,6 +213,7 @@ void AGwangchonCart::BeginPlay()
 void AGwangchonCart::EndPlay(EEndPlayReason::Type Reason)
 {
     AHUD::OnHUDPostRender.RemoveAll(this);
+    RestoreWagon();
     if (HasAuthority() && !GetWorld()->bIsTearingDown) Cleanup();
     Super::EndPlay(Reason);
 }
@@ -209,7 +224,8 @@ void AGwangchonCart::Cleanup()
     // this connection and invalidate their attempt tokens instead of dangling focus.
     for (auto& T : Tasks) if (T.IsValid())
     {
-        if (T->bWorking) T->ClientWork(T->Worker.Get(), 0, false);
+        if (T->bWorking) T->ClientWork(T->Worker.Get(), 0, false, false);
+        T->ResetInvite();
         T->Worker.Reset();
         T->bWorking = T->bInterrupted = false;
         T->Key = FGuid::NewGuid();
@@ -238,6 +254,7 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
         State.Secured = State.Wave = 0;
         State.Helpers.Reset();
         State.Names.Reset();
+        State.Actions.Reset();
     }
     switch (Phase)
     {
@@ -260,7 +277,20 @@ void AGwangchonCart::SetPhase(ECartPhase Phase, float At)
         SpawnWave();
         break;
     case ECartPhase::Delayed: State.Until = FMath::Min(At + 60, HardStop); break;
-    case ECartPhase::Restored: State.Until = At + 900; break;
+    case ECartPhase::Restored:
+        State.Until = At + 900;
+        if (GetNetMode() == NM_DedicatedServer && State.Helpers.Num() > 1)
+        {
+            for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+            {
+                auto* PC = It->Get();
+                auto* PS = PC ? PC->GetPlayerState<APlayerState>() : nullptr;
+                if (PS && State.Helpers.Contains(PS->GetPlayerId())) OfferTask(PC, 0);
+            }
+            for (auto& T : Tasks) if (T.IsValid() && HelperId(*T) != INDEX_NONE)
+                T->SetPeer(ECartPair::Free, INDEX_NONE);
+        }
+        break;
     }
     UE_LOG(LogTemp, Display, TEXT("Freight phase=%d attempt=%d until=%.1f participants=%d"), int(Phase), State.Attempt, State.Until, State.Helpers.Num());
     ForceNetUpdate();
@@ -288,9 +318,10 @@ void AGwangchonCart::Preview(FString Command)
 void AGwangchonCart::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (HasAuthority())
+    if (HasAuthority() && GetWorld()->GetTimeSeconds() >= NextAuthorityUpdate)
     {
         const float Time = Now();
+        if (GetNetMode() != NM_DedicatedServer) NextAuthorityUpdate = GetWorld()->GetTimeSeconds() + .1f;
 
         if ((State.Phase == ECartPhase::Danger || State.Phase == ECartPhase::Delayed) && Time >= HardStop)
             SetPhase(ECartPhase::Normal, HardStop);
@@ -305,6 +336,7 @@ void AGwangchonCart::Tick(float DeltaSeconds)
             }
         }
         UpdatePlayers();
+        if (State.Phase == ECartPhase::Restored) UpdateInvites();
         for (auto& Task : Tasks) if (Task.IsValid()) Task->UpdateWork();
         if (State.Phase == ECartPhase::Danger) UpdatePack();
     }
@@ -317,6 +349,28 @@ bool AGwangchonCart::Available(const AGwangchonTask& Task) const
     if (Task.Slot == 3) return State.Phase == ECartPhase::Restored && Task.Wick == 2 && Now() < State.Until;
     return State.Phase == ECartPhase::Danger && State.Attempt == Task.Attempt &&
         Task.Slot < 2 && !(State.Secured & (1 << Task.Slot)) && (!HasAuthority() || Now() < State.Until);
+}
+
+bool AGwangchonCart::CanShareMercy(ARPGPlayer& Caster, ARPGPlayer& Ally, const AActor* Hit)
+{
+    if (!Hit || Caster.GetNetMode() != NM_DedicatedServer || &Caster == &Ally ||
+        !Living(&Caster) || !Living(&Ally)) return false;
+
+    // Channel seats do not confer dungeon membership. Keep the exception local
+    // to the active fight, after the skill's normal checks for allies and cover.
+    for (ARPGPlayer* Player : { &Caster, &Ally })
+    {
+        auto* PC = Cast<APlayerController>(Player->GetController());
+        if (!PC || !PC->GetNetConnection() || !PC->FindComponentByClass<URPGTownCharacterComponent>()) return false;
+    }
+    for (TActorIterator<AGwangchonCart> It(Caster.GetWorld()); It; ++It)
+    {
+        if (It->State.Phase != ECartPhase::Danger || It->Now() >= It->State.Until ||
+            Caster.GetDistanceTo(*It) > 2100 || Ally.GetDistanceTo(*It) > 2100) continue;
+        for (const auto& NPC : It->Pack)
+            if (NPC.Get() == Hit) return true;
+    }
+    return false;
 }
 
 void AGwangchonCart::StartWork()
@@ -345,21 +399,31 @@ void AGwangchonCart::FinishWork(AGwangchonTask& Task)
         return;
     }
     State.Secured |= 1 << Task.Slot;
-    Help(Cast<APlayerController>(Task.GetOwner())->GetPawn<ARPGPlayer>(), TEXT("lash"));
+    Help(Cast<APlayerController>(Task.GetOwner())->GetPawn<ARPGPlayer>(), ECartHelp::Cargo);
     UE_LOG(LogTemp, Display, TEXT("Freight lash=%d mask=%d"), Task.Slot, State.Secured);
     if (State.Wave == 1) SpawnWave();
     ForceNetUpdate();
 }
 
-void AGwangchonCart::Help(ARPGPlayer* P, const TCHAR* Action)
+void AGwangchonCart::Help(ARPGPlayer* P, ECartHelp Action)
 {
     if (!HasAuthority() || State.Phase != ECartPhase::Danger || Now() >= State.Until || !Living(P) ||
         FVector::DistSquared(P->GetActorLocation(), Wagon) > FMath::Square(2650.)) return;
     APlayerState* PS = P->GetPlayerState();
-    if (State.Helpers.Contains(PS->GetPlayerId())) return;
-    State.Helpers.Add(PS->GetPlayerId());
-    State.Names.Add(GetNetMode() == NM_Standalone ? FString(TEXT("나")) : PS->GetPlayerName().Left(16));
-    UE_LOG(LogTemp, Display, TEXT("Freight helper=%d action=%s"), PS->GetPlayerId(), Action);
+    const int32 Id = PS->GetPlayerId();
+    int32 Index = State.Helpers.IndexOfByKey(Id);
+    if (Index == INDEX_NONE)
+    {
+        Index = State.Helpers.Add(Id);
+        State.Names.Add(GetNetMode() == NM_Standalone ? FString(TEXT("나")) : PS->GetPlayerName().Left(16));
+        State.Actions.Add(0);
+    }
+    uint8& Roles = State.Actions[Index];
+    if (Roles & uint8(Action)) return;
+    Roles |= uint8(Action);
+    const TCHAR* Label = Action == ECartHelp::Damage ? TEXT("damage") : Action == ECartHelp::Control ?
+        TEXT("control") : Action == ECartHelp::Heal ? TEXT("heal") : TEXT("lash");
+    UE_LOG(LogTemp, Display, TEXT("Freight helper=%d action=%s roles=%d"), Id, Label, int(Roles));
     ForceNetUpdate();
 }
 

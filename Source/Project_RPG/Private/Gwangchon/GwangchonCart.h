@@ -22,6 +22,8 @@ public:
 UENUM()
 enum class ECartPhase : uint8 { Normal, Danger, Delayed, Restored };
 
+enum class ECartHelp : uint8 { Damage = 1, Control = 2, Heal = 4, Cargo = 8 };
+
 USTRUCT()
 struct FCartState
 {
@@ -35,10 +37,23 @@ struct FCartState
     UPROPERTY() bool bWickReturned = false;
     UPROPERTY() TArray<int32> Helpers;
     UPROPERTY() TArray<FString> Names;
+    UPROPERTY() TArray<uint8> Actions;
 };
 
 // A separate target for each connection keeps the timed lease and hit interruption
 // private. Completion still competes for the same two bits on the field authority.
+UENUM()
+enum class ECartPair : uint8 { Free, Sent, Received, Walking };
+
+USTRUCT()
+struct FCartInvite
+{
+    GENERATED_BODY()
+    UPROPERTY() ECartPair Mode = ECartPair::Free;
+    UPROPERTY() int32 Peer = INDEX_NONE;
+    UPROPERTY() FGuid Token;
+};
+
 UCLASS()
 class AGwangchonTask : public AActor, public IInteractionInterface
 {
@@ -50,8 +65,21 @@ public:
     virtual bool CanApproveRidingTimedInteraction(APlayerController* PC) const override;
     virtual void Interact(APlayerController* PC) override;
     UFUNCTION(Server, Reliable) void ServerWork(APawn* Pawn, FGuid Expected);
-    UFUNCTION(Client, Reliable) void ClientWork(APawn* Pawn, float Seconds, bool Completed);
+    UFUNCTION(Client, Reliable) void ClientWork(APawn* Pawn, float Seconds, bool Completed, bool Hit);
     void UpdateWork();
+    float LocalStart = -1;
+    float LocalDuration = 0;
+    FString WorkingLabel;
+    UPROPERTY(ReplicatedUsing=OnRep_Invite) FCartInvite Invite;
+    UFUNCTION() void OnRep_Invite();
+    UFUNCTION(Server, Reliable) void ServerReply(FGuid Expected, int32 Peer, bool Accept);
+    void ResetInvite();
+    void SetPeer(ECartPair Mode, int32 Id);
+    TSet<int32> Declined;
+    void Confirm();
+    void Decline();
+    void Cycle();
+    bool CanRespond() const;
     float FinishAt = 0;
     TWeakObjectPtr<APawn> Worker;
     uint32 FootRevision = 0;
@@ -78,20 +106,46 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out) const override;
     bool Available(const AGwangchonTask& Task) const;
+    // Only for a server-approved hit on a creature in this attempt.
+    static bool CanShareMercy(ARPGPlayer& Caster, ARPGPlayer& Ally, const AActor* Hit);
     void StartWork();
+    // Server lookup only. Walking conveys no party privileges.
+    static APlayerController* FindWalkingPeer(APlayerController* Player);
+    void Respond(AGwangchonTask& Owner, int32 Peer, bool Accept);
     void OfferTask(APlayerController* PC, uint8 Slot);
 #if !UE_BUILD_SHIPPING
     void Preview(FString Command);
 #endif
     void FinishWork(AGwangchonTask& Task);
-    void Help(ARPGPlayer* Player, const TCHAR* Action);
+    void Help(ARPGPlayer* Player, ECartHelp Action);
 private:
     UPROPERTY(Replicated) FCartState State;
     UPROPERTY() TSubclassOf<ARPGNonPlayerCharacter> Creature;
     UPROPERTY() TObjectPtr<UPointLightComponent> Lamp;
     UPROPERTY() TObjectPtr<UPointLightComponent> Beacon;
+    TWeakObjectPtr<class UAudioComponent> Forest;
     void DressBank();
+    FString WorkNotice;
+    float NoticeUntil = 0;
+    bool bNoticeSuccess = false;
+    friend class AGwangchonTask;
+    bool bLastWick = false;
+    float LashAt[2] = {-100, -100};
+    struct FLoad
+    {
+        TWeakObjectPtr<UStaticMeshComponent> Mesh;
+        FTransform Rest;
+        int32 Side;
+    };
+    TArray<FLoad> Cargo;
     void AnimateWagon();
+    void ClearSightline();
+    void RestoreWagon();
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> Originals;
+    TArray<TWeakObjectPtr<UStaticMeshComponent>> CameraBlockers;
+    bool bCutaway = false;
+    float NextAuthorityUpdate = 0;
+    float LastPose = -1;
     TWeakObjectPtr<UStaticMeshComponent> Coach, Swing;
     FTransform RestPose;
     float SettleAt = -100;
@@ -113,6 +167,10 @@ private:
     void Observe(ARPGPlayer& Player);
     void UpdatePlayers();
     void Present();
+    void UpdateInvites();
+    int32 HelperId(const AGwangchonTask& Task) const;
+    AGwangchonTask* FindHelper(int32 Id) const;
+    void DrawInvite(AHUD* HUD, APlayerController* PC, float X, float Y, float Scale);
     void Draw(AHUD* HUD, UCanvas* Canvas);
     float Now() const;
 };

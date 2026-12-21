@@ -1,6 +1,8 @@
 #include "GwangchonCart.h"
 #include "AbilitySystemComponent.h"
 #include "AIController.h"
+#include "Combat/RPGAdditionalDebuffTypes.h"
+#include "Combat/RPGCombatControlTypes.h"
 #include "Component/Combat/PawnCombatComponent.h"
 #include "Item/Weapon/RPGWeaponBase.h"
 #include "GameplayEffectExtension.h"
@@ -49,7 +51,7 @@ void AGwangchonCart::Observe(ARPGPlayer& Player)
                 FVector::DistSquared(P->GetActorLocation(), GetActorLocation()) < FMath::Square(2100.))
             {
                 auto* Support = SourcePlayer(Change.GEModData->EffectSpec);
-                if (Support != P) Help(Support, TEXT("heal"));
+                if (Support != P) Help(Support, ECartHelp::Heal);
             }
         });
 }
@@ -116,8 +118,10 @@ void AGwangchonCart::UpdatePack()
             Ready.Add(N);
             // Field variants only. A short greatsword combo leaves time to peel for a worker.
             ASC->SetNumericAttributeBase(URPGAttributeSet::GetAttackAttribute(), 4.f);
-            ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxHealthAttribute(), 135.f);
-            ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), 135.f);
+            // Only committed helpers count. A passer-by never makes a solo rescue harder.
+            const float Life = State.Wave == 2 && State.Helpers.Num() >= 2 ? 185.f : 135.f;
+            ASC->SetNumericAttributeBase(URPGAttributeSet::GetMaxHealthAttribute(), Life);
+            ASC->SetNumericAttributeBase(URPGAttributeSet::GetCurrentHealthAttribute(), Life);
             UE_LOG(LogTemp, Display, TEXT("Freight ready hp=%.1f attack=%.1f"), Stats->GetCurrentHealth(), Stats->GetAttack());
             TWeakObjectPtr<ARPGNonPlayerCharacter> WeakNPC(N);
             ASC->OnGameplayEffectAppliedDelegateToSelf.AddWeakLambda(this,
@@ -130,7 +134,7 @@ void AGwangchonCart::UpdatePack()
                     if (Current < Health)
                     {
                         auto* Attacker = SourcePlayer(Spec);
-                        Help(Attacker, TEXT("damage"));
+                        Help(Attacker, ECartHelp::Damage);
                         // Pull the attacker off someone tying a load by landing a hit.
                         auto* Controller = Cast<AAIController>(WeakNPC->GetController());
                         auto* BB = Controller ? Controller->GetBlackboardComponent() : nullptr;
@@ -139,12 +143,13 @@ void AGwangchonCart::UpdatePack()
                                 if (Task.IsValid() && Task->bWorking && Task->Worker.Get() == BB->GetValueAsObject(TEXT("TargetActor")))
                                     BB->SetValueAsObject(TEXT("TargetActor"), Attacker);
                     }
-                    else if (const auto* Effect = Victim->GetActiveGameplayEffect(Handle); Effect && !Effect->bIsInhibited)
+                    if (const auto* Effect = Victim->GetActiveGameplayEffect(Handle); Effect && !Effect->bIsInhibited)
                     {
                         FGameplayTagContainer Tags;
                         Spec.GetAllGrantedTags(Tags);
-                        if (Tags.HasTag(FGameplayTag::RequestGameplayTag(TEXT("Shared.Status.Control"), false)))
-                            Help(SourcePlayer(Spec), TEXT("control"));
+                        if (Tags.HasTagExact(RPGCombatControl::StunTag()) ||
+                            Tags.HasTagExact(RPGAdditionalDebuff::StatusTag(ERPGCombatEffectKind::Root)))
+                            Help(SourcePlayer(Spec), ECartHelp::Control);
                     }
                     Health = Current;
                 });
@@ -162,6 +167,8 @@ void AGwangchonCart::UpdatePack()
                 P->GetAbilitySystemComponent()->HasMatchingGameplayTag(RPGGameplayTags::Shared_Status_Death) ||
                 FVector::Dist2D(P->GetActorLocation(), GetActorLocation()) > 2100.) continue;
             const double D = N->GetDistanceTo(P);
+            // Let a defender peel for a worker, but do not chase beyond the clearing.
+            if (D > 2500.) continue;
             if (P == Current || D < Best)
             {
                 Next = P;
@@ -169,7 +176,11 @@ void AGwangchonCart::UpdatePack()
                 if (Current == P) break;
             }
         }
-        if (Next != Current) Board->SetValueAsObject(TEXT("TargetActor"), Next);
+        if (Next != Current)
+        {
+            Board->SetValueAsObject(TEXT("TargetActor"), Next);
+            if (!Next) AI->StopMovement();
+        }
         if (!Next && N->GetDistanceTo(this) > 1300 && AI->GetMoveStatus() == EPathFollowingStatus::Idle)
             AI->MoveToLocation(FVector(57200,0,100));
     }
