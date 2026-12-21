@@ -6,11 +6,12 @@
 #include "BTTask_RPGBossAbility.generated.h"
 
 class URPGBossGameplayAbility;
+class URPGBossPatternExecutor;
 class UAbilitySystemComponent;
 class APawn;
 struct FAbilityEndedData;
 
-/** Runs one already-granted boss ability. Per-tree instance; never grants abilities or sends client RPCs. */
+/** Waits for one pattern, or one legacy ability. Each node owns only the run it started. */
 UCLASS()
 class PROJECT_RPG_API UBTTask_RPGBossAbility : public UBTTaskNode
 {
@@ -38,10 +39,12 @@ protected:
 	virtual void OnTaskFinished(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, EBTNodeResult::Type TaskResult) override;
 
 private:
+	TWeakObjectPtr<URPGBossPatternExecutor> Executor;
+	uint64 PatternRun = 0;
+	EBTNodeResult::Type PollPattern(UBehaviorTreeComponent& OwnerComp);
 	TWeakObjectPtr<UAbilitySystemComponent> ASC;
 	TWeakObjectPtr<URPGBossGameplayAbility> Ability;
 	FGameplayAbilitySpecHandle Handle;
-	FGameplayTag SelectedPatternId;
 	FDelegateHandle EndedDelegate;
 	uint64 ExecutionSerial = 0;
 	double Deadline = 0.0;

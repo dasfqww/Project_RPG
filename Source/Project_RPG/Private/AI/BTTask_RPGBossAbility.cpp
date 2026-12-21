@@ -35,8 +35,21 @@ EBTNodeResult::Type UBTTask_RPGBossAbility::ExecuteTask(UBehaviorTreeComponent& 
 	// Also gate explicit-class tasks if another system starts a BT during a mechanic phase.
 	// Do not block the GAS base: the encounter may still launch a mechanic directly.
 	if (Phase && Phase->bSuspendCombatAI) { return EBTNodeResult::Failed; }
+	Deadline = Pawn->GetWorld()->GetTimeSeconds() + TimeoutSeconds;
+	if (bUsePhasePatterns && Phase && !Phase->Patterns.IsEmpty())
+	{
+		Executor = Boss->GetPatternExecutor();
+		const int32 Revision = Boss->GetBossState().Revision;
+		FGameplayTag Selected;
+		if (!Executor->Select(Selected).IsValid() || !Executor.IsValid() ||
+			!Executor->TryActivate(Selected, Revision, &PatternRun))
+		{
+			Cleanup();
+			return EBTNodeResult::Failed;
+		}
+		return PollPattern(OwnerComp);
+	}
 	ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
-	const int32 SelectionRevision = Boss ? Boss->GetBossState().Revision : INDEX_NONE;
 	const FGameplayAbilitySpecHandle SelectedHandle = SelectAbilityHandle(Pawn);
 	FGameplayAbilitySpec* Spec = ASC.IsValid() ? ASC->FindAbilitySpecFromHandle(SelectedHandle) : nullptr;
 	if (!Spec || Spec->IsActive()) { Cleanup(); return EBTNodeResult::Failed; }
@@ -47,13 +60,10 @@ EBTNodeResult::Type UBTTask_RPGBossAbility::ExecuteTask(UBehaviorTreeComponent& 
 	}
 	Handle = Spec->Handle;
 	ExecutionSerial = Ability->GetBossExecutionSerial() + 1;
-	Deadline = Pawn->GetWorld()->GetTimeSeconds() + TimeoutSeconds;
 	EndedDelegate = ASC->OnAbilityEnded.AddUObject(this, &ThisClass::OnAbilityEnded);
 	bOwnedExecution = true;
 	// End may be synchronous. The delegate only records a result, never reenters BT execution.
-	const bool bActivated = SelectedPatternId.IsValid() && Boss
-		? Boss->GetPatternExecutor()->TryActivate(SelectedPatternId, SelectionRevision)
-		: ASC->TryActivateAbility(Handle, false);
+	const bool bActivated = ASC->TryActivateAbility(Handle, false);
 	if (!bActivated || !Ability.IsValid() || (!bEnded && !Ability->IsBossExecutionValid()))
 	{
 		Cleanup(); return EBTNodeResult::Failed;
@@ -69,7 +79,6 @@ EBTNodeResult::Type UBTTask_RPGBossAbility::ExecuteTask(UBehaviorTreeComponent& 
 
 FGameplayAbilitySpecHandle UBTTask_RPGBossAbility::SelectAbilityHandle(APawn* Pawn)
 {
-	SelectedPatternId = {};
 	if (!ASC.IsValid()) { return FGameplayAbilitySpecHandle(); }
 	if (!bUsePhasePatterns)
 	{
@@ -79,7 +88,6 @@ FGameplayAbilitySpecHandle UBTTask_RPGBossAbility::SelectAbilityHandle(APawn* Pa
 	const URPGBossAIComponent* Boss = Pawn->FindComponentByClass<URPGBossAIComponent>();
 	const FRPGBossPhaseDefinition* Phase = Boss ? Boss->GetActivePhaseDefinition() : nullptr;
 	if (!Phase || !ASC->AbilityActorInfo.IsValid()) { return FGameplayAbilitySpecHandle(); }
-	if (!Phase->Patterns.IsEmpty()) return Boss->GetPatternExecutor()->Select(SelectedPatternId);
 	const FRPGBossState SelectionState = Boss->GetBossState();
 	const bool bRandomize = Phase->bRandomizePatterns;
 	FGameplayAbilitySpecHandle SelectedHandle;
@@ -127,8 +135,22 @@ void UBTTask_RPGBossAbility::OnAbilityEnded(const FAbilityEndedData& Data)
 	}
 }
 
+EBTNodeResult::Type UBTTask_RPGBossAbility::PollPattern(UBehaviorTreeComponent& OwnerComp)
+{
+	const auto State = Executor.IsValid() ? Executor->GetResult(PatternRun) : ERPGBossPatternResult::Failed;
+	if (State == ERPGBossPatternResult::Running && OwnerComp.GetWorld()->GetTimeSeconds() < Deadline) return EBTNodeResult::InProgress;
+	Cleanup();
+	return State == ERPGBossPatternResult::Succeeded ? EBTNodeResult::Succeeded : EBTNodeResult::Failed;
+}
+
 void UBTTask_RPGBossAbility::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
 {
+	if (PatternRun)
+	{
+		const auto State = PollPattern(OwnerComp);
+		if (State != EBTNodeResult::InProgress) FinishLatentTask(OwnerComp, State);
+		return;
+	}
 	if (bEnded)
 	{
 		const EBTNodeResult::Type Result = bCancelled ? EBTNodeResult::Failed : EBTNodeResult::Succeeded;
@@ -158,7 +180,11 @@ void UBTTask_RPGBossAbility::Cleanup()
 	ASC.Reset();
 	Ability.Reset();
 	Handle = FGameplayAbilitySpecHandle();
-	SelectedPatternId = {};
+	auto* PreviousExecutor = Executor.Get();
+	const uint64 PreviousRun = PatternRun;
+	PatternRun = 0;
+	Executor.Reset();
+	if (PreviousExecutor && PreviousRun) PreviousExecutor->Cancel(PreviousRun);
 	if (bCancel && PreviousASC && PreviousASC->IsOwnerActorAuthoritative())
 	{
 		PreviousASC->CancelAbilityHandle(PreviousHandle);

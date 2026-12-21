@@ -25,9 +25,10 @@ bool URPGBossDefinition::ValidateDefinition(FText& OutError) const
 	{
 		const FRPGBossPhaseDefinition& Phase = Phases[PhaseIndex];
 		if ((!Phase.Patterns.IsEmpty() && (!Phase.AbilityPatterns.IsEmpty() || Phase.bRandomizePatterns)) ||
-			static_cast<uint8>(Phase.PatternSelection) > static_cast<uint8>(ERPGBossPatternSelection::Sequence) ||
+			static_cast<uint8>(Phase.PatternSelection) > static_cast<uint8>(ERPGBossPatternSelection::Weighted) ||
 			(Phase.Patterns.IsEmpty() && Phase.PatternSelection != ERPGBossPatternSelection::Priority) ||
 			(Phase.PhaseEntryPattern.IsConfigured() && Phase.PhaseEntryAbility) ||
+			!Phase.PhaseEntryPattern.FollowUpStrikes.IsEmpty() ||
 			Phase.RequiredSummonDefeats < 0 || Phase.RequiredSummonDefeats > 8 ||
 			(Phase.RequiredSummonDefeats > 0 && !Phase.SummonWaveCompletionPhase.IsValid()))
 		{

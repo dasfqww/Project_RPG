@@ -122,7 +122,8 @@ bool URPGBossGameplayAbility::CanActivateAbility(FGameplayAbilitySpecHandle Hand
 	const FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromHandle(Handle);
 	const URPGBossAIComponent* State = Pawn->FindComponentByClass<URPGBossAIComponent>();
 	const URPGBossThreatComponent* Targets = Pawn->FindComponentByClass<URPGBossThreatComponent>();
-	const bool bRequiresTarget = RequiresExecutionTarget();
+	const bool bRequiresTarget = RequiresExecutionTarget() &&
+		!(State && State->GetPatternExecutor()->IsPendingContinuation(Handle));
 	const APawn* Target = Targets && bRequiresTarget ? Targets->GetCurrentTarget() : nullptr;
 	return Spec && !Spec->IsActive() && State && Targets &&
 		State->GetBossState().EncounterState == ERPGBossEncounterState::InCombat &&
@@ -152,6 +153,12 @@ void URPGBossGameplayAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 	TelegraphEncounterId = 0;
 	TelegraphSequence = 0;
 	const bool bPatternCaptured = Boss.IsValid() && Boss->GetPatternExecutor()->CaptureExecution(Handle, this, PatternExecution);
+	if (bPatternCaptured && PatternExecution.bContinuation)
+	{
+		bRequiresTargetThisExecution = false;
+		ExecutionTarget.Reset();
+		ExecutionTargetController.Reset();
+	}
 	// Recheck the captured target before Blueprint activation, costs or windup.
 	// Do not turn start-range rules into continuous cancellation rules during a dash.
 	if (!bPatternCaptured || !IsBossExecutionValid() || !PassesActivationTargetConditions(BossPawn.Get(), ExecutionTarget.Get(), bRequiresTargetThisExecution))
@@ -167,6 +174,11 @@ void URPGBossGameplayAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
 bool URPGBossGameplayAbility::LockBossAttackFrame(FTransform& OutFrame)
 {
 	if (!IsBossExecutionValid()) return false;
+	if (PatternExecution.bContinuation)
+	{
+		OutFrame = PatternExecution.AttackFrame;
+		return !OutFrame.ContainsNaN();
+	}
 	// A grab aims at the current threat, then resolves the actual victim from
 	// the frozen blade query. A rescue hit may change threat during the hold.
 	const TWeakObjectPtr<APawn> Aim = bRequiresTargetThisExecution
@@ -200,6 +212,14 @@ bool URPGBossGameplayAbility::LockBossAttackFrame(FTransform& OutFrame)
 	if (!CanLock()) return false;
 	Source->ForceNetUpdate();
 	OutFrame = FTransform(Facing, Origin);
+	if (PatternExecution.bFixedChain)
+	{
+		if (!Boss->GetPatternExecutor()->CommitFrame(this, OutFrame)) return false;
+		// This area is now committed. Only live participants from the server query may take damage.
+		bRequiresTargetThisExecution = false;
+		ExecutionTarget.Reset();
+		ExecutionTargetController.Reset();
+	}
 	return true;
 }
 

@@ -4,6 +4,35 @@
 
 ## 구현과 검증 찾기
 
+SwordManCombo의 현재 실행 경로는 `AIC_RaidSwordManCombo` → `Common/BT_RaidBossTemplate` →
+`DA_RaidSwordManCombo`의 전투 페이즈별 `Patterns` → 서버 `RPGBossPatternExecutor` → GAS다.
+기존 전용 `BT_RaidSwordManCombo`는 이전 구성을 보존한다. 고정 연격, 접근 및 가중치 설정은
+[전투 프로필](BOSS_ENCOUNTER_PROFILES.md#패턴-선택과-예고-표시)에 정리했다.
+
+첫 페이즈는 전방 3연격, 단독 강공격, 돌진, 잡기를 사용한다. HP 70%에 기존 수호자 소환 기믹으로
+전환하고 명시적 완료 후 잡기 대신 장판을 사용한다. 전방 3연격은 최초 방향으로 네 번 판정하며
+마지막 GA 종료 후 BT에서 0.6초 회복한다. 체력 기믹, 전투 종료, 보스 컨트롤러 변경과 BT 중단은
+예약된 후속타를 무효화한다. 조준 대상이 사라져도 전투가 지속되면 확정된 범위 공격은 계속된다.
+
+저장본은 UE 에디터에서 `Scripts/Editor/ConfigureRaidSwordManPatterns.py`로 검사한다.
+구성 전환 옵션 `-RPGInstallSwordManPatterns`는 기존 콤보 프리셋에서만 사용한다.
+서버 로그 `LogBossPatterns Verbose`에서 패턴 선택, 실행 번호, 단계, 종료 사유를 확인할 수 있다.
+같은 실행의 네 번의 예고를 `LogRPGBossAI Verbose`에서 서버와 클라이언트의 패턴 ID, 순번, 원점,
+Yaw, 시작·종료 서버 시각으로 대조한다. `ProjectRPG.Boss.Profiles` 아래의 `SwordManFixedCombo`,
+`SwordManInterruption`, `PatternRunOwnership`이 고정 연격과 중단·재시도 동작을 검사한다.
+
+### SwordManCombo 검증 (2026-12-22)
+
+`3a43b63f`의 Source·Config·Scripts와 로컬 콘텐츠에 이번 변경을 반영한 분리 UE 5.9 에디터에서
+공용 BT, AIC, 정의 에셋을 저장하고 별도 프로세스로 다시 열었다. 보스 자동화 35건이 통과했다.
+Iris 전용·리슨 서버에서 각각 원격 클라이언트 두 개로 실제 `bossmap`의 SwordManCombo를 관찰했다.
+자연 선택된 연격의 네 예고에서 패턴 ID, 순번, 원점, Yaw와 서버 시각이 모두 일치했다.
+
+별도 전용 서버 검사에서 위치·어그로를 바꿔 첫 타가 빗나간 뒤 정면에 재진입한 참가자만 세 번
+피격되는 것을 확인했다. HP 70% 전환과 수호자 처치는 서버에서 유도했다. 연격 취소, 수호자의
+이동과 GAS 피해, 양쪽의 목표 진행도, 다음 페이즈 재개를 확인했다. 사망·전멸 후 재시도와
+접속 종료는 별도 시나리오로 검사했다. 로컬 NullRHI 검사이며 GPU 출력과 외부 서버 입장 인증은 제외했다.
+
 [기록](RAID_MONSTER_AI_HISTORY.md)에서 관련 절만 읽는다. 예를 들어 소환수의 초기 체력과 무적 해제 순서는 [74절](RAID_MONSTER_AI_HISTORY.md#74-소환-묶음-생성개별-처치의-서버-기믹-이벤트-2026-10-18-소스-구현)에 있다. 과거의 개발용 장비·시험 효과·격리 빌드 결과는 그 실행 범위에 한정한다.
 
 | 주제 | 기록 |

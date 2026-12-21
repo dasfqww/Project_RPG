@@ -11,6 +11,8 @@ ROOT = "/Game/Blueprints/Character/NPC/Raid/Common"
 BB_PATH = ROOT + "/BB_RaidBossTemplate"
 BT_PATH = ROOT + "/BT_RaidBossTemplate"
 APPLY = "-rpgcreateraidbossbttemplate" in unreal.SystemLibrary.get_command_line().lower()
+# UE 5.9 hides Keys, Parent and the object key's BaseClass from direct Python access.
+BB_EDITOR = getattr(unreal, "BlackboardEditingSubsystem", None)
 
 
 def require(value, message):
@@ -58,24 +60,31 @@ def create():
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     blackboard = tools.create_asset("BB_RaidBossTemplate", ROOT, unreal.BlackboardData, unreal.BlackboardDataFactory())
     require(blackboard, "Could not create template blackboard")
-    entries = list(blackboard.get_editor_property("keys"))  # Retain the engine's SelfActor key, if already installed.
+    entries = [] if BB_EDITOR else list(blackboard.get_editor_property("keys"))
     for name, kind in (("TargetActor", "Object"), ("BossInCombat", "Bool"),
                        ("BossPhaseIndex", "Int"), ("BossEnraged", "Bool")):
-        key_type = unreal.new_object(native("BlackboardKeyType_" + kind), outer=blackboard)
+        cls = native("BlackboardKeyType_" + kind)
+        if BB_EDITOR:
+            require(BB_EDITOR.add_key(blackboard, name, cls), "Could not create " + name)
+            if kind == "Object":
+                BB_EDITOR.set_object_key_base_class(blackboard, name, unreal.Pawn.static_class())
+            continue
+        key_type = unreal.new_object(cls, outer=blackboard)
         if kind == "Object":
             key_type.set_editor_property("BaseClass", unreal.Pawn.static_class())
         entry = unreal.BlackboardEntry()
         entry.set_editor_property("entry_name", name)
         entry.set_editor_property("key_type", key_type)
         entries.append(entry)
-    blackboard.set_editor_property("keys", entries)
+    if not BB_EDITOR:
+        blackboard.set_editor_property("keys", entries)
     tree = tools.create_asset("BT_RaidBossTemplate", ROOT, unreal.BehaviorTree, unreal.BehaviorTreeFactory())
     require(tree, "Could not create template behavior tree")
     tree.set_editor_property("blackboard_asset", blackboard)
     root = node(tree, unreal.BTComposite_Selector, "RaidRoot")
     root.set_editor_property("services", [node(tree, native("BTService_RPGBossState", "Project_RPG"), "ServerBossState")])
     combat = node(tree, unreal.BTComposite_Sequence, "Combat")
-    move = node(tree, unreal.BTTask_MoveTo, "ChaseTarget")
+    move = node(tree, native("BTTask_RPGBossApproach", "Project_RPG"), "ApproachOrPrepare")
     move.set_editor_property("blackboard_key", selector("TargetActor", native("BlackboardKeyType_Object")))
     scalar(move, "acceptable_radius", 180.0)
     rotate = node(tree, native("BTTask_RotateToFaceTarget", "Project_RPG"), "FaceTarget")
@@ -85,7 +94,7 @@ def create():
     execute.set_editor_property("AbilityClass", None)
     execute.set_editor_property("TimeoutSeconds", 15.0)
     recovery = node(tree, unreal.BTTask_Wait, "Recovery")
-    scalar(recovery, "wait_time", 0.5)
+    scalar(recovery, "wait_time", 0.6)
     scalar(recovery, "random_deviation", 0.0)
     combat.set_editor_property("children", [child(move), child(rotate), child(execute), child(recovery)])
     gates = []
@@ -93,7 +102,8 @@ def create():
         gate = node(tree, unreal.BTDecorator_Blackboard, name)
         gate.set_editor_property("blackboard_key", selector(key_name, native("BlackboardKeyType_" + kind)))
         gate.set_editor_property("basic_operation", unreal.BasicKeyOperation.SET)
-        gate.set_editor_property("flow_abort_mode", unreal.BTFlowAbortMode.BOTH)
+        gate.set_editor_property("flow_abort_mode", unreal.BTFlowAbortMode.LOWER_PRIORITY if key_name == "TargetActor"
+                                 else unreal.BTFlowAbortMode.BOTH)
         gates.append(gate)
     idle = node(tree, unreal.BTTask_Wait, "AwaitCombatOrPattern")
     scalar(idle, "wait_time", 0.2)
@@ -112,19 +122,27 @@ def create():
 def verify(tree, blackboard, dash_class=None):
     require(isinstance(tree, unreal.BehaviorTree) and isinstance(blackboard, unreal.BlackboardData), "Template asset types differ")
     require(tree.get_editor_property("blackboard_asset") == blackboard, "Template blackboard reference differs")
-    raw_entries = list(blackboard.get_editor_property("keys"))
-    entries = {str(entry.get_editor_property("entry_name")): entry.get_editor_property("key_type") for entry in raw_entries}
+    if BB_EDITOR:
+        raw_entries = list(BB_EDITOR.get_keys(blackboard))
+        entries = {str(entry.name): entry.key_type for entry in raw_entries}
+        parent = BB_EDITOR.get_parent(blackboard)
+        pawn_class = BB_EDITOR.get_object_key_base_class(blackboard, "TargetActor")
+    else:
+        raw_entries = list(blackboard.get_editor_property("keys"))
+        types = {str(entry.get_editor_property("entry_name")): entry.get_editor_property("key_type") for entry in raw_entries}
+        entries = {name: key.get_class() for name, key in types.items()}
+        parent = blackboard.get_editor_property("parent")
+        pawn_class = types["TargetActor"].get_editor_property("BaseClass")
     require(len(entries) == len(raw_entries) and all(not entry.get_editor_property("bInstanceSynced") for entry in raw_entries),
             "Blackboard keys must be unique and per boss, never instance-synced")
     authored_keys = {"TargetActor", "BossInCombat", "BossPhaseIndex", "BossEnraged"}
     # UBlackboardData::UpdateParentKeys installs SelfActor during PostLoad.
-    require(set(entries) in (authored_keys, authored_keys | {"SelfActor"}) and
-            blackboard.get_editor_property("parent") is None, "Template blackboard layout differs")
+    require(set(entries) in (authored_keys, authored_keys | {"SelfActor"}) and parent is None, "Template blackboard layout differs")
     if "SelfActor" in entries:
-        require(entries["SelfActor"].get_class() == native("BlackboardKeyType_Object"), "Invalid engine SelfActor key")
+        require(entries["SelfActor"] == native("BlackboardKeyType_Object"), "Invalid engine SelfActor key")
     for name, kind in (("TargetActor", "Object"), ("BossInCombat", "Bool"), ("BossPhaseIndex", "Int"), ("BossEnraged", "Bool")):
-        require(name in entries and entries[name].get_class() == native("BlackboardKeyType_" + kind), "Wrong key type: " + name)
-    require(entries["TargetActor"].get_editor_property("BaseClass") == unreal.Pawn.static_class(), "Target key must accept Pawn")
+        require(entries[name] == native("BlackboardKeyType_" + kind), "Wrong key type: " + name)
+    require(pawn_class == unreal.Pawn.static_class(), "Target key must accept Pawn")
     root = tree.get_editor_property("root_node")
     require(root and root.get_class() == unreal.BTComposite_Selector.static_class(), "Missing root selector")
     services = list(root.get_editor_property("services"))
@@ -138,9 +156,13 @@ def verify(tree, blackboard, dash_class=None):
     gates = list(branches[0].get_editor_property("decorators"))
     require(len(gates) == 2, "Expected combat/target gates, not fixed phase-index gates")
     gate_keys = set()
+    first = list(combat.get_editor_property("children"))[0].get_editor_property("child_task")
+    shared = first and first.get_class() == native("BTTask_RPGBossApproach", "Project_RPG")
     for gate in gates:
+        key = str(gate.get_editor_property("blackboard_key").get_editor_property("selected_key_name"))
+        abort = unreal.BTFlowAbortMode.LOWER_PRIORITY if shared and key == "TargetActor" else unreal.BTFlowAbortMode.BOTH
         require(gate.get_class() == unreal.BTDecorator_Blackboard.static_class() and
-                gate.get_editor_property("flow_abort_mode") == unreal.BTFlowAbortMode.BOTH and
+                gate.get_editor_property("flow_abort_mode") == abort and
                 gate.get_editor_property("basic_operation") == unreal.BasicKeyOperation.SET, "Invalid abort gate")
         gate_keys.add(str(gate.get_editor_property("blackboard_key").get_editor_property("selected_key_name")))
     require(gate_keys == {"BossInCombat", "TargetActor"}, "Invalid combat gate keys")
@@ -190,7 +212,8 @@ def verify(tree, blackboard, dash_class=None):
                 dash_tasks[1].get_editor_property("AbilityClass") == dash_class and
                 dash_tasks[1].get_editor_property("TimeoutSeconds") == 5.0, "Wrong dash task")
         tasks[0] = choices[1].get_editor_property("child_task")
-    kinds = [unreal.BTTask_MoveTo.static_class(), native("BTTask_RotateToFaceTarget", "Project_RPG"),
+    kinds = [native("BTTask_RPGBossApproach", "Project_RPG") if shared else unreal.BTTask_MoveTo.static_class(),
+             native("BTTask_RotateToFaceTarget", "Project_RPG"),
              native("BTTask_RPGBossAbility", "Project_RPG"), unreal.BTTask_Wait.static_class()]
     require(len(tasks) == 4 and all(task and task.get_class() == kind for task, kind in zip(tasks, kinds)), "Invalid combat tasks")
     for task, field in ((tasks[0], "blackboard_key"), (tasks[1], "InTargetToFaceKey")):

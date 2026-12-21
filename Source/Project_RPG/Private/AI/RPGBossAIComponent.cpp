@@ -19,6 +19,18 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogRPGBossAI, Log, All);
 
+namespace
+{
+	void LogPatternWarning(const FRPGBossTelegraphState& Warning, const TCHAR* Source)
+	{
+		if (!Warning.bActive || !Warning.PatternId.IsValid()) return;
+		UE_LOG(LogRPGBossAI, Verbose, TEXT("Telegraph %s encounter=%d phase=%d sequence=%d pattern=%s action=%s origin=%s yaw=%.2f start=%.3f end=%.3f"),
+			Source, Warning.EncounterId, Warning.PhaseIndex, Warning.Sequence, *Warning.PatternId.ToString(),
+			*Warning.ActionTag.ToString(), *Warning.Geometry.QueryTransform.GetLocation().ToCompactString(),
+			Warning.Geometry.QueryTransform.Rotator().Yaw, Warning.StartServerTime, Warning.EndServerTime);
+	}
+}
+
 URPGBossAIComponent::URPGBossAIComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -695,6 +707,7 @@ void URPGBossAIComponent::ClearTelegraph()
 
 void URPGBossAIComponent::PublishTelegraph(const FRPGBossTelegraphState& PreviousState)
 {
+	LogPatternWarning(Telegraph, TEXT("authority"));
 	GetOwner()->FlushNetDormancy();
 	GetOwner()->ForceNetUpdate();
 	TGuardValue<bool> Guard(bPublishingTelegraph, true);
@@ -703,6 +716,7 @@ void URPGBossAIComponent::PublishTelegraph(const FRPGBossTelegraphState& Previou
 
 void URPGBossAIComponent::OnRep_Telegraph(FRPGBossTelegraphState PreviousState)
 {
+	LogPatternWarning(Telegraph, TEXT("replica"));
 	TGuardValue<bool> Guard(bPublishingTelegraph, true);
 	OnTelegraphChanged.Broadcast(PreviousState, Telegraph);
 }

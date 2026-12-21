@@ -5,7 +5,7 @@
 #include "Combat/RPGCombatControlTypes.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "AIController.h"
-#include "Kismet/KismetMathLibrary.h"
+#include "Engine/World.h"
 
 UBTTask_RotateToFaceTarget::UBTTask_RotateToFaceTarget()
 {
@@ -49,18 +49,20 @@ FString UBTTask_RotateToFaceTarget::GetStaticDescription() const
 
 EBTNodeResult::Type UBTTask_RotateToFaceTarget::ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
-	UObject* ActorObject = OwnerComp.GetBlackboardComponent()->GetValueAsObject(InTargetToFaceKey.SelectedKeyName);
-	
-	AActor* TargetActor = Cast<AActor>(ActorObject);
-
-	APawn* OwningPawn = OwnerComp.GetAIOwner()->GetPawn();
-	if (RPGCombatControl::IsActionBlocked(OwningPawn)) return EBTNodeResult::Failed;
+	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	APawn* OwningPawn = OwnerComp.GetAIOwner() ? OwnerComp.GetAIOwner()->GetPawn() : nullptr;
+	if (!Blackboard || !IsValid(OwningPawn) || !FMath::IsFinite(TimeoutSeconds) || TimeoutSeconds <= 0.f)
+	{
+		return EBTNodeResult::Failed;
+	}
+	AActor* TargetActor = Cast<AActor>(Blackboard->GetValueAsObject(InTargetToFaceKey.SelectedKeyName));
 
 	FRotateToFaceTargetTaskMemory* Memory = CastInstanceNodeMemory<FRotateToFaceTargetTaskMemory>(NodeMemory);
 	check(Memory);
 
 	Memory->OwningPawn = OwningPawn;
 	Memory->TargetActor = TargetActor;
+	Memory->Deadline = OwningPawn->GetWorld()->GetTimeSeconds() + TimeoutSeconds;
 
 	if (!Memory->IsValid() || RPGCombatControl::IsActionBlocked(Memory->OwningPawn.Get()))
 	{
@@ -80,7 +82,11 @@ void UBTTask_RotateToFaceTarget::TickTask(UBehaviorTreeComponent& OwnerComp, uin
 {
 	FRotateToFaceTargetTaskMemory* Memory = CastInstanceNodeMemory<FRotateToFaceTargetTaskMemory>(NodeMemory);
 
-	if (!Memory->IsValid() || RPGCombatControl::IsActionBlocked(Memory->OwningPawn.Get()))
+	// Facing is still preparation. Follow a replacement target without extending the timeout.
+	const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+	Memory->TargetActor = Blackboard ? Cast<AActor>(Blackboard->GetValueAsObject(InTargetToFaceKey.SelectedKeyName)) : nullptr;
+	if (!Memory->IsValid() || !OwnerComp.GetAIOwner() || OwnerComp.GetAIOwner()->GetPawn() != Memory->OwningPawn.Get() ||
+		OwnerComp.GetWorld()->GetTimeSeconds() >= Memory->Deadline || RPGCombatControl::IsActionBlocked(Memory->OwningPawn.Get()))
 	{
 		Memory->Reset();
 		FinishLatentTask(OwnerComp, EBTNodeResult::Failed);
@@ -94,20 +100,16 @@ void UBTTask_RotateToFaceTarget::TickTask(UBehaviorTreeComponent& OwnerComp, uin
 	}
 	else
 	{
-		const FRotator LookAtRot = UKismetMathLibrary::FindLookAtRotation(Memory->OwningPawn->GetActorLocation(), Memory->TargetActor->GetActorLocation());
-		const FRotator TargetRot = FMath::RInterpTo(Memory->OwningPawn->GetActorRotation(), LookAtRot, DeltaSeconds, RotationInterpSpeed);
-
-		Memory->OwningPawn->SetActorRotation(TargetRot);
+		const FVector Offset = Memory->TargetActor->GetActorLocation() - Memory->OwningPawn->GetActorLocation();
+		const FRotator Current = Memory->OwningPawn->GetActorRotation();
+		const FRotator Desired(Current.Pitch, Offset.Rotation().Yaw, Current.Roll);
+		Memory->OwningPawn->SetActorRotation(FMath::RInterpTo(Current, Desired, DeltaSeconds, RotationInterpSpeed));
 	}
 }
 
 bool UBTTask_RotateToFaceTarget::HasReachedAnglePrecision(APawn* QueryPawn, AActor* TargetActor) const
 {
-	const FVector OwnerForward = QueryPawn->GetActorForwardVector();
-	const FVector OwnerToTargetNormalized = (TargetActor->GetActorLocation() - QueryPawn->GetActorLocation()).GetSafeNormal();
-
-	const float DotResult = FVector::DotProduct(OwnerForward, OwnerToTargetNormalized);
-	const float AngleDiff = UKismetMathLibrary::DegAcos(DotResult);
-
-	return AngleDiff <= AnglePrecision;
+	const FVector Offset = TargetActor->GetActorLocation() - QueryPawn->GetActorLocation();
+	return Offset.SizeSquared2D() <= UE_SMALL_NUMBER ||
+		FMath::Abs(FMath::FindDeltaAngleDegrees(QueryPawn->GetActorRotation().Yaw, Offset.Rotation().Yaw)) <= AnglePrecision;
 }

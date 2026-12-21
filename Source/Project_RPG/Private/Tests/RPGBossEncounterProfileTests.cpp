@@ -12,6 +12,8 @@
 #include "AbilitySystemComponent.h"
 #include "Attribute/RPGAttributeSet.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
+#include "BehaviorTree/BehaviorTree.h"
+#include "GameFramework/FloatingPawnMovement.h"
 #include "Controller/RPGAIController.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -208,6 +210,215 @@ bool FRPGBossProfileSequenceTest::RunTest(const FString&)
 	TestTrue(TEXT("Reset starts sequence from entry zero"), Select().IsValid() && Selected == TAG_ProfileFirst);
 	Probe->bResetOnCanActivate = true;
 	TestFalse(TEXT("Authored query reset invalidates selection"), Select().IsValid());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBossFixedComboTest, "ProjectRPG.Boss.Profiles.SwordManFixedCombo",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGBossFixedComboTest::RunTest(const FString&)
+{
+	using namespace BossProfileTest;
+	FWorld F;
+	auto* Definition = LoadObject<URPGBossDefinition>(nullptr,
+		TEXT("/Game/Blueprints/Character/NPC/Raid/SwordManCombo/DA_RaidSwordManCombo.DA_RaidSwordManCombo"));
+	auto* Tree = LoadObject<UBehaviorTree>(nullptr,
+		TEXT("/Game/Blueprints/Character/NPC/Raid/Common/BT_RaidBossTemplate.BT_RaidBossTemplate"));
+	FText Reason;
+	if (!TestTrue(TEXT("Saved encounter and tree"), Tree && Definition && Definition->ValidateDefinition(Reason) &&
+		Definition->Phases.Num() == 3)) return false;
+	const auto Id = FGameplayTag::RequestGameplayTag(TEXT("Boss.Pattern.SwordMan.FrontalCombo"));
+	const auto& Phase = Definition->Phases[0];
+	const auto* Chain = Phase.Patterns.FindByPredicate([Id](const auto& Entry) { return Entry.PatternId == Id; });
+	if (!TestTrue(TEXT("Three granted area strikes in a weighted phase"), Chain && Chain->FollowUpStrikes.Num() == 2 &&
+		Phase.PatternSelection == ERPGBossPatternSelection::Weighted && Phase.AbilityPatterns.IsEmpty())) return false;
+	TestTrue(TEXT("Summon transition remains intact"), Definition->Phases[1].bSuspendCombatAI &&
+		Definition->Phases[1].bInvulnerable && Definition->Phases[1].GetPhaseEntryAbility() &&
+		Definition->Phases[2].bRequiresExplicitTransition);
+	auto* Movement = NewObject<UFloatingPawnMovement>(F.Boss);
+	Movement->RegisterComponent();
+	Movement->SetUpdatedComponent(F.Boss->GetRootComponent());
+	F.Controller->UnPossess();
+	F.Controller->Possess(F.Boss);
+	F.Controller->GetPerceptionComponent()->SetSenseEnabled(UAISense_Sight::StaticClass(), false);
+	F.Boss->Boss->Definition = Definition;
+	// Grant only the real slash assets, so selection is deterministic. No mocked grip, range or hit query.
+	F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(Chain->AbilityClass, 1));
+	F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(Chain->FollowUpStrikes[0], 1));
+	if (!TestTrue(TEXT("Start authored combat"), F.Boss->Boss->StartEncounter())) return false;
+	F.Target->SetActorLocation(FVector(100., 0., -24.));
+	F.TargetBoss();
+	auto* Executor = F.Boss->Boss->GetPatternExecutor();
+	FGameplayTag Selected;
+	TestFalse(TEXT("Missing final grant rejects entire opener"), Executor->Select(Selected).IsValid());
+	F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(Chain->FollowUpStrikes[1], 1));
+	F.Target->SetActorLocation(FVector(270., 0., -24.));
+	TestFalse(TEXT("First strike still checks range"), Executor->Select(Selected).IsValid());
+	F.Target->SetActorLocation(FVector(100., 0., -24.));
+	if (!TestTrue(TEXT("Start saved shared tree"), F.Controller->RunBehaviorTree(Tree))) return false;
+	F.Threat->RefreshTargets();
+	F.Tick(.5f);
+	const auto First = F.Boss->Boss->GetTelegraphState();
+	if (!TestTrue(TEXT("Close target with height offset starts chain"), First.bActive && First.PatternId == Id)) return false;
+	auto* Other = F.World->SpawnActor<ARPGBossTestPawn>();
+	auto* OtherAI = F.World->SpawnActor<AAIController>();
+	OtherAI->SetGenericTeamId(FGenericTeamId(0));
+	OtherAI->Possess(Other);
+	F.Target->SetActorLocation(FVector(-110., 0., 0.));
+	Other->SetActorLocation(FVector(-750., 0., 0.));
+	F.Threat->AddThreat(Other, 80.f, First.EncounterId);
+	F.Threat->RefreshTargets();
+	TestTrue(TEXT("Aggro changed during first warning"), F.Threat->GetCurrentTarget() == Other);
+	F.Tick(1.4f);
+	TestEqual(TEXT("First attack misses after reposition"), F.Target->Attributes->GetCurrentHealth(), 100.f);
+	F.Target->SetActorLocation(FVector(-900., 0., 0.));
+	F.Tick(1.7f);
+	auto CheckFrame = [&](const TCHAR* Label, int32 Offset)
+	{
+		const auto State = F.Boss->Boss->GetTelegraphState();
+		return TestTrue(Label, State.bActive && State.PatternId == Id && State.Sequence == First.Sequence + Offset &&
+			State.Geometry.bEnabled && State.Geometry.QueryTransform.Equals(First.Geometry.QueryTransform, .001) &&
+			FMath::Abs(F.Boss->GetActorRotation().Yaw) < .01);
+	};
+	if (!CheckFrame(TEXT("Everyone out of range, second warning on original frame"), 1)) return false;
+	F.Target->SetActorLocation(FVector(-110., 0., 0.));
+	Other->SetActorLocation(FVector(120., 0., 0.));
+	F.Threat->AddThreat(F.Target, 100.f, First.EncounterId);
+	F.Threat->RefreshTargets();
+	TestTrue(TEXT("Returning participant is not the target"), F.Threat->GetCurrentTarget() == F.Target);
+	F.Tick(1.6f);
+	const float AfterSecond = Other->Attributes->GetCurrentHealth();
+	TestTrue(TEXT("Returning non-aggro participant is hit"), AfterSecond < 100.f);
+	F.Threat->ClearThreat();
+	F.Tick(1.4f);
+	TestNull(TEXT("No aggro target on third cast"), F.Threat->GetCurrentTarget());
+	if (!CheckFrame(TEXT("Third warning holds without a target"), 2)) return false;
+	F.Threat->AddThreat(Other, 20.f, First.EncounterId);
+	F.Threat->AddThreat(F.Target, 100.f, First.EncounterId);
+	F.Tick(1.6f);
+	if (!CheckFrame(TEXT("Finisher uses the same transform"), 3)) return false;
+	const float AfterThird = Other->Attributes->GetCurrentHealth();
+	F.Tick(1.6f);
+	TestTrue(TEXT("Both finisher windows resolve"), AfterThird < AfterSecond && Other->Attributes->GetCurrentHealth() < AfterThird);
+	TestEqual(TEXT("Rear remains safe across all impacts"), F.Target->Attributes->GetCurrentHealth(), 100.f);
+	F.Tick(1.2f);
+	TestEqual(TEXT("No new pattern before recovery"), F.Boss->Boss->GetTelegraphState().Sequence, First.Sequence + 3);
+	F.Tick(1.7f);
+	TestTrue(TEXT("Tree re-evaluates and faces new direction after recovery"),
+		F.Boss->Boss->GetTelegraphState().Sequence == First.Sequence + 4 && F.Boss->GetActorForwardVector().X < -.99);
+	F.Boss->SetTestHealth(70.f);
+	F.Tick(4.f);
+	TestTrue(TEXT("HP transition cancels the running chain"), F.Boss->Boss->GetBossState().PhaseIndex == 1 &&
+		!F.Boss->Boss->GetTelegraphState().bActive && F.Boss->Boss->GetTelegraphState().Sequence == First.Sequence + 4);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBossComboInterruptTest, "ProjectRPG.Boss.Profiles.SwordManInterruption",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGBossComboInterruptTest::RunTest(const FString&)
+{
+	using namespace BossProfileTest;
+	FWorld F;
+	auto* Definition = LoadObject<URPGBossDefinition>(nullptr,
+		TEXT("/Game/Blueprints/Character/NPC/Raid/SwordManCombo/DA_RaidSwordManCombo.DA_RaidSwordManCombo"));
+	auto* Tree = LoadObject<UBehaviorTree>(nullptr,
+		TEXT("/Game/Blueprints/Character/NPC/Raid/Common/BT_RaidBossTemplate.BT_RaidBossTemplate"));
+	const auto Id = FGameplayTag::RequestGameplayTag(TEXT("Boss.Pattern.SwordMan.FrontalCombo"));
+	if (!Tree || !Definition || Definition->Phases.IsEmpty()) return false;
+	const auto* Chain = Definition->Phases[0].Patterns.FindByPredicate([Id](const auto& Entry) { return Entry.PatternId == Id; });
+	if (!Chain || Chain->FollowUpStrikes.Num() != 2) return false;
+	auto* Movement = NewObject<UFloatingPawnMovement>(F.Boss);
+	Movement->RegisterComponent();
+	Movement->SetUpdatedComponent(F.Boss->GetRootComponent());
+	F.Controller->UnPossess();
+	F.Controller->Possess(F.Boss);
+	F.Controller->GetPerceptionComponent()->SetSenseEnabled(UAISense_Sight::StaticClass(), false);
+	auto* State = F.Boss->Boss.Get();
+	State->Definition = Definition;
+	const auto FirstHandle = F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(Chain->AbilityClass, 1));
+	for (const auto& Strike : Chain->FollowUpStrikes) F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(Strike, 1));
+	if (!State->StartEncounter() || !F.Controller->RunBehaviorTree(Tree)) return false;
+	F.Target->SetActorLocation(FVector(0., 130., 0.));
+	F.TargetBoss();
+	for (int32 I = 0; I < 30 && F.Boss->GetActorRotation().Yaw < 10.; ++I) F.Tick(.02f);
+	const double Before = F.Boss->GetActorRotation().Yaw;
+	if (!TestTrue(TEXT("Rotation in progress"), Before > 0. && Before < 70.)) return false;
+	auto* Other = F.World->SpawnActor<ARPGBossTestPawn>();
+	auto* AI = F.World->SpawnActor<AAIController>();
+	AI->SetGenericTeamId(FGenericTeamId(0));
+	AI->Possess(Other);
+	Other->SetActorLocation(FVector(0., -130., 0.));
+	F.Threat->AddThreat(Other, 50.f, State->GetBossState().EncounterId);
+	F.Tick(.08f);
+	TestTrue(TEXT("Turn switches direction before attacking"), F.Boss->GetActorRotation().Yaw < Before &&
+		!State->GetTelegraphState().bActive);
+	F.Tick(.8f);
+	if (!TestTrue(TEXT("New target commits"), State->GetTelegraphState().bActive &&
+		F.Boss->GetActorForwardVector().Y < -.99)) return false;
+	CastChecked<UBehaviorTreeComponent>(F.Controller->GetBrainComponent())->StopTree(EBTStopMode::Forced);
+	TestFalse(TEXT("Explicit tree abort clears warning"), State->GetTelegraphState().bActive);
+	auto* Executor = State->GetPatternExecutor();
+	uint64 OldRun = 0, RetryRun = 0;
+	if (!Executor->TryActivate(Id, State->GetBossState().Revision, &OldRun)) return false;
+	for (int32 I = 0; I < 180 && F.Boss->ASC->FindAbilitySpecFromHandle(FirstHandle)->IsActive(); ++I) F.Tick(.02f);
+	if (!TestTrue(TEXT("Between GA end and queued continuation"), !State->GetTelegraphState().bActive &&
+		!F.Boss->ASC->FindAbilitySpecFromHandle(FirstHandle)->IsActive() &&
+		Executor->GetResult(OldRun) == ERPGBossPatternResult::Running)) return false;
+	if (!State->BeginReset() || !State->CompleteReset() || !State->StartEncounter()) return false;
+	F.TargetBoss();
+	if (!Executor->TryActivate(Id, State->GetBossState().Revision, &RetryRun)) return false;
+	const auto Retry = State->GetTelegraphState();
+	F.Tick(.2f);
+	TestTrue(TEXT("No stale continuation after reset and immediate restart"), RetryRun != OldRun &&
+		Executor->GetResult(OldRun) == ERPGBossPatternResult::Failed &&
+		Executor->GetResult(RetryRun) == ERPGBossPatternResult::Running && Retry.bActive &&
+		State->GetTelegraphState().Sequence == Retry.Sequence);
+	F.Controller->UnPossess();
+	F.Tick(4.f);
+	TestTrue(TEXT("Controller change invalidates hits and follow-ups"),
+		Executor->GetResult(RetryRun) == ERPGBossPatternResult::Failed && !State->GetTelegraphState().bActive &&
+		State->GetTelegraphState().Sequence == Retry.Sequence && F.Target->Attributes->GetCurrentHealth() == 100.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGBossPatternRunTest, "ProjectRPG.Boss.Profiles.PatternRunOwnership",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGBossPatternRunTest::RunTest(const FString&)
+{
+	using namespace BossProfileTest;
+	FWorld F;
+	auto* Probe = NewObject<URPGBossAbilityTestProbe>(F.Boss);
+	const auto Handle = F.Boss->ASC->GiveAbility(FGameplayAbilitySpec(URPGBossTestAbility::StaticClass(), 1, INDEX_NONE, Probe));
+	auto* Ability = CastChecked<URPGBossTestAbility>(F.Boss->ASC->FindAbilitySpecFromHandle(Handle)->GetPrimaryInstance());
+	auto& Phase = F.Boss->Boss->Definition->Phases[0];
+	Phase.PatternSelection = ERPGBossPatternSelection::Weighted;
+	Phase.Patterns = { Entry(TAG_ProfileFirst, URPGBossTestAbility::StaticClass()), Entry(TAG_ProfileSecond, URPGBossTestAbility::StaticClass()) };
+	auto& First = Phase.Patterns[0];
+	FText Reason;
+	First.Weight = 0.f;
+	TestFalse(TEXT("Reject invalid weight"), F.Boss->Boss->Definition->ValidateDefinition(Reason));
+	First.Weight = 2.f;
+	First.FollowUpStrikes.Add(URPGBossTelegraphedStrikeAbility::StaticClass());
+	TestFalse(TEXT("Targeted abilities cannot bypass target checks via a fixed chain"), F.Boss->Boss->Definition->ValidateDefinition(Reason));
+	First.FollowUpStrikes.Reset();
+	First.bCanStartDuringApproach = true;
+	if (!TestTrue(TEXT("Weighted selection encounter"), F.Boss->Boss->StartEncounter())) return false;
+	F.TargetBoss();
+	const auto Revision = F.Boss->Boss->GetBossState().Revision;
+	auto* Executor = F.Boss->Boss->GetPatternExecutor();
+	FGameplayTag Id;
+	TestTrue(TEXT("Prepare only an eligible opener"), Executor->PrepareApproach(F.Target) &&
+		Executor->Select(Id) == Handle && Id == TAG_ProfileFirst);
+	uint64 Old = 0, Current = 0;
+	TestTrue(TEXT("Begin first run"), Executor->TryActivate(Id, Revision, &Old));
+	Ability->FinishTest(false);
+	TestTrue(TEXT("Weighted choice avoids immediate repeat"), Executor->Select(Id) == Handle && Id == TAG_ProfileSecond);
+	TestTrue(TEXT("Start a distinct run using same GA"), Executor->TryActivate(Id, Revision, &Current));
+	Executor->Cancel(Old);
+	TestTrue(TEXT("Stale cancellation cannot interrupt newer GA"), Current != Old &&
+		Executor->GetResult(Current) == ERPGBossPatternResult::Running && Ability->IsActive());
+	Executor->Cancel(Current);
+	TestTrue(TEXT("Owning BT can interrupt its run"), !Ability->IsActive() &&
+		Executor->GetResult(Current) == ERPGBossPatternResult::Failed);
 	return true;
 }
 

@@ -10,6 +10,7 @@ struct FRotateToFaceTargetTaskMemory
 {
 	TWeakObjectPtr<APawn> OwningPawn;
 	TWeakObjectPtr<AActor> TargetActor;
+	double Deadline = 0.;
 
 	bool IsValid() const
 	{
@@ -20,6 +21,7 @@ struct FRotateToFaceTargetTaskMemory
 	{
 		OwningPawn.Reset();
 		TargetActor.Reset();
+		Deadline = 0.;
 	}
 };
 
@@ -50,6 +52,9 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Face Target")
 		float RotationInterpSpeed;
+
+	UPROPERTY(EditAnywhere, Category = "Face Target", meta = (ClampMin = "0.1", Units = "s"))
+	float TimeoutSeconds = 2.f;
 
 	UPROPERTY(EditAnywhere, Category = "Face Target")
 		FBlackboardKeySelector InTargetToFaceKey;

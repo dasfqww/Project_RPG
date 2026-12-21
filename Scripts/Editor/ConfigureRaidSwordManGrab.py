@@ -162,9 +162,10 @@ def main(apply):
     bundle = combo.main()
     boss = combo.default(bundle["boss"])
     styles_owner = boss.get_editor_property("boss_telegraph_presentation")
-    task = opening_task(bundle["tree"])
     startup, definition = bundle["startup"], bundle["definition"]
     phases = list(definition.get_editor_property("phases"))
+    entries = list(phases[0].get_editor_property("patterns"))
+    task = None if entries else opening_task(bundle["tree"])
     slash = [combo.load(combo.ROOT + "/GameplayAbility/GA_GreatswordSlash" + str(i)).generated_class() for i in (1, 2, 3)]
     folder = combo.ROOT + "/Presentation"
     ga_folder = combo.ROOT + "/GameplayAbility"
@@ -207,13 +208,13 @@ def main(apply):
         startup.set_editor_property("NPCStartUpAbilities", grants + [grab])
         combo.save(startup)
     phase = phases[0]
-    if apply and list(phase.get_editor_property("ability_patterns")) != expected:
+    if apply and not entries and list(phase.get_editor_property("ability_patterns")) != expected:
         combo.check(list(phase.get_editor_property("ability_patterns")) == slash, "Unexpected opener list")
         phase.set_editor_property("ability_patterns", expected)
         phase.set_editor_property("bRandomizePatterns", False)
         definition.set_editor_property("phases", phases)
         combo.save(definition)
-    if apply and not task.get_editor_property("bUsePhasePatterns"):
+    if apply and task and not task.get_editor_property("bUsePhasePatterns"):
         combo.check(task.get_editor_property("AbilityClass") == slash[0], "Unexpected opening task")
         task.set_editor_property("bUsePhasePatterns", True)
         combo.save(bundle["tree"])
@@ -237,9 +238,13 @@ def main(apply):
     combo.check(sum(map(is_grab, styles_owner.get_editor_property("styles"))) == 1, "Missing grab warning style")
     combo.check(grab in startup.get_editor_property("NPCStartUpAbilities"), "Grab not granted")
     opener = definition.get_editor_property("phases")[0]
-    combo.check(list(opener.get_editor_property("ability_patterns")) == expected and
-                not opener.get_editor_property("bRandomizePatterns"), "Unexpected phase-one pattern order")
-    combo.check(task.get_editor_property("bUsePhasePatterns"), "Opening task ignores phase patterns")
+    if entries:
+        combo.check(any(p.get_editor_property("ability_class") == grab and not p.get_editor_property("follow_up_strikes")
+                        for p in entries), "Missing standalone grab")
+    else:
+        combo.check(list(opener.get_editor_property("ability_patterns")) == expected and
+                    not opener.get_editor_property("bRandomizePatterns"), "Unexpected phase-one pattern order")
+        combo.check(task.get_editor_property("bUsePhasePatterns"), "Opening task ignores phase patterns")
     unreal.log("SWORDMAN_GRAB_READY ReachTime=" + str(asset_class.get_editor_property("reach_time")))
 
 

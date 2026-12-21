@@ -34,6 +34,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike")
 	bool bHitAllThreatParticipants = false;
 
+	bool SupportsFixedAttackFrame() const { return bHitAllThreatParticipants && !bTargetGroundAtPlayer; }
+
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Boss|Strike")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
 

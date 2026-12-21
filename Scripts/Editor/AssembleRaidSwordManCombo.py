@@ -280,10 +280,12 @@ def materialize_editor_graph(bundle):
 
 def verify(bundle, attacks):
     boss = default(bundle["boss"])
+    connected = default(bundle["controller"]).get_editor_property("BTAsset")
+    shared = connected and connected.get_path_name().split(".")[0] == "/Game/Blueprints/Character/NPC/Raid/Common/BT_RaidBossTemplate"
     check(boss.get_editor_property("character_start_up_data") == bundle["startup"] and
           boss.get_editor_property("ai_controller_class") == bundle["controller"].generated_class() and
           boss.get_editor_property("boss_ai_component").get_editor_property("definition") == bundle["definition"] and
-          default(bundle["controller"]).get_editor_property("BTAsset") == bundle["tree"], "Boss bundle is not connected")
+          (shared or connected == bundle["tree"]), "Boss bundle is not connected")
     skeleton = boss.get_editor_property("mesh").get_editor_property("skeletal_mesh_asset").get_editor_property("skeleton")
     for i, bp in enumerate(attacks, 1):
         cdo = default(bp)
@@ -326,6 +328,17 @@ def verify(bundle, attacks):
           phases[1].get_editor_property("PhaseEntryAbility") == bundle["summon"].generated_class(), "Summon mechanic was lost")
     check(all(a.generated_class() in grants for a in attacks) and all(p in grants for phase in phases for p in phase.get_editor_property("ability_patterns")),
           "BT patterns were not granted by startup")
+    if shared:
+        for index in (0, 2):
+            phase = phases[index]
+            patterns = list(phase.get_editor_property("patterns"))
+            check(patterns and not phase.get_editor_property("ability_patterns"), "Mixed or empty combat phase")
+            chains = [p for p in patterns if p.get_editor_property("follow_up_strikes")]
+            check(len(chains) == 1 and [chains[0].get_editor_property("ability_class"),
+                  *chains[0].get_editor_property("follow_up_strikes")] == [a.generated_class() for a in attacks],
+                  "Invalid frontal combo")
+            check(all(p.get_editor_property("ability_class") in grants for p in patterns), "Ungrantable pattern")
+        return
     root = bundle["tree"].get_editor_property("root_node")
     found = []
     def walk(composite):

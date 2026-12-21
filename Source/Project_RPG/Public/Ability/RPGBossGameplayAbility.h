@@ -80,6 +80,7 @@ protected:
 
 	/** Stop approach and face the captured target once. Local shape offsets use this horizontal frame. */
 	bool LockBossAttackFrame(FTransform& OutFrame);
+	bool IsFixedContinuation() const { return PatternExecution.bContinuation; }
 
 	/** Publish the server-owned windup for this execution; returns zero when rejected. */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Boss|Ability|Telegraph")

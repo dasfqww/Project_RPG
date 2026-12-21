@@ -1,6 +1,7 @@
 #include "Ability/RPGBossTelegraphedStrikeAbility.h"
 
 #include "AI/RPGBossAIComponent.h"
+#include "AI/RPGBossPatternExecutor.h"
 #include "AI/RPGBossTelegraphShape.h"
 #include "AI/RPGBossThreatComponent.h"
 #include "Combat/HitQuery/RPGHitQueryTypes.h"
@@ -75,7 +76,9 @@ bool URPGBossTelegraphedStrikeAbility::CanActivateAbility(FGameplayAbilitySpecHa
 		SecurityProfile.IsValid(&ProfileError) && Damage <= SecurityProfile.MaximumDamagePerHit &&
 		Effect && Effect->DurationPolicy == EGameplayEffectDurationType::Instant && Effect->Period.GetValueAtLevel(1.f) == 0.f &&
 		Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags) &&
-		IsValid(TargetSelection) && IsStrikeTargetInRange(Avatar, TargetSelection->GetCurrentTarget(), SecurityProfile.MaximumServerHitDistance);
+		IsValid(TargetSelection) && (BossStateComponent->GetPatternExecutor()->IsPendingContinuation(Handle)
+			? SupportsFixedAttackFrame()
+			: IsStrikeTargetInRange(Avatar, TargetSelection->GetCurrentTarget(), SecurityProfile.MaximumServerHitDistance));
 }
 
 void URPGBossTelegraphedStrikeAbility::ActivateAbility(FGameplayAbilitySpecHandle Handle,
@@ -89,10 +92,14 @@ void URPGBossTelegraphedStrikeAbility::ActivateAbility(FGameplayAbilitySpecHandl
 	const uint64 StartedSerial = GetBossExecutionSerial();
 	const APawn* Avatar = Cast<APawn>(GetAvatarActorFromActorInfo());
 	// Threat acquisition is not attack reach. Reject before committing costs/cooldown or publishing a warning.
-	const bool bCommitted = World && IsStrikeTargetInRange(Avatar, Target, SecurityProfile.MaximumServerHitDistance) &&
-		CommitAbility(Handle, ActorInfo, ActivationInfo);
+	const auto HasValidAim = [this, Avatar, Target]()
+	{
+		return IsFixedContinuation() ? SupportsFixedAttackFrame() :
+			IsStrikeTargetInRange(Avatar, Target, SecurityProfile.MaximumServerHitDistance);
+	};
+	const bool bCommitted = World && HasValidAim() && CommitAbility(Handle, ActorInfo, ActivationInfo);
 	if (!IsActive() || GetBossExecutionSerial() != StartedSerial) { return; }
-	if (!bCommitted || !IsBossExecutionValid() || !IsStrikeTargetInRange(Avatar, Target, SecurityProfile.MaximumServerHitDistance))
+	if (!bCommitted || !IsBossExecutionValid() || !HasValidAim())
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
@@ -178,14 +185,16 @@ void URPGBossTelegraphedStrikeAbility::ResolveStrike(uint64 StartedSerial, bool 
 			LockedHitProfile = LockedSecondProfile;
 			const int32 Sequence = StartBossTelegraphForHitQuery(ActionTag, LockedQueryTransform, LockedHitProfile, LockedSecondDelay);
 			if (!IsActive() || GetBossExecutionSerial() != StartedSerial) return;
-			if (Sequence != 0)
+			if (Sequence == 0)
 			{
-				LockedTelegraphSequence = Sequence;
-				GetWorld()->GetTimerManager().SetTimer(StrikeTimer,
-					FTimerDelegate::CreateWeakLambda(this, [this, StartedSerial]() { ResolveStrike(StartedSerial, true); }),
-					LockedSecondDelay, false);
+				EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 				return;
 			}
+			LockedTelegraphSequence = Sequence;
+			GetWorld()->GetTimerManager().SetTimer(StrikeTimer,
+				FTimerDelegate::CreateWeakLambda(this, [this, StartedSerial]() { ResolveStrike(StartedSerial, true); }),
+				LockedSecondDelay, false);
+			return;
 		}
 		const float RemainingRecovery = RecoverySeconds - (bSecondImpact ? LockedSecondDelay : 0.f);
 		if (RemainingRecovery > 0.f && IsBossExecutionValid())
