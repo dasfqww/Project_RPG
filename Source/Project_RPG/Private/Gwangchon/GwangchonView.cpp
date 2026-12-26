@@ -11,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "Kismet/GameplayStatics.h"
+#include "Manager/UIManager.h"
 #include "Sound/SoundBase.h"
 
 namespace
@@ -292,7 +293,8 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
     if (!HUD || HUD->GetWorld() != GetWorld() || !HUD->bShowHUD || !Canvas) return;
     auto* PC = HUD->GetOwningPlayerController();
     APawn* P = PC ? PC->GetPawn() : nullptr;
-    if (!P) return;
+    // Leave the current ledger page intact while a local panel covers the HUD.
+    if (!P || UUIManager::Get(PC)->HasUIOpen()) return;
     if (bTown)
     {
         DrawLedger(HUD, Canvas, PC);
@@ -388,7 +390,9 @@ void AGwangchonCart::Draw(AHUD* HUD, UCanvas* Canvas)
             Roles & uint8(ECartHelp::Damage) ? TEXT("전투") : TEXT("");
         Line(1,FString::Printf(TEXT("남은 짐 %d    습격 %d / 2    적 %d    %s"),
             2-FMath::CountBits(uint32(State.Secured)), State.Wave, State.Threats, RoleLabel), FLinearColor::White);
-        FString Hint = State.Secured == 3 ? TEXT("남은 수호자를 몰아내세요") : TEXT("수레 앞과 뒤의 포대를 묶으세요");
+        FString Hint = State.Secured == 3 ? TEXT("남은 수호자를 몰아내세요") :
+            State.Secured == 0 ? TEXT("습격으로 풀린 앞뒤 포대를 묶으세요") :
+            (State.Secured & 1) ? TEXT("수레 뒤쪽 포대를 묶으세요") : TEXT("수레 앞쪽 포대를 묶으세요");
         for (TActorIterator<AGwangchonTask> It(GetWorld()); It; ++It)
         {
             if (It->GetOwner() != PC || It->Slot >= 2 || !Available(**It)) continue;

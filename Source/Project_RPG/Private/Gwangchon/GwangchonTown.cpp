@@ -167,7 +167,8 @@ void AGwangchonCart::DrawLedger(AHUD* HUD, UCanvas* Canvas, APlayerController* P
             State.bWickReturned ? TEXT("심지가 돌아왔어요. 다음 교대가 떠났대요.") :
             Full ? TEXT("막 구운 빵이에요! 장부에 답장할 일이 있대요.") :
             TEXT("다음 밀가루는 숲길로 와요. 저울 옆 장부를 보세요.");
-        const float X = 24*S, Y = Canvas->SizeY*.36f;
+        // Keep the storefront above the caption and the portal notice below it.
+        const float X = 24*S, Y = Canvas->SizeY*.58f;
         HUD->DrawRect(FLinearColor(.035f,.024f,.014f,.87f),X,Y,416*S,68*S);
         HUD->DrawRect(Honey,X,Y,3*S,68*S);
         HUD->DrawText(Range <= 165 ? TEXT("[G]   미라의 운송 장부 펼치기") :

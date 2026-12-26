@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-26 [광촌 수레](GWANGCHON_ADVENTURE_SLICE.md) · [지역 입장](REGION_TRAVEL.md) · `gc7-1226` · 서버가 접속과 자리 인수 시 미사용 90초를 확인하며, 거절되면 로비 재입장을 안내한다. 첫 외형 저장 후 강제 종료에 대비하고 로그인 때 만료 세션을 나누어 정리한다. 풀린 포대와 남은 짐을 알리고 수첩을 열면 장부를 잠시 숨긴다. 분리 UE 5.9·Iris·PostgreSQL 16.6에서 중간본 20왕복·10재접속, V21 통합본 1장 이력·수레 단독 구조·D3D11/12 왕복을 확인했다.
 - [x] 2026-12-26 [PlayerBaseB V21](ITEM_INVENTORY_PROJECTION.md#playerbaseb-직업별-체형과-얼굴-선택) · `pb21-1226` · 네 얼굴형의 눈썹과 옆머리를 피부에 맞추고 뒷머리·턱선·피부색과 기본 의상의 주름을 다듬었다. 대검 차지 때 전완과 뒤통수가 겹치는 부분을 보정했다. 전사 고정 자세 298개에서 검사한 신체와 기본 의상 간 교차는 0건이었다. 분리 UE 5.9에서 얼굴형·색상·방어구·연격 등 43개 장면을 확인했다.
 - [x] 2026-12-26 [로비와 채팅](ONLINE_LOBBY_UI.md#준비-로비-화면과-뒤로가기) · [HUD](PLAYER_HUD_MODULARIZATION.md#오른쪽-위-바로가기) · [가방](ITEM_INVENTORY_PROJECTION.md) · `ux-1226` · 빈 캐릭터 목록과 로비 메뉴를 정리하고 상세 화면의 뒤로가기를 통일했다. 아이템 사전·지역 메뉴의 잘림을 수정하고 가방의 중복 상태 표시를 줄였다. 독립 UE 5.9에서 자동 검사 40건(에셋 경고 포함 1건)과 화면 배치·상태 검사 20건을 통과했다. 로컬 지역 서버와 개발 계정을 사용했고 실 Steam·패키징은 검증하지 않았다.
 - [x] 2026-12-26 [1장 의뢰 수첩과 현장 안내](NARRATIVE_RUNTIME.md#개인-의뢰-추적과-hud) · `quest-next22` · 저장 결과 재확인, 수락처 지도, 추적 해제 후 NPC 표식과 실습장 시야·구조 안내를 개선했다. 로컬 Iris에서 M01·M02와 선행 진도를 준비한 M05~M08, 광촌·필드 공용 사건과 개인 목표의 동시 표시를 확인했다. 자동 이동으로 확인한 경로이며 초행자 평가는 남는다.
@@ -133,6 +134,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| gc7-1226 | 광촌 4단계 입장·운송·생활 안정화 | PostgresGameRepository, Town, OnlineLobbySubsystem, PlayerLook·GameUserSettings, Gwangchon, 관련 문서 | Saved/BuildChecks/GC7/ 검증 사본 정리. 로컬 사용자 Play는 독립 25080~25089, 창 종료 후 실행기 정리 | 본인 게시 후 소스·main index/ref·origin/main 예약 해제. 사용자 창만 유지. 부분 빌드의 UObjectArray 단언 원인·일부 경쟁 조건·사람 체감은 미확정 |
 | pb21-1226 | 남성 PlayerBaseB V21 얼굴·헤어·팔과 기본 의상 개선 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset(LFS), Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | 분리 UE 5.9 D3D11 43장면, 표정 110조합, 전사 고정 자세 298개 확인. 임시물 661,829,108바이트 정리 | 적용·검증 완료, 입력·실행 해제. main index/ref·본인 3경로 커밋·origin/main 푸시 순차 예약. 원격 해시 일치 시 수정·Git 해제 |
 | ux-1226 | 로그인·캐릭터·준비 로비, HUD와 가방 UI | Source/Project_RPG/Private의 UI/Lobby 5파일, Chat/RPGPlayerChatWidget, UI/HUD/RPGHUD, UI/Inventory/Projection 2파일, UI/MVVM/RPGInventoryProjectionViewModel 및 관련 Tests 6파일, Docs/{ONLINE_LOBBY_UI,ITEM_INVENTORY_PROJECTION,PLAYER_HUD_MODULARIZATION}.md와 12절 본인분 | 999ff865 독립 UE 5.9 D3D11·Memory 검증, Saved/UX26 요약만 유지. 검증 사본·캐시·캡처 17,715,874,425바이트 중복 제외 정리, 예외 없음 | 구현·검증 완료. main index/ref·본인 파일·커밋·origin/main 푸시 순차 예약. 이 행을 포함하는 커밋의 원격 해시 일치 시 본인 예약 해제 |
 | quest-next22 | 의뢰 수첩·추적 HUD·실습장 안내와 저장 복구 | Source/Project_RPG 의뢰·Controller·IntroRescue·회귀 검사 15파일, Docs/NARRATIVE_RUNTIME.md 및 12절 본인분 | 7b5abc1f 분리 UE 5.9·Memory·Iris·D3D11. 자동화 69건, 마지막 표식 수정 후 관련 8건 통과. Q23/T 사본·캐시·캡처 26,522,560,525 bytes와 자기 프로세스 정리, 예외 0 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
