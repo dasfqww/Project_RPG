@@ -1,4 +1,5 @@
 #include "UI/Loading/RPGExperienceLoadingScreen.h"
+#include "UI/Loading/RPGLevelTransition.h"
 
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -12,6 +13,7 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Notifications/SProgressBar.h"
@@ -28,6 +30,7 @@ namespace
     const FSlateColorBrush Backdrop(FLinearColor(0.018f, 0.024f, 0.035f));
     const FSlateColorBrush Footer(FLinearColor(0.005f, 0.008f, 0.013f, 0.72f));
     const FSlateColorBrush Track(FLinearColor(0.32f, 0.25f, 0.17f, 0.44f));
+    constexpr double DarkenSeconds = 0.18;
 
     class SLoadingArt final : public SLeafWidget
     {
@@ -35,9 +38,9 @@ namespace
         SLATE_BEGIN_ARGS(SLoadingArt) {}
         SLATE_END_ARGS()
 
-        void Construct(const FArguments&)
+        void Construct(const FArguments&, UTexture2D* Art)
         {
-            Texture.Reset(LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Loading/T_LoadingCitadel.T_LoadingCitadel")));
+            Texture.Reset(Art);
             if (Texture)
             {
                 Brush.SetResourceObject(Texture.Get());
@@ -57,7 +60,7 @@ namespace
             if (ArtSize.X <= 0 || ArtSize.Y <= 0)
             {
                 FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(),
-                    &Backdrop, ESlateDrawEffect::None, Backdrop.GetTint(Style));
+                    &Backdrop, ESlateDrawEffect::None, Backdrop.GetTint(Style) * Style.GetColorAndOpacityTint());
                 return Layer;
             }
 
@@ -150,6 +153,38 @@ URPGExperienceLoadingScreen::URPGExperienceLoadingScreen(const FObjectInitialize
     SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
+void URPGExperienceLoadingScreen::BeginRegionTransfer()
+{
+    RegionStart = FPlatformTime::Seconds();
+    SetRenderOpacity(0.0f);
+}
+
+bool URPGExperienceLoadingScreen::IsRegionCovered() const
+{
+    return FPlatformTime::Seconds() - RegionStart >= URPGLevelTransition::FadeOutSeconds;
+}
+
+void URPGExperienceLoadingScreen::RevealRegion()
+{
+    RegionArrival = FPlatformTime::Seconds();
+}
+
+bool URPGExperienceLoadingScreen::IsRegionRevealed() const
+{
+    return FPlatformTime::Seconds() - RegionArrival >= URPGLevelTransition::FadeInSeconds;
+}
+
+void URPGExperienceLoadingScreen::NativeTick(const FGeometry& Geometry, float DeltaTime)
+{
+    Super::NativeTick(Geometry, DeltaTime);
+    if (RegionStart < 0.0) return;
+
+    const double Now = FPlatformTime::Seconds();
+    SetRenderOpacity(RegionArrival < 0.0
+        ? FMath::SmoothStep(0.0, URPGLevelTransition::FadeOutSeconds, Now - RegionStart)
+        : 1.0 - FMath::SmoothStep(0.0, URPGLevelTransition::FadeInSeconds, Now - RegionArrival));
+}
+
 bool URPGExperienceLoadingScreen::IsExperienceFailed() const
 {
     const UWorld* World = GetWorld();
@@ -171,7 +206,7 @@ FText URPGExperienceLoadingScreen::GetMessageText() const
         : LOCTEXT("PreparingMessage", "잠시만 기다려 주세요.");
 }
 
-static TSharedRef<SWidget> MakeLoadingLayout(TAttribute<FText> Title, TAttribute<FText> Message,
+static TSharedRef<SWidget> MakeLoadingLayout(UTexture2D* Art, TAttribute<FText> Title, TAttribute<FText> Message,
     TAttribute<EVisibility> IndicatorVisibility, TAttribute<float> Progress)
 {
     const TSharedRef<FLoadingGaugePresentation> Gauge = MakeShared<FLoadingGaugePresentation>(MoveTemp(Progress));
@@ -179,7 +214,7 @@ static TSharedRef<SWidget> MakeLoadingLayout(TAttribute<FText> Title, TAttribute
         .Clipping(EWidgetClipping::ClipToBounds)
         + SOverlay::Slot()
         [
-            SNew(SLoadingArt)
+            SNew(SLoadingArt, Art)
         ]
         + SOverlay::Slot().VAlign(VAlign_Bottom)
         [
@@ -233,15 +268,27 @@ static TSharedRef<SWidget> MakeLoadingLayout(TAttribute<FText> Title, TAttribute
         ];
 }
 
-TSharedRef<SWidget> URPGExperienceLoadingScreen::MakeMapTravelScreen(double ShownTime)
+TSharedRef<SWidget> URPGExperienceLoadingScreen::MakeMapTravelScreen(UGameInstance& Instance)
 {
+    const auto* Manager = Instance.GetSubsystem<ULoadingScreenManager>();
+    auto* Transition = Instance.GetSubsystem<URPGLevelTransition>();
+    if (Transition && Manager && !Manager->GetLoadingScreenDisplayStatus())
+    {
+        Transition->BeginDeparture();
+    }
+    const double ShownTime = Manager && Manager->GetLoadingScreenDisplayStatus()
+        ? Manager->GetLoadingScreenShownTime() : FPlatformTime::Seconds();
+    const double Start = Transition ? Transition->GetProgressStart(ShownTime) : ShownTime;
+
     // MoviePlayer paints while the game thread tears down the departing world.
-    return MakeLoadingLayout(LOCTEXT("TravelTitle", "지역을 불러오고 있습니다"),
+    const auto Screen = MakeLoadingLayout(URPGLevelTransition::GetLoadingArt(&Instance),
+        LOCTEXT("TravelTitle", "지역을 불러오고 있습니다"),
         LOCTEXT("PreparingMessage", "잠시만 기다려 주세요."), EVisibility::HitTestInvisible,
-        TAttribute<float>::CreateLambda([ShownTime]()
+        TAttribute<float>::CreateLambda([Start]()
         {
-            return EstimateLoadingProgress(FPlatformTime::Seconds() - ShownTime);
+            return EstimateLoadingProgress(FPlatformTime::Seconds() - Start);
         }));
+    return Transition ? Transition->WithDepartureFade(Screen) : Screen;
 }
 
 TSharedRef<SWidget> URPGExperienceLoadingScreen::RebuildWidget()
@@ -252,38 +299,61 @@ TSharedRef<SWidget> URPGExperienceLoadingScreen::RebuildWidget()
         GameInstance ? GameInstance->GetSubsystem<ULoadingScreenManager>() : nullptr;
     const IConsoleVariable* Hold = IConsoleManager::Get().FindConsoleVariable(
         TEXT("CommonLoadingScreen.HoldLoadingScreenAdditionalSecs"));
-    return MakeLoadingLayout(TAttribute<FText>::Create(FTextGetter::CreateUObject(this, &ThisClass::GetTitleText)),
+    const auto* Transition = RegionStart < 0.0 && LoadingManager.IsValid() && LoadingManager->GetLoadingScreenDisplayStatus()
+        ? GameInstance->GetSubsystem<URPGLevelTransition>() : nullptr;
+    const double ShownTime = LoadingManager.IsValid() ? LoadingManager->GetLoadingScreenShownTime() : 0.0;
+    const double Start = Transition ? Transition->GetProgressStart(ShownTime) : ShownTime;
+    const auto Screen = MakeLoadingLayout(URPGLevelTransition::GetLoadingArt(GameInstance),
+        TAttribute<FText>::Create(FTextGetter::CreateUObject(this, &ThisClass::GetTitleText)),
         TAttribute<FText>::Create(FTextGetter::CreateUObject(this, &ThisClass::GetMessageText)),
         TAttribute<EVisibility>::CreateLambda([WeakThis = TWeakObjectPtr<ThisClass>(this)]()
         {
             return WeakThis.IsValid() && !WeakThis->IsExperienceFailed()
                 ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
         }),
-        TAttribute<float>::CreateLambda([LoadingManager, Hold]()
+        TAttribute<float>::CreateLambda([LoadingManager, Hold, Start, WeakThis = TWeakObjectPtr<ThisClass>(this)]()
         {
+            if (WeakThis.IsValid() && WeakThis->RegionStart >= 0.0)
+            {
+                return WeakThis->RegionArrival >= 0.0 ? 1.0f
+                    : EstimateLoadingProgress(FPlatformTime::Seconds() - WeakThis->RegionStart);
+            }
             const ULoadingScreenManager* Manager = LoadingManager.Get();
             if (!Manager)
             {
                 return 0.0f;
             }
             const double Now = FPlatformTime::Seconds();
-            const double ShownTime = Manager->GetLoadingScreenShownTime();
             const double ReadyTime = Manager->GetLoadingScreenReadyTime();
             if (ReadyTime < 0.0)
             {
-                return EstimateLoadingProgress(Now - ShownTime);
+                return EstimateLoadingProgress(Now - Start);
             }
 
             // Finish within the existing texture-streaming hold, leaving time to see 100%.
-            constexpr double FullGaugeSeconds = 0.20;
+            constexpr double FullGaugeSeconds = 0.20 + DarkenSeconds;
             const double FillSeconds = Hold ? Hold->GetFloat() - FullGaugeSeconds : 0.0;
             if (FillSeconds <= 0.0 || Now - ReadyTime >= FillSeconds)
             {
                 return 1.0f;
             }
             const float Alpha = FMath::Max((Now - ReadyTime) / FillSeconds, 0.0);
-            return FMath::Lerp(EstimateLoadingProgress(ReadyTime - ShownTime), 1.0f, Alpha);
+            return FMath::Lerp(EstimateLoadingProgress(ReadyTime - Start), 1.0f, Alpha);
         }));
+
+    if (!Transition) return Screen;
+    return SNew(SOverlay)
+        + SOverlay::Slot()[ Transition->WithDepartureFade(Screen) ]
+        + SOverlay::Slot()
+        [
+            SNew(SImage).ColorAndOpacity_Lambda([LoadingManager, Hold]()
+            {
+                const double Ready = LoadingManager.IsValid() ? LoadingManager->GetLoadingScreenReadyTime() : -1.0;
+                const double Remaining = Ready >= 0.0 && Hold
+                    ? Ready + Hold->GetFloat() - FPlatformTime::Seconds() : DarkenSeconds;
+                return FSlateColor(FLinearColor(0, 0, 0, 1.0 - FMath::SmoothStep(0.0, DarkenSeconds, Remaining)));
+            })
+        ];
 }
 
 #undef LOCTEXT_NAMESPACE

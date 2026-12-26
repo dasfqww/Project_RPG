@@ -6,7 +6,6 @@
 #include "UI/Option/RPGGraphicsOptionsRuntime.h"
 #include "UI/Option/RPGSoundOptionsRuntime.h"
 #include "MoviePlayer.h"
-#include "LoadingScreenManager.h"
 #include "UI/Loading/RPGExperienceLoadingScreen.h"
 #include "Manager/DataManager.h"
 #include "Manager/SoundManager.h"
@@ -75,10 +74,7 @@ void URPGGameInstance::OnPreLoadMap(const FString& MapName)
     }
     FLoadingScreenAttributes LoadingScreenAttributes;
     LoadingScreenAttributes.bAutoCompleteWhenLoadingCompletes = true;
-    const ULoadingScreenManager* LoadingManager = GetSubsystem<ULoadingScreenManager>();
-    const double ShownTime = LoadingManager && LoadingManager->GetLoadingScreenDisplayStatus()
-        ? LoadingManager->GetLoadingScreenShownTime() : FPlatformTime::Seconds();
-    LoadingScreenAttributes.WidgetLoadingScreen = URPGExperienceLoadingScreen::MakeMapTravelScreen(ShownTime);
+    LoadingScreenAttributes.WidgetLoadingScreen = URPGExperienceLoadingScreen::MakeMapTravelScreen(*this);
 
     IGameMoviePlayer* MoviePlayer = GetMoviePlayer();
     if (const UGameViewportClient* Viewport = GetGameViewportClient())

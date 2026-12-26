@@ -7,7 +7,7 @@
 
 class ARPGRegionGate;
 class APlayerController;
-class UUserWidget;
+class URPGExperienceLoadingScreen;
 class UAbilitySystemComponent;
 class URPGPlayerNoticeWidget;
 
@@ -25,7 +25,7 @@ public:
 	bool HoldForServerTravel(ACharacter& Character);
 	bool IsServerTravelPending() const { return bServerPending; }
 	void ReleaseServerTravel();
-	bool IsClientTravelPending() const { return bManagedRegionWaiting || ClientId != 0 || bAwaitingArrival; }
+	bool IsClientTravelPending() const { return bManagedRegionWaiting || ClientId != 0; }
 	UFUNCTION(Client, Reliable)
 	void ClientManagedRegionNotice(const FText& Message);
 	/** Level package confirmed for this controller's current pawn. None denotes the persistent region. */
@@ -81,8 +81,8 @@ private:
 	FTimerHandle ServerTimer;
 
 	int32 ClientId = 0;
-	bool bReadySent = false;
-	bool bAwaitingArrival = false;
+	enum class EClientPhase : uint8 { Preparing, WaitingForServer, WaitingForPawn, Revealing };
+	EClientPhase ClientPhase = EClientPhase::Preparing;
 	bool bManagedRegionWaiting = false;
 	FVector ExpectedLocation = FVector::ZeroVector;
 	double ArrivalDeadline = 0;
@@ -90,7 +90,7 @@ private:
 	FName ClientTarget;
 	FTimerHandle ClientTimer;
 	UPROPERTY(Transient)
-	TObjectPtr<UUserWidget> Screen;
+	TObjectPtr<URPGExperienceLoadingScreen> Screen;
 	UPROPERTY(Transient)
 	TObjectPtr<URPGPlayerNoticeWidget> FallbackNotice;
 	UPROPERTY(Transient)

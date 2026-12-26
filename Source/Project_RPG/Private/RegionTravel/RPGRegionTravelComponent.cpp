@@ -19,6 +19,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "TimerManager.h"
 
 namespace
@@ -231,8 +232,15 @@ void URPGRegionTravelComponent::ClientPrepare_Implementation(int32 Id, FName Sou
 	ClientId = Id;
 	ClientSource = Source;
 	ClientTarget = Destination;
-	Screen = CreateWidget<URPGExperienceLoadingScreen>(PC, URPGExperienceLoadingScreen::StaticClass());
-	if (Screen) Screen->AddToPlayerScreen(10000);
+	if (FApp::CanEverRender())
+	{
+		Screen = CreateWidget<URPGExperienceLoadingScreen>(PC, URPGExperienceLoadingScreen::StaticClass());
+		if (Screen)
+		{
+			Screen->BeginRegionTransfer();
+			if (!Screen->AddToPlayerScreen(10000)) Screen = nullptr;
+		}
+	}
 	InputBlock = NewObject<UInputComponent>(PC);
 	InputBlock->Priority = MAX_int32;
 	InputBlock->bBlockInput = true;
@@ -247,21 +255,26 @@ void URPGRegionTravelComponent::ClientPrepare_Implementation(int32 Id, FName Sou
 
 void URPGRegionTravelComponent::PollClient()
 {
-	if (bAwaitingArrival)
+	if (ClientPhase == EClientPhase::WaitingForPawn)
 	{
 		const APawn* Pawn = CastChecked<APlayerController>(GetOwner())->GetPawn();
-		if ((Pawn && FVector::DistSquared(Pawn->GetActorLocation(), ExpectedLocation) < FMath::Square(150.0))
-			|| GetWorld()->GetRealTimeSeconds() >= ArrivalDeadline)
-		{
-			UE_LOG(LogTemp, Verbose, TEXT("Region arrival %s id=%d location=%s"),
-				*GetPathName(), ClientId, Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("unpossessed"));
-			if (GetNetMode() == NM_Client) RequestLevel(GetWorld(), ClientSource, false);
-			ReleaseClient();
-		}
+		if ((!Pawn || FVector::DistSquared(Pawn->GetActorLocation(), ExpectedLocation) >= FMath::Square(150.0))
+			&& GetWorld()->GetRealTimeSeconds() < ArrivalDeadline) return;
+
+		UE_LOG(LogTemp, Verbose, TEXT("Region arrival %s id=%d location=%s"),
+			*GetPathName(), ClientId, Pawn ? *Pawn->GetActorLocation().ToString() : TEXT("unpossessed"));
+		if (GetNetMode() == NM_Client) RequestLevel(GetWorld(), ClientSource, false);
+		ClientPhase = EClientPhase::Revealing;
+		if (Screen) Screen->RevealRegion();
 	}
-	else if (!bReadySent && IsVisible(GetWorld(), ClientTarget))
+	if (ClientPhase == EClientPhase::Revealing)
 	{
-		bReadySent = true;
+		if (!Screen || Screen->IsRegionRevealed()) ReleaseClient();
+	}
+	else if (ClientPhase == EClientPhase::Preparing && (!Screen || Screen->IsRegionCovered())
+		&& IsVisible(GetWorld(), ClientTarget))
+	{
+		ClientPhase = EClientPhase::WaitingForServer;
 		UE_LOG(LogTemp, Verbose, TEXT("Region ready %s id=%d visible=%s"),
 			*GetPathName(), ClientId, *ClientTarget.ToString());
 		ServerPrepared(ClientId);
@@ -338,7 +351,7 @@ void URPGRegionTravelComponent::ClientFinish_Implementation(int32 Id, const FTex
 		ShowFailure(FailureReason);
 		return;
 	}
-	bAwaitingArrival = true;
+	ClientPhase = EClientPhase::WaitingForPawn;
 	ExpectedLocation = Location;
 	ArrivalDeadline = GetWorld()->GetRealTimeSeconds() + 5.0;
 }
@@ -387,8 +400,7 @@ void URPGRegionTravelComponent::ReleaseClient()
 	InputBlock = nullptr;
 	Screen = nullptr;
 	ClientId = 0;
-	bReadySent = false;
-	bAwaitingArrival = false;
+	ClientPhase = EClientPhase::Preparing;
 }
 
 void URPGRegionTravelComponent::EndPlay(const EEndPlayReason::Type Reason)
