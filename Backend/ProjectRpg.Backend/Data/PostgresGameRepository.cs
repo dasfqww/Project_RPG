@@ -76,12 +76,22 @@ public sealed partial class PostgresGameRepository(
             ON CONFLICT (token_hash) DO UPDATE SET
                 steam_id = EXCLUDED.steam_id,
                 expires_at = EXCLUDED.expires_at;
+
+            -- Bound cleanup per login and leave sessions locked by other transactions alone.
+            DELETE FROM auth_sessions WHERE token_hash IN (
+                SELECT token_hash FROM auth_sessions
+                WHERE expires_at <= @now
+                ORDER BY expires_at
+                LIMIT 32 FOR UPDATE SKIP LOCKED
+            );
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await PostgresAdmissionAccess.EnsureAsync(connection, transaction, steamId, connectionClock?.GetUtcNow() ?? DateTimeOffset.UtcNow, cancellationToken);
+        DateTimeOffset now = connectionClock?.GetUtcNow() ?? DateTimeOffset.UtcNow;
+        await PostgresAdmissionAccess.EnsureAsync(connection, transaction, steamId, now, cancellationToken);
         await using NpgsqlCommand command = new(sql, connection, transaction);
+        command.Parameters.AddWithValue("now", now);
         command.Parameters.AddWithValue("token_hash", tokenHash);
         command.Parameters.AddWithValue("steam_id", steamId);
         command.Parameters.AddWithValue("expires_at", expiresAt);
