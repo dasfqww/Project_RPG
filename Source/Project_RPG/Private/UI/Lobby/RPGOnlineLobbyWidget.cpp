@@ -1,4 +1,5 @@
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "Chat/RPGPlayerChatWidget.h"
 #include "UI/Lobby/RPGCharacterLineupStage.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Components/Image.h"
@@ -207,7 +208,12 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 		PanelSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 		PanelSlot->SetOffsets(FMargin(0.f));
 		auto* Page = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("OnlineLobbyPage"));
-		Border->SetContent(Page);
+		// Constrain the reading width, leaving the stage itself full-bleed.
+		auto* PageWidth = WidgetTree->ConstructWidget<USizeBox>();
+		PageWidth->SetWidthOverride(1228.f);
+		PageWidth->SetContent(Page);
+		Border->SetHorizontalAlignment(HAlign_Center);
+		Border->SetContent(PageWidth);
 		auto* Header = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("OnlineLobbyPinnedHeader"));
 		Page->AddChildToVerticalBox(Header);
 		TitleText = RPGOnlineLobbyLayout::Text(*WidgetTree, *Header, TEXT("OnlineLobbyTitle"), NSLOCTEXT("RPGOnlineLobby", "GameTitle", "PROJECT RPG"), 26);
@@ -220,6 +226,8 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 		const auto* Lobby = GetGameInstance() ? GetGameInstance()->GetSubsystem<URPGOnlineLobbySubsystem>() : nullptr;
 		if (Lobby && Lobby->IsCharacterSelectionController(GetOwningPlayer()))
 		{
+			// Leave room for sign-out when a longer status or service notice wraps.
+			CastChecked<UVerticalBoxSlot>(Header->Slot)->SetPadding(FMargin(0.f, 0.f, 172.f, 0.f));
 			RosterSpacer = WidgetTree->ConstructWidget<USpacer>();
 			RosterSpacer->SetVisibility(ESlateVisibility::Collapsed);
 			Page->AddChildToVerticalBox(RosterSpacer)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -255,19 +263,24 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 			ActionUnavailableTexts.Add(Name, RPGOnlineLobbyLayout::UnavailableReason(*WidgetTree, *Rows, Name));
 			return Button;
 		};
-		LoginHintText = AddText(TEXT("OnlineLobbyLoginHint"), FText::GetEmpty());
-		AddAction(TEXT("LoginSteamButton"), NSLOCTEXT("RPGOnlineLobby", "SteamStart", "Steam으로 시작"))->SetBackgroundColor(FLinearColor(.08f, .38f, .43f));
-		if (IsDevelopmentUIEnabled())
+		const bool bDevelopment = IsDevelopmentUIEnabled();
+		if (!bDevelopment) LoginHintText = AddText(TEXT("OnlineLobbyLoginHint"), FText::GetEmpty());
+		AddAction(TEXT("LoginSteamButton"), NSLOCTEXT("RPGOnlineLobby", "SteamStart", "Steam으로 시작"));
+		if (bDevelopment)
 		{
+			Rows->GetParent()->SetVisibility(ESlateVisibility::Collapsed);
 			Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *LoginContent, TEXT("OnlineLobbyDevelopmentLoginSection"), NSLOCTEXT("RPGOnlineLobby", "DevelopmentLoginSection", "개발 전용 로그인"));
-			DevelopmentSteamId = AddInput(TEXT("DevelopmentSteamId"), NSLOCTEXT("RPGOnlineLobby", "DevId", "개발 테스트 SteamID (실제 Steam 인증 아님)"));
+			LoginHintText = AddText(TEXT("OnlineLobbyLoginHint"), FText::GetEmpty());
+			DevelopmentSteamId = AddInput(TEXT("DevelopmentSteamId"), NSLOCTEXT("RPGOnlineLobby", "DevId", "테스트용 SteamID"));
 			AddAction(TEXT("LoginDevelopmentButton"), NSLOCTEXT("RPGOnlineLobby", "DevLogin", "개발 백엔드 로그인"));
 		}
 		BuildCharacterContent(*Sections);
 		auto* PageSections = Sections;
 		Sections->AddChildToVerticalBox(LobbyContent);
 		Sections = LobbyContent;
-		Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *Sections, TEXT("OnlineLobbySelectedCharacterSection"), NSLOCTEXT("RPGOnlineLobby", "SelectedCharacterSection", "플레이 중인 캐릭터"));
+		auto* Overview = RPGOnlineLobbyLayout::Columns(*WidgetTree, *Sections, TEXT("LobbyOverview"));
+		auto* Character = RPGOnlineLobbyLayout::Column(*WidgetTree, *Overview, 592.f);
+		Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *Character, TEXT("OnlineLobbySelectedCharacterSection"), NSLOCTEXT("RPGOnlineLobby", "SelectedCharacterSection", "플레이 중인 캐릭터"), true);
 		PreparationCharacterText = AddText(TEXT("OnlineLobbyPreparationCharacter"), FText::GetEmpty());
 		if (bTownChannelsEnabled || FParse::Param(FCommandLine::Get(), TEXT("RPGTownChannels")))
 		{
@@ -276,10 +289,16 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 			Destination->AddOption(NSLOCTEXT("RPGOnlineLobby", "BellmarketDestination", "벨마켓").ToString());
 			Destination->AddOption(NSLOCTEXT("RPGOnlineLobby", "CrownwardDestination", "왕도").ToString());
 			Destination->SetSelectedIndex(0);
-			Rows->AddChildToVerticalBox(Destination);
+			RPGOnlineLobbyLayout::Control(*WidgetTree, *Rows, *Destination);
 			AddAction(TEXT("EnterTownButton"), NSLOCTEXT("RPGOnlineLobby", "EnterRegion", "선택한 지역 입장"));
 		}
 		AddAction(TEXT("ChangeCharacterButton"), NSLOCTEXT("RPGOnlineLobby", "ChangeCharacter", "캐릭터 선택으로 돌아가기"));
+		if (auto* Chat = CreateWidget<URPGPlayerChatWidget>(GetOwningPlayer()))
+		{
+			auto* ChatColumn = RPGOnlineLobbyLayout::Column(*WidgetTree, *Overview, 592.f);
+			RPGOnlineLobbyLayout::Section(*WidgetTree, *ChatColumn, TEXT("LobbyChatSection"), FText::GetEmpty(), true)
+				->AddChildToVerticalBox(Chat);
+		}
 		BuildMenuContent(*Sections);
 		Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *Sections, TEXT("OnlineLobbyConfigurationSection"), NSLOCTEXT("RPGOnlineLobby", "ConfigurationSection", "스킬 구성"));
 		ConfigurationSection = Rows->GetParent();
@@ -311,7 +330,7 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 		AddAction(TEXT("CreateDungeonSessionButton"), NSLOCTEXT("RPGOnlineLobby", "CreateSession", "던전 세션 생성"));
 		AddAction(TEXT("ResumeDungeonSessionButton"), NSLOCTEXT("RPGOnlineLobby", "ResumeSession", "진행 중인 세션 복원"));
 		AddAction(TEXT("RefreshDungeonSessionButton"), NSLOCTEXT("RPGOnlineLobby", "RefreshSession", "파티 / 서버 준비 새로고침"));
-		AddAction(TEXT("EnterDungeonButton"), NSLOCTEXT("RPGOnlineLobby", "EnterDungeon", "준비된 던전 입장"))->SetBackgroundColor(FLinearColor(.08f, .38f, .43f));
+		AddAction(TEXT("EnterDungeonButton"), NSLOCTEXT("RPGOnlineLobby", "EnterDungeon", "준비된 던전 입장"));
 		AddAction(TEXT("LeaveDungeonSessionButton"), NSLOCTEXT("RPGOnlineLobby", "LeaveSession", "대기 중인 세션 나가기"));
 		AddAction(TEXT("RequestDungeonDepartureButton"), NSLOCTEXT("RPGOnlineLobby", "RequestDeparture", "파티 출발 요청 (방장)"));
 		AddAction(TEXT("CancelDungeonDepartureButton"), NSLOCTEXT("RPGOnlineLobby", "CancelDeparture", "출발 요청 취소 (방장)"));
@@ -365,10 +384,15 @@ TSharedRef<SWidget> URPGOnlineLobbyWidget::RebuildWidget()
 			AccountSlot->SetOffsets(FMargin(-30.f, 24.f, 0, 0));
 			AccountSlot->SetAutoSize(true);
 		}
-		Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *AccountParent, TEXT("OnlineLobbyAccountSection"),
-			NSLOCTEXT("RPGOnlineLobby", "AccountSection", "계정"));
+		Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *AccountParent, TEXT("OnlineLobbyAccountSection"), FText::GetEmpty());
 		AccountSection = Rows->GetParent();
-		AddAction(TEXT("LogoutBackendButton"), NSLOCTEXT("RPGOnlineLobby", "Logout", "로그아웃"));
+		auto* AccountCard = CastChecked<UBorder>(AccountSection.Get());
+		AccountCard->SetPadding(FMargin(0.f));
+		AccountCard->SetBrush(FSlateColorBrush(FLinearColor::Transparent));
+		CastChecked<UVerticalBoxSlot>(AccountCard->Slot)->SetHorizontalAlignment(HAlign_Right);
+		auto* Logout = AddAction(TEXT("LogoutBackendButton"), NSLOCTEXT("RPGOnlineLobby", "Logout", "로그아웃"));
+		CastChecked<USizeBox>(Logout->GetParent())->SetWidthOverride(148.f);
+		ActionUnavailableTexts.FindChecked(TEXT("LogoutBackendButton"))->SetWrapTextAt(148.f);
 	}
 	return Super::RebuildWidget();
 }
@@ -834,7 +858,7 @@ void URPGOnlineLobbyWidget::RefreshPresentation()
 		}
 		SteamFriendsStatus->SetText(FriendsStatus);
 		SteamFriendsStatus->SetVisibility(FriendsStatus.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-		SteamFriendsBox->SetVisibility(SteamFriends.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+		RPGOnlineLobbyLayout::SetControlVisibility(*SteamFriendsBox, SteamFriends.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
 		SteamFriendsBox->SetIsEnabled(bReady && !bLoadingSteamFriends);
 		Enable(TEXT("LoadSteamFriendsButton"), bReady && bFriendsAvailable && !bLoadingSteamFriends,
 			{Authenticated, Owned, {bFriendsAvailable, Block::SteamDisabled}});
@@ -864,7 +888,31 @@ void URPGOnlineLobbyWidget::RefreshPresentation()
 		DevelopmentSteamId->SetIsEnabled(View.bCanLogin && PinnedId.IsEmpty());
 	}
 	if (DevelopmentSessionId) DevelopmentSessionId->SetIsEnabled(IsDevelopmentUIEnabled() && View.bCanCreateSession && !bParty);
-	if (PartiesBox) PartiesBox->SetIsEnabled(View.bCanCreateSession && !bParty);
+	if (PartiesBox)
+	{
+		PartiesBox->SetIsEnabled(View.bCanCreateSession && !bParty);
+		RPGOnlineLobbyLayout::SetControlVisibility(*PartiesBox, FoundParties.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+	// Avoid stacks of identical prerequisites. Never hide an available action,
+	// including a restored request whose session has not been fetched yet.
+	const auto ShowWhenRelevant = [this](FName Name, bool bRelevant)
+	{
+		if (auto* Button = Buttons.FindRef(Name).Get())
+			RPGOnlineLobbyLayout::SetControlVisibility(*Button,
+				bRelevant || Button->GetIsEnabled() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	};
+	const bool bHasSession = !Session.DungeonSessionId.IsEmpty();
+	ShowWhenRelevant(TEXT("RefreshDungeonSessionButton"), bHasSession || bDepartureUncertain);
+	ShowWhenRelevant(TEXT("EnterDungeonButton"), bHasSession);
+	ShowWhenRelevant(TEXT("LeaveDungeonSessionButton"), bHasSession && Waiting.bSatisfied);
+	ShowWhenRelevant(TEXT("RequestDungeonDepartureButton"), bHasSession && Waiting.bSatisfied && Session.DepartureRequestedAt.IsEmpty());
+	ShowWhenRelevant(TEXT("CancelDungeonDepartureButton"), bHasSession && Waiting.bSatisfied && !Session.DepartureRequestedAt.IsEmpty());
+	ShowWhenRelevant(TEXT("RetryDungeonDepartureButton"), bDepartureUncertain);
+	ShowWhenRelevant(TEXT("JoinSteamPartyButton"), !FoundParties.IsEmpty());
+	ShowWhenRelevant(TEXT("AcceptSteamInviteButton"), Steam && Steam->HasPendingPartyInvite());
+	ShowWhenRelevant(TEXT("InviteSteamFriendsButton"), bParty);
+	ShowWhenRelevant(TEXT("PublishSteamServerButton"), bParty);
+	ShowWhenRelevant(TEXT("LeaveSteamPartyButton"), bParty);
 	RefreshCharacterPresentation();
 	FText Status = NSLOCTEXT("RPGOnlineLobby", "LoginNeeded", "로그인 후 캐릭터를 선택하세요.");
 	const FString Error = !UIError.IsEmpty() ? UIError : Flow && !Flow->GetLastErrorCode().IsEmpty()
@@ -945,29 +993,48 @@ void URPGOnlineLobbyWidget::RefreshPresentation()
 				: Session.DepartureRequestedAt.IsEmpty()
 					? NSLOCTEXT("RPGOnlineLobby", "Recruiting", "파티 모집 중 — 방장이 출발을 요청할 수 있습니다.")
 					: NSLOCTEXT("RPGOnlineLobby", "DepartureQueued", "출발 요청됨 — 서버 배정 전에는 방장이 취소할 수 있습니다.");
+		else if (Same(Session.State, TEXT("SettlementPending"))) Status = NSLOCTEXT("RPGOnlineLobby", "RewardPending", "던전 보상을 정산하고 있습니다.");
 		else if (Flow->HasActiveDungeonSession()) Status = NSLOCTEXT("RPGOnlineLobby", "Waiting", "파티 / 서버 준비 대기 중 — 필요하면 새로고침하세요.");
-		else Status = NSLOCTEXT("RPGOnlineLobby", "Ready", "새 던전 세션을 만들거나 Steam 파티에 참가하세요.");
+		else Status = FText::GetEmpty(); // NextStepText already describes how to start.
 	}
 	if (StatusText) StatusText->SetText(Status);
-	RefreshActionUnavailablePresentation();
-	RefreshNextStepPresentation();
 	RefreshDungeonPartyPresentation();
-	if (SessionText) SessionText->SetText(Session.DungeonSessionId.IsEmpty() ? FText::GetEmpty() :
-		FText::Format(NSLOCTEXT("RPGOnlineLobby", "Session", "세션: {0}\n상태: {1} / 인원: {2} / 난이도: {3}"),
-			FText::FromString(Session.DungeonSessionId), FText::FromString(Session.State), FText::AsNumber(Session.Members.Num()), FText::FromString(Session.Difficulty)));
+	if (SessionText)
+	{
+		// Party size and difficulty are already in the roster and selection.
+		// Keep the identifier available for explicit development joins only.
+		const bool bShowSessionId = bHasSession && IsDevelopmentUIEnabled() && FParse::Param(FCommandLine::Get(), TEXT("RPGAdvancedLobby"));
+		FText Summary;
+		if (Same(Session.State, TEXT("Cleared"))) Summary = NSLOCTEXT("RPGOnlineLobby", "PreviousClear", "이전 던전을 완료했습니다.");
+		else if (Same(Session.State, TEXT("Failed"))) Summary = NSLOCTEXT("RPGOnlineLobby", "PreviousFailure", "이전 던전 공략에 실패했습니다.");
+		else if (Same(Session.State, TEXT("Closed"))) Summary = NSLOCTEXT("RPGOnlineLobby", "PreviousClosed", "이전 던전이 종료됐습니다.");
+		if (bShowSessionId)
+		{
+			const FText Id = FText::Format(NSLOCTEXT("RPGOnlineLobby", "DevelopmentSessionId", "개발용 세션 ID  {0}"), FText::AsCultureInvariant(Session.DungeonSessionId));
+			Summary = Summary.IsEmpty() ? Id : FText::Join(FText::FromString(TEXT("  ·  ")), Summary, Id);
+		}
+		SessionText->SetText(Summary);
+		SessionText->SetVisibility(Summary.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 	RefreshMenuPresentation();
+	// A newly shown section must expose the current reasons on the very first frame.
+	RefreshActionUnavailablePresentation();
+	if (StatusText) StatusText->SetVisibility(StatusText->GetText().IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	if (NextStepText && NextStepText->GetText().IsEmpty()) NextStepText->SetVisibility(ESlateVisibility::Collapsed);
 	if (bAbandonmentConfirmationOpen)
 		RPGMenuFocus::Update(*this, {Buttons.FindRef(TEXT("CancelDungeonAbandonmentButton"))});
 	else
 		RPGMenuFocus::Update(*this, {Buttons.FindRef(TEXT("StartTutorialButton")), DevelopmentSteamId, Buttons.FindRef(TEXT("LoginDevelopmentButton")),
 			Buttons.FindRef(TEXT("LoginSteamButton")), Buttons.FindRef(TEXT("ContinueWithCharacterButton")),
 			CreationClassBox, CharacterName, LineupSlotButtons.IsEmpty() ? nullptr : LineupSlotButtons[0].Get(),
-			Buttons.FindRef(TEXT("OpenCharacterCreationButton")), DungeonsBox, DifficultyBox,
+			Buttons.FindRef(TEXT("OpenCharacterCreationButton")), Buttons.FindRef(TEXT("OpenDungeonMenuButton")),
+			Buttons.FindRef(TEXT("OpenSkillMenuButton")), DungeonsBox, DifficultyBox,
 			Buttons.FindRef(TEXT("EnterDungeonButton")), Buttons.FindRef(TEXT("CreateDungeonSessionButton")),
 			Buttons.FindRef(TEXT("RequestDungeonDepartureButton")), Buttons.FindRef(TEXT("CancelDungeonDepartureButton")),
 			Buttons.FindRef(TEXT("RetryDungeonDepartureButton")),
 			Buttons.FindRef(TEXT("ResumeDungeonSessionButton")), Buttons.FindRef(TEXT("RefreshDungeonSessionButton")),
-			Buttons.FindRef(TEXT("ReloadCharactersButton")), Buttons.FindRef(TEXT("ChangeCharacterButton"))});
+			Buttons.FindRef(TEXT("ReloadCharactersButton")), Buttons.FindRef(TEXT("CloseLobbyDetailsButton")),
+			Buttons.FindRef(TEXT("ChangeCharacterButton"))});
 	RefreshInputNavigation();
 }
 
@@ -1003,13 +1070,16 @@ void URPGOnlineLobbyWidget::RefreshEntryPresentation()
 		: bCharacterCreationOpen ? NSLOCTEXT("RPGOnlineLobby", "CreateCharacterTitle", "캐릭터 생성")
 		: NSLOCTEXT("RPGOnlineLobby", "CharacterSelectionTitle", "캐릭터 선택"));
 	if (LoginHintText)
+	{
 		LoginHintText->SetText(Web && !Web->GetAuthenticatedSteamId().IsEmpty()
 			? NSLOCTEXT("RPGOnlineLobby", "ReentryHint", "접속을 갱신하려면 같은 계정으로 다시 로그인하세요. 선택한 캐릭터와 진행 중인 던전 정보는 유지됩니다.")
 			: IsDevelopmentUIEnabled()
-				? NSLOCTEXT("RPGOnlineLobby", "DevelopmentEntryHint", "개발 계정으로 접속해 캐릭터와 던전 흐름을 확인할 수 있습니다. 아래에 개발 계정 ID를 입력하세요.")
+				? NSLOCTEXT("RPGOnlineLobby", "DevelopmentEntryHint", "테스트용 SteamID를 입력하세요. 실제 Steam 인증은 진행하지 않습니다.")
 				: FParse::Param(FCommandLine::Get(), TEXT("nosteam"))
 					? NSLOCTEXT("RPGOnlineLobby", "SteamDisabledEntryHint", "이 실행에서는 Steam 접속이 꺼져 있습니다. Steam을 활성화해 게임을 다시 실행하세요.")
 					: FText::GetEmpty());
+		LoginHintText->SetVisibility(LoginHintText->GetText().IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 	// Return focus to this screen only if it already owned focus. The normal
 	// candidate update then selects a control on the newly visible page.
 	if (bRestoreFocus) SetUserFocus(PC);
@@ -1085,7 +1155,7 @@ FReply URPGOnlineLobbyWidget::NativeOnKeyDown(const FGeometry& InGeometry, const
 		|| !LobbyContent || !LobbyContent->IsVisible()) return Reply;
 	// Reuse the button's fresh checks: dirty/uncertain saves, membership, party,
 	// authentication and outstanding requests must not be bypassed by a key.
-	if (bEquipmentMenuOpen)
+	if (bEquipmentMenuOpen || bSkillMenuOpen || bDungeonMenuOpen)
 	{
 		if (!InKeyEvent.IsRepeat()) CloseLobbyDetails();
 		return FReply::Handled();

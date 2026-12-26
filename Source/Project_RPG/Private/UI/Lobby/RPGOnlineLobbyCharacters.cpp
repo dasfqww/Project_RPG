@@ -113,8 +113,13 @@ UImage* URPGOnlineLobbyWidget::BuildLineupImage(UVerticalBox& Parent, bool bInte
 		Label->SetFont(Font);
 		Label->SetShadowOffset(FVector2D(1, 1));
 		Label->SetShadowColorAndOpacity(FLinearColor::Black);
-		auto* ButtonSlot = CastChecked<UButtonSlot>(Button->AddChild(Label));
-		ButtonSlot->SetHorizontalAlignment(HAlign_Fill);
+		auto* Nameplate = WidgetTree->ConstructWidget<UBorder>();
+		Nameplate->SetBrush(FSlateRoundedBoxBrush(FLinearColor(.012f, .021f, .034f, .86f), 6.f));
+		Nameplate->SetPadding(FMargin(14.f, 7.f));
+		Nameplate->SetVisibility(ESlateVisibility::HitTestInvisible);
+		Nameplate->SetContent(Label);
+		auto* ButtonSlot = CastChecked<UButtonSlot>(Button->AddChild(Nameplate));
+		ButtonSlot->SetHorizontalAlignment(HAlign_Center);
 		ButtonSlot->SetVerticalAlignment(VAlign_Bottom);
 		ButtonSlot->SetPadding(FMargin(6, 4, 6, 13));
 		auto* CharacterSlot = LineupSlots->AddChildToHorizontalBox(Button);
@@ -159,9 +164,9 @@ void URPGOnlineLobbyWidget::BuildCharacterContent(UVerticalBox& Parent)
 	CharactersBox->SetVisibility(ESlateVisibility::Collapsed);
 	SelectedCharacterText = RPGOnlineLobbyLayout::Text(*WidgetTree, *Rows, TEXT("OnlineLobbySelectedCharacter"), FText::GetEmpty(), 20);
 	SelectedCharacterDetailsText = RPGOnlineLobbyLayout::Text(*WidgetTree, *Rows, TEXT("OnlineLobbyCharacterDetails"), FText::GetEmpty());
-	auto AddActionColumn = [this](UHorizontalBox& Row)
+	auto AddActionColumn = [this](UHorizontalBox& Row, FName Name = NAME_None)
 	{
-		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>();
+		auto* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), Name);
 		auto* ColumnSlot = Row.AddChildToHorizontalBox(Column);
 		ColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		ColumnSlot->SetPadding(FMargin(0, 0, 8, 0));
@@ -171,18 +176,12 @@ void URPGOnlineLobbyWidget::BuildCharacterContent(UVerticalBox& Parent)
 	auto* PageActions = WidgetTree->ConstructWidget<UHorizontalBox>();
 	Rows->AddChildToVerticalBox(PrimaryActions);
 	Rows->AddChildToVerticalBox(PageActions);
-	Rows = AddActionColumn(*PrimaryActions);
-	AddAction(TEXT("ContinueWithCharacterButton"), LOCTEXT("EnterLobby", "로비 입장"))
-		->SetBackgroundColor(FLinearColor(.08f, .38f, .43f));
+	Rows = AddActionColumn(*PrimaryActions, TEXT("EnterLobbyColumn"));
+	AddAction(TEXT("ContinueWithCharacterButton"), LOCTEXT("EnterLobby", "로비 입장"));
 	if (RosterSpacer)
 	{
-		Rows = AddActionColumn(*PrimaryActions);
-		auto* Customize = AddAction(TEXT("CustomizeCharacterButton"), LOCTEXT("Customize", "커스터마이징"));
-		auto Style = Customize->GetStyle();
-		Style.Normal.TintColor = FLinearColor(.075f, .15f, .19f);
-		Style.Hovered.TintColor = FLinearColor(.11f, .25f, .31f);
-		Style.Pressed.TintColor = FLinearColor(.05f, .1f, .13f);
-		Customize->SetStyle(Style);
+		Rows = AddActionColumn(*PrimaryActions, TEXT("CustomizeColumn"));
+		AddAction(TEXT("CustomizeCharacterButton"), LOCTEXT("Customize", "커스터마이징"));
 	}
 	Rows = AddActionColumn(*PrimaryActions);
 	AddAction(TEXT("OpenCharacterCreationButton"), LOCTEXT("NewCharacter", "새 캐릭터"));
@@ -210,47 +209,27 @@ void URPGOnlineLobbyWidget::BuildCharacterContent(UVerticalBox& Parent)
 	PortraitFrame->SetContent(CreationPortrait);
 	auto* TurnActions = WidgetTree->ConstructWidget<UHorizontalBox>();
 	CreationPreviewColumn->AddChildToVerticalBox(TurnActions)->SetPadding(FMargin(0, 6, 0, 0));
-	auto StyleCreationAction = [](UButton* Button, const FLinearColor& Color)
-	{
-		FButtonStyle Style = Button->GetStyle();
-		Style.Normal.TintColor = Color;
-		Style.Hovered.TintColor = FLinearColor::LerpUsingHSV(Color, FLinearColor::White, .16f);
-		Style.Pressed.TintColor = Color * .7f;
-		Button->SetStyle(Style);
-		return Button;
-	};
-	const FLinearColor Secondary(.09f, .15f, .21f);
 	auto* Left = RPGOnlineLobbyLayout::Action(*WidgetTree, *AddActionColumn(*TurnActions),
 		TEXT("TurnCreationPreviewLeft"), LOCTEXT("TurnLeft", "왼쪽 회전"));
 	auto* Right = RPGOnlineLobbyLayout::Action(*WidgetTree, *AddActionColumn(*TurnActions),
 		TEXT("TurnCreationPreviewRight"), LOCTEXT("TurnRight", "오른쪽 회전"));
-	Buttons.Add(TEXT("TurnCreationPreviewLeft"), StyleCreationAction(Left, Secondary));
-	Buttons.Add(TEXT("TurnCreationPreviewRight"), StyleCreationAction(Right, Secondary));
+	Buttons.Add(TEXT("TurnCreationPreviewLeft"), Left);
+	Buttons.Add(TEXT("TurnCreationPreviewRight"), Right);
 
-	auto* FormFrame = WidgetTree->ConstructWidget<USizeBox>();
-	FormFrame->SetWidthOverride(400.f);
-	Columns->AddChildToWrapBox(FormFrame)->SetVerticalAlignment(VAlign_Top);
-	auto* Form = WidgetTree->ConstructWidget<UVerticalBox>();
-	FormFrame->SetContent(Form);
+	auto* Form = RPGOnlineLobbyLayout::Column(*WidgetTree, *Columns, 400.f);
 	Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *Form, TEXT("CreationForm"), LOCTEXT("CreationClass", "직업"));
 	CreationClassBox = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("CharacterCreationClass"));
 	RPGOnlineLobbyLayout::Control(*WidgetTree, *Rows, *CreationClassBox);
 	RPGOnlineLobbyLayout::Text(*WidgetTree, *Rows, TEXT("CharacterCreationClassName"), FText::GetEmpty(), 23);
 	CreationClassText = RPGOnlineLobbyLayout::Text(*WidgetTree, *Rows, TEXT("CharacterCreationClassStatus"), FText::GetEmpty());
-	StyleCreationAction(AddAction(TEXT("ReloadCreationOptionsButton"),
-		NSLOCTEXT("RPGOnlineLobby", "ReloadCreationClasses", "생성 가능한 직업 새로고침")), Secondary);
+	AddAction(TEXT("ReloadCreationOptionsButton"),
+		NSLOCTEXT("RPGOnlineLobby", "ReloadCreationClasses", "생성 가능한 직업 새로고침"));
 	Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *Form, TEXT("CreationNameForm"), LOCTEXT("CreationNameLabel", "캐릭터 이름"));
 	CharacterName = RPGOnlineLobbyLayout::Input(*WidgetTree, *Rows, TEXT("NewCharacterName"),
 		NSLOCTEXT("RPGOnlineLobby", "CharacterName", "새 캐릭터 이름 (2~20자)"));
-	FEditableTextBoxStyle NameStyle = CharacterName->GetWidgetStyle();
-	NameStyle.SetBackgroundColor(FLinearColor(.045f, .063f, .085f));
-	NameStyle.SetForegroundColor(FLinearColor::White).SetFocusedForegroundColor(FLinearColor::White);
-	NameStyle.SetPadding(FMargin(10, 5));
-	NameStyle.TextStyle.Font.Size = 17;
-	CharacterName->SetWidgetStyle(NameStyle);
-	StyleCreationAction(AddAction(TEXT("CreateCharacterButton"),
-		NSLOCTEXT("RPGOnlineLobby", "CreateCharacter", "캐릭터 생성")), FLinearColor(.055f, .31f, .34f));
-	StyleCreationAction(AddAction(TEXT("CloseCharacterCreationButton"), LOCTEXT("BackToLineup", "캐릭터 선택으로")), Secondary);
+	AddAction(TEXT("CreateCharacterButton"),
+		NSLOCTEXT("RPGOnlineLobby", "CreateCharacter", "캐릭터 생성"));
+	AddAction(TEXT("CloseCharacterCreationButton"), LOCTEXT("BackToLineup", "캐릭터 선택으로"));
 	Rows = CharacterContent;
 	AddAction(TEXT("ReloadCharactersButton"), LOCTEXT("RetryRoster", "캐릭터 목록 다시 시도"));
 }
@@ -285,7 +264,7 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 					FText::FromString(Character.Name), *ClassName, FText::AsNumber(Character.CharacterLevel))
 				: FText::FromString(Character.Name));
 		}
-		else Label->SetText(bNewSlot ? LOCTEXT("EmptyNewSlot", "+ 새 캐릭터") : FText::GetEmpty());
+		else Label->SetText(bNewSlot ? LOCTEXT("EmptyNewSlot", "+  새 캐릭터") : FText::GetEmpty());
 		if (bSelected) SelectedSlot = SlotIndex;
 		Button->SetVisibility(bOccupied || bNewSlot ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
 		Button->SetIsEnabled(bOccupied ? bCanSelect : bNewSlot && bCanOpenCreation);
@@ -314,7 +293,11 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 			RPGOnlineLobbyLayout::SetControlVisibility(*Button, bVisible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		}
 	};
-	Control(TEXT("OpenCharacterCreationButton"), bCanOpenCreation, OwnedCharacters.Num() > 0 && bHasLoadedCharacterList);
+	// Hide the entire column, including its fill weight and unavailable reason.
+	for (FName Name : {TEXT("EnterLobbyColumn"), TEXT("CustomizeColumn")})
+		if (auto* Column = GetWidgetFromName(Name))
+			Column->SetVisibility(OwnedCharacters.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	Control(TEXT("OpenCharacterCreationButton"), bCanOpenCreation, bHasLoadedCharacterList);
 	Control(TEXT("PreviousCharacterPage"), CharacterPage > 0, LastPage > 0);
 	Control(TEXT("NextCharacterPage"), CharacterPage < LastPage, LastPage > 0);
 	Control(TEXT("CloseCharacterCreationButton"), !bCreatingCharacter, true);
@@ -367,7 +350,7 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 	else if (!bHasLoadedCharacterList)
 		ListStatus = NSLOCTEXT("RPGOnlineLobby", "CharacterListNotLoaded", "접속 후 내 캐릭터 목록을 불러옵니다.");
 	else if (OwnedCharacters.IsEmpty())
-		ListStatus = LOCTEXT("EmptyRoster", "빈 자리에서 첫 캐릭터를 만들어 보세요.");
+		ListStatus = LOCTEXT("EmptyRoster", "첫 캐릭터를 만들어 모험을 시작하세요.");
 	else
 		ListStatus = LastPage > 0 ? FText::Format(LOCTEXT("RosterPage", "{0} / {1}"),
 			FText::AsNumber(CharacterPage + 1), FText::AsNumber(LastPage + 1)) : FText::GetEmpty();
@@ -385,6 +368,7 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 			: CreationClasses.IsEmpty() ? NSLOCTEXT("RPGOnlineLobby", "EmptyCreationClasses", "현재 생성할 수 있는 직업이 없습니다.")
 			: SelectedClass ? FText::FromString(SelectedClass->Description)
 			: NSLOCTEXT("RPGOnlineLobby", "ChooseCreationClass", "새 캐릭터의 직업을 선택하세요."));
+		CreationClassText->SetVisibility(CreationClassText->GetText().IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 
 	const auto* Selected = OwnedCharacters.FindByPredicate([&SelectedId](const FRPGBackendCharacter& Character)

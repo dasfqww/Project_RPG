@@ -40,8 +40,10 @@ namespace
 			if (!Player) return;
 			Controller = World->SpawnActor<APlayerController>();
 			if (!Controller) return;
-			Controller->SetPlayer(Player);
+			// Minimal RPC worlds skip BeginPlay. SetPlayer notifies CommonUI and
+			// Enhanced Input, which already resolve the controller through this world.
 			World->AddController(Controller);
+			Controller->SetPlayer(Player);
 			auto* Lobby = Instance->GetSubsystem<URPGOnlineLobbySubsystem>();
 			auto* Map = FindFProperty<FStrProperty>(URPGOnlineLobbySubsystem::StaticClass(), TEXT("LobbyMapPackage"));
 			if (!Lobby || !Map) return;

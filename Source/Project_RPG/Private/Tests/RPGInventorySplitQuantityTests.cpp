@@ -13,6 +13,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Item/Policy/RPGItemInventoryPolicy.h"
 #include "UI/Inventory/Projection/RPGInventoryProjectionItemSlotWidget.h"
 #include "UI/Inventory/Projection/RPGInventoryProjectionWidget.h"
 #include "UI/Inventory/Projection/RPGItemIdDragDropOperation.h"
@@ -66,17 +67,19 @@ struct FRPGInventorySplitQuantityTestFixture
 		if (Model) Model->InitializeFromPlayerController(nullptr);
 		if (World) { World->DestroyWorld(false); GEngine->DestroyWorldContext(World); }
 	}
-	FRPGItemRecord MakeRecord(int32 Quantity, int32 Slot) const
+	static int32 ConsumableSlot(int32 Index) { return RPGItemInventoryPolicy::FirstSlot(EItemCategory::Consume) + Index; }
+	FRPGItemRecord MakeRecord(int32 Quantity, int32 Index) const
 	{
 		FRPGItemInstanceState State;
 		FRPGItemInstanceState::TryRestore(FGuid::NewGuid(), 37, Quantity, {}, {}, State);
 		FRPGItemRecord Record;
-		FRPGItemRecord::TryRestore({TEXT("RPGItemDefinition"), TEXT("QuantityPotion")}, 1, Owner,
-			{ERPGItemContainerType::Inventory, Owner.OwnerId, Slot}, State, 9007199254740993LL,
+		FRPGItemRecord::TryRestore({TEXT("RPGItemDefinition"), TEXT("GameItem.Consume.QuantityPotion")}, 1, Owner,
+			{ERPGItemContainerType::Inventory, Owner.OwnerId, ConsumableSlot(Index)}, State, 9007199254740993LL,
 			ERPGItemLifecycleState::Active, {}, Record);
 		return Record;
 	}
-	bool Open() const { return Ready && Screen->OpenSplitQuantitySelection(Source.GetItemId(), Source.GetRevision(), 3); }
+	bool Open() const { return Ready && Screen->OpenSplitQuantitySelection(Source.GetItemId(), Source.GetRevision(), ConsumableSlot(3)); }
+	FText Prompt() const { return Screen->SplitQuantityDescription->GetText(); }
 	void Text(const TCHAR* Value) const
 	{
 		Screen->SplitQuantityInput->SetText(FText::FromString(Value));
@@ -104,7 +107,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGInventorySplitQuantityValidationTest,
 bool FRPGInventorySplitQuantityValidationTest::RunTest(const FString&)
 {
 	FRPGInventorySplitQuantityTestFixture F;
+	TestFalse(TEXT("A consumable cannot split into the equipment tab"),
+		F.Screen->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision(), 3));
 	if (!TestTrue(TEXT("Native inline selection opens"), F.Open())) return false;
+	TestTrue(TEXT("Split prompt numbers slots within the current tab"), F.Prompt().ToString().Contains(TEXT(" 4번 칸")));
 	TestFalse(TEXT("Opening has no command"), F.Model->bHasLastCommandResult);
 	TestEqual(TEXT("Default is floor half"), F.Read(), 3);
 	for (const TCHAR* Invalid : {TEXT(""), TEXT("0"), TEXT("7"), TEXT("8"), TEXT("-1"), TEXT("+1"),
@@ -166,8 +172,8 @@ bool FRPGInventorySplitQuantityCancelTest::RunTest(const FString&)
 	TestFalse(TEXT("Escape closes selection"), F.Screen->IsSplitQuantitySelectionOpen());
 	TestTrue(TEXT("Reopen before window teardown"), F.Open()); F.Deactivate();
 	TestFalse(TEXT("Window deactivation cancels"), F.Screen->IsSplitQuantitySelectionOpen());
-	TestFalse(TEXT("Stale revision cannot open"), F.Screen->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision()+1, 3));
-	TestFalse(TEXT("Unsupported BP layout fails closed"), F.UnsupportedScreen()->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision(), 3));
+	TestFalse(TEXT("Stale revision cannot open"), F.Screen->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision()+1, F.ConsumableSlot(3)));
+	TestFalse(TEXT("Unsupported BP layout fails closed"), F.UnsupportedScreen()->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision(), F.ConsumableSlot(3)));
 	TestFalse(TEXT("No cancellation/layout fallback command"), F.Model->bHasLastCommandResult);
 	return true;
 }
@@ -181,8 +187,8 @@ bool FRPGInventorySplitQuantityInputTest::RunTest(const FString&)
 	if (!TestTrue(TEXT("Native fixture ready"), F.Ready)) return false;
 	auto* Source = NewObject<URPGInventoryProjectionItemSlotWidget>(F.Screen->WidgetTree);
 	auto* Empty = NewObject<URPGInventoryProjectionItemSlotWidget>(F.Screen->WidgetTree);
-	Source->SetItem(F.Source.GetItemId(), FText::FromString(TEXT("Potion")), F.Model, false, 0);
-	Empty->SetItem(FGuid(), FText::GetEmpty(), F.Model, false, 3);
+	Source->SetItem(F.Source.GetItemId(), FText::FromString(TEXT("Potion")), F.Model, false, F.ConsumableSlot(0));
+	Empty->SetItem(FGuid(), FText::GetEmpty(), F.Model, false, F.ConsumableSlot(3));
 	const FPointerEvent Pointer(0, FSlateApplication::CursorPointerIndex, FVector2D::ZeroVector, FVector2D::ZeroVector,
 		TSet<FKey>{EKeys::LeftMouseButton}, EKeys::LeftMouseButton, 0.f, FModifierKeysState(false,false,true,false,false,false,false,false,false));
 	UDragDropOperation* Operation = nullptr; Source->NativeOnDragDetected(FGeometry(), Pointer, Operation);
@@ -193,10 +199,10 @@ bool FRPGInventorySplitQuantityInputTest::RunTest(const FString&)
 	TestTrue(TEXT("Empty drop opens native parent controls"), Empty->NativeOnDrop(FGeometry(), FDragDropEvent(Pointer,nullptr), Drag));
 	TestTrue(TEXT("Selection is open"), F.Screen->IsSplitQuantitySelectionOpen());
 	TestFalse(TEXT("Drop alone never submits half or whole quantity"), F.Model->bHasLastCommandResult);
-	TestFalse(TEXT("Second open cannot overwrite the first captured intent"), F.Screen->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision(), 4));
+	TestFalse(TEXT("Second open cannot overwrite the first captured intent"), F.Screen->OpenSplitQuantitySelection(F.Source.GetItemId(), F.Source.GetRevision(), F.ConsumableSlot(4)));
 	F.Screen->CancelSplitQuantitySelection();
 	F.Source = F.MakeRecord(1, 0); F.Projection->ApplyAuthoritativeRecords(F.Owner, {F.Source});
-	Source->SetItem(F.Source.GetItemId(), FText::GetEmpty(), F.Model, false, 0);
+	Source->SetItem(F.Source.GetItemId(), FText::GetEmpty(), F.Model, false, F.ConsumableSlot(0));
 	Operation = nullptr; Source->NativeOnDragDetected(FGeometry(), Pointer, Operation);
 	TestNull(TEXT("Single item does not become a whole-stack Ctrl move"), Operation);
 	return true;

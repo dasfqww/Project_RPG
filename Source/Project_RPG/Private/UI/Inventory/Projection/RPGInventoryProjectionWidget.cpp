@@ -15,6 +15,7 @@
 #include "Components/Button.h"
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -282,14 +283,14 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 	if (InventoryTabButton)
 	{
 		if (auto* Label = Cast<UTextBlock>(InventoryTabButton->GetContent()))
-			Label->SetText(NSLOCTEXT("RPGItemUI", "OpenInventory", "Open Bag"));
+			Label->SetText(NSLOCTEXT("RPGItemUI", "OpenInventory", "가방 열기"));
 		InventoryTabButton->OnClicked.AddUniqueDynamic(
 			this, &ThisClass::HandleInventoryTabClicked);
 	}
 	if (EquipmentTabButton)
 	{
 		if (auto* Label = Cast<UTextBlock>(EquipmentTabButton->GetContent()))
-			Label->SetText(NSLOCTEXT("RPGItemUI", "OpenEquipment", "Open Equipment"));
+			Label->SetText(NSLOCTEXT("RPGItemUI", "OpenEquipment", "장비 열기"));
 		EquipmentTabButton->OnClicked.AddUniqueDynamic(
 			this, &ThisClass::HandleEquipmentTabClicked);
 	}
@@ -297,7 +298,7 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 	{
 		MailTabButton = WidgetTree->ConstructWidget<UButton>();
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
-		Label->SetText(NSLOCTEXT("RPGItemUI", "OpenRewardMail", "Open Mail"));
+		Label->SetText(NSLOCTEXT("RPGItemUI", "OpenRewardMail", "우편 열기"));
 		MailTabButton->SetContent(Label);
 		InventoryTabButton->GetParent()->AddChild(MailTabButton);
 	}
@@ -316,7 +317,7 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 		{
 			RetryLoadButton = WidgetTree->ConstructWidget<UButton>();
 			UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
-			Label->SetText(NSLOCTEXT("RPGItemUI", "RetryLoad", "Retry item load"));
+			Label->SetText(NSLOCTEXT("RPGItemUI", "RetryLoad", "다시 불러오기"));
 			RetryLoadButton->SetContent(Label);
 			Parent->AddChild(RetryLoadButton);
 		}
@@ -332,16 +333,29 @@ void URPGInventoryProjectionWidget::NativeConstruct()
 		{
 			InventoryRecoveryButton = WidgetTree->ConstructWidget<UButton>();
 			auto* Label = WidgetTree->ConstructWidget<UTextBlock>();
-			Label->SetText(NSLOCTEXT("RPGItemUI", "RetryInventoryCommand", "Recover pending item command"));
+			Label->SetText(NSLOCTEXT("RPGItemUI", "RetryInventoryCommand", "저장 결과 확인"));
 			InventoryRecoveryButton->SetContent(Label);
 			Parent->AddChild(InventoryRecoveryButton);
 		}
 	}
 	if (InventoryRecoveryButton)
 		InventoryRecoveryButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleInventoryRecoveryClicked);
+	if (LoadStateText) LoadStateText->SetAutoWrapText(true);
 	if (CommandResultText) CommandResultText->SetAutoWrapText(true);
 	SetIsFocusable(true);
 	EnsureBagTabControls();
+	if (InventoryGrid && WidgetTree)
+	{
+		// The title and selected tab already identify this bag.
+		if (auto* Header = WidgetTree->FindWidget(TEXT("InventoryHeaderText")))
+			Header->SetVisibility(ESlateVisibility::Collapsed);
+		if (auto* Hint = Cast<UTextBlock>(WidgetTree->FindWidget(TEXT("InventoryInteractionHint"))))
+		{
+			Hint->SetText(NSLOCTEXT("RPGItemUI", "BagGestures",
+				"드래그  이동·교환·합치기     우클릭  사용·장착     퀵슬롯으로 드래그  등록\nShift + 드래그  절반 나누기     Ctrl + 드래그  수량 선택"));
+			Hint->SetAutoWrapText(true);
+		}
+	}
 	EnsureSplitQuantityControls();
 	CancelSplitQuantitySelection();
 	// Authored style templates opt each window in, including equipment and mail.
@@ -633,44 +647,63 @@ void URPGInventoryProjectionWidget::RefreshStatusFromViewModel()
 {
 	if (!InventoryViewModel) return;
 	if (SortBagButton) SortBagButton->SetIsEnabled(InventoryViewModel->CanSortInventoryTab(ActiveCategory));
-	if (BagEquipmentButton) BagEquipmentButton->SetIsEnabled(ActiveCategory != EItemCategory::Equip);
-	if (BagConsumablesButton) BagConsumablesButton->SetIsEnabled(ActiveCategory != EItemCategory::Consume);
-	if (BagOtherButton) BagOtherButton->SetIsEnabled(ActiveCategory != EItemCategory::Craft);
-	RefreshInventoryCapacity();
-	FString StateMessage = FString::Printf(
-		TEXT("Projection: %s"),
-		*GetEnumDisplayName(
-			StaticEnum<ERPGInventoryProjectionLoadState>(),
-			static_cast<int64>(InventoryViewModel->LoadState)));
-	if (!InventoryViewModel->RewardDeliveryMessage.IsEmpty())
+	// Keep the active tab legible and focusable. Reselecting it is a no-op.
+	auto MarkTab = [this](UButton* Button, EItemCategory Category)
 	{
-		StateMessage += TEXT("\n") + InventoryViewModel->RewardDeliveryMessage.ToString();
+		if (!Button) return;
+		const bool bSelected = ActiveCategory == Category;
+		if (auto* Text = Cast<UTextBlock>(Button->GetContent()))
+			Text->SetColorAndOpacity(bSelected ? FSlateColor(FLinearColor(1.f, .82f, .47f)) : FSlateColor::UseForeground());
+		if (const auto* Template = Cast<UButton>(WidgetTree->FindWidget(TEXT("InventoryActionButtonStyle"))))
+		{
+			auto Style = Template->GetStyle();
+			if (bSelected) Style.SetNormal(Style.Hovered);
+			Button->SetStyle(Style);
+		}
+	};
+	MarkTab(BagEquipmentButton, EItemCategory::Equip);
+	MarkTab(BagConsumablesButton, EItemCategory::Consume);
+	MarkTab(BagOtherButton, EItemCategory::Craft);
+	RefreshInventoryCapacity();
+	// The command feedback row already describes recovery and storage failures.
+	// Keep load and reward messages separate so an acknowledgement cannot erase them.
+	TArray<FText> Notices;
+	const bool bRevoked = InventoryViewModel->bInventoryAuthorityRevoked;
+	if (InventoryGrid && WidgetTree)
+		if (auto* Hint = WidgetTree->FindWidget(TEXT("InventoryInteractionHint")))
+			Hint->SetVisibility(bRevoked ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	if (bRevoked)
+	{
+		Notices.Add(NSLOCTEXT("RPGItemUI", "InventoryAuthorityRevoked",
+			"이 던전에서 아이템 사용이 종료됐습니다. 저장된 변경 사항은 유지됩니다."));
 	}
-	if (InventoryViewModel->bHasInventoryRecovery)
-		StateMessage += TEXT("\n") + NSLOCTEXT("RPGItemUI", "InventoryUncertain", "Item save result unknown. Recover the original command before changing items.").ToString();
-	if (InventoryViewModel->bHasInventoryRecovery && !InventoryViewModel->bCanRetryInventoryRecovery)
-		StateMessage += TEXT("\n") + (InventoryViewModel->bInventoryRecoveryInFlight
-			? NSLOCTEXT("RPGItemUI", "InventoryRecoveryInFlight", "Checking the original item command...")
-			: NSLOCTEXT("RPGItemUI", "InventoryRecoveryCooldown", "Please wait before retrying recovery.")).ToString();
-	LoadStateText->SetText(FText::FromString(StateMessage));
-	if (InventoryViewModel->bInventoryRecoveryStorageBlocked)
-		LoadStateText->SetText(NSLOCTEXT("RPGItemUI", "InventoryRecoveryStorageBlocked",
-			"Item recovery storage is unavailable. Item changes are blocked; stored commands have not been discarded."));
-	if (InventoryViewModel->bInventoryAuthorityRevoked)
-		LoadStateText->SetText(NSLOCTEXT("RPGItemUI", "InventoryAuthorityRevoked",
-			"Item access for this dungeon has ended. Stored changes have not been rolled back."));
+	else
+	{
+		if (InventoryViewModel->LoadState == ERPGInventoryProjectionLoadState::Loading)
+			Notices.Add(NSLOCTEXT("RPGItemUI", "ItemsLoading", "아이템을 불러오고 있습니다."));
+		else if (InventoryViewModel->LoadState == ERPGInventoryProjectionLoadState::Failed)
+			Notices.Add(NSLOCTEXT("RPGItemUI", "ItemsFailed", "아이템을 불러오지 못했습니다."));
+		if (!InventoryViewModel->RewardDeliveryMessage.IsEmpty())
+			Notices.Add(InventoryViewModel->RewardDeliveryMessage);
+	}
+	LoadStateText->SetText(FText::Join(FText::FromString(TEXT("\n")), Notices));
+	LoadStateText->SetVisibility(Notices.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	if (InventoryRecoveryButton)
 	{
-		InventoryRecoveryButton->SetVisibility(InventoryViewModel->bHasInventoryRecovery ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+		InventoryRecoveryButton->SetVisibility(!bRevoked && InventoryViewModel->bHasInventoryRecovery ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 		InventoryRecoveryButton->SetIsEnabled(InventoryViewModel->bCanRetryInventoryRecovery);
 	}
 	if (RetryLoadButton)
 	{
-		RetryLoadButton->SetVisibility(InventoryViewModel->LoadState ==
+		RetryLoadButton->SetVisibility(!bRevoked && InventoryViewModel->LoadState ==
 			ERPGInventoryProjectionLoadState::Failed ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
 	}
 	if (CommandResultText)
-		CommandResultText->SetText(InventoryViewModel->GetCommandFeedbackText());
+	{
+		const FText Feedback = InventoryViewModel->GetCommandFeedbackText();
+		CommandResultText->SetText(Feedback);
+		CommandResultText->SetVisibility(Feedback.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	}
 }
 
 void URPGInventoryProjectionWidget::RefreshInteractionFromViewModel()
@@ -692,33 +725,33 @@ void URPGInventoryProjectionWidget::RefreshInventoryCapacity()
 	const FLinearColor Muted(0.65f, 0.72f, 0.79f, 1.f);
 	if (!Capacity.bHasSnapshot)
 	{
-		InventoryCapacityText->SetText(NSLOCTEXT("RPGItemUI", "CapacityUnavailable", "Bag capacity unavailable."));
+		InventoryCapacityText->SetText(NSLOCTEXT("RPGItemUI", "CapacityUnavailable", "가방 용량 확인 전"));
 		InventoryCapacityText->SetColorAndOpacity(FSlateColor(Muted));
 		return;
 	}
 	TArray<FText> Parts;
-	Parts.Add(FText::Format(NSLOCTEXT("RPGItemUI", "CapacityCounts", "Bag: {0}/{1} | Free: {2}"),
+	Parts.Add(FText::Format(NSLOCTEXT("RPGItemUI", "CapacityCounts", "사용 {0} / {1}칸   ·   빈칸 {2}"),
 		FText::AsNumber(Capacity.OccupiedSlots), FText::AsNumber(Capacity.TotalSlots), FText::AsNumber(Capacity.FreeSlots)));
 	if (Capacity.ReservedEmptySlots > 0)
-		Parts.Add(FText::Format(NSLOCTEXT("RPGItemUI", "CapacityReserved", "Reserved: {0}"),
+		Parts.Add(FText::Format(NSLOCTEXT("RPGItemUI", "CapacityReserved", "예약 {0}칸"),
 			FText::AsNumber(Capacity.ReservedEmptySlots)));
 	FLinearColor Color(0.75f, 0.83f, 0.71f, 1.f);
 	if (Capacity.bItemChangesBlocked)
 	{
-		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityChangesBlocked", "Item changes unavailable"));
+		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityChangesBlocked", "변경 불가"));
 		Color = Muted;
 	}
 	else if (Capacity.OccupiedSlots == Capacity.TotalSlots)
 	{
-		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityFull", "Bag full"));
+		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityFull", "가방이 가득 찼습니다"));
 		Color = FLinearColor(1.f, 0.45f, 0.35f, 1.f);
 	}
 	else if (Capacity.FreeSlots == 0)
 	{
-		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityAllReserved", "All empty slots reserved"));
+		Parts.Add(NSLOCTEXT("RPGItemUI", "CapacityAllReserved", "남은 칸 모두 예약 중"));
 		Color = FLinearColor(1.f, 0.78f, 0.35f, 1.f);
 	}
-	InventoryCapacityText->SetText(FText::Join(FText::FromString(TEXT(" | ")), Parts));
+	InventoryCapacityText->SetText(FText::Join(FText::FromString(TEXT("   ·   ")), Parts));
 	InventoryCapacityText->SetColorAndOpacity(FSlateColor(Color));
 }
 
@@ -861,7 +894,7 @@ bool URPGInventoryProjectionWidget::EnsureSplitQuantityControls()
 	SplitQuantityInput->SetMinDesiredWidth(120.f);
 	SplitQuantityInput->SetSelectAllTextWhenFocused(true);
 	SplitQuantityInput->SetClearKeyboardFocusOnCommit(false);
-	SplitQuantityInput->SetHintText(NSLOCTEXT("RPGItemUI", "SplitWholeQuantity", "Whole quantity"));
+	SplitQuantityInput->SetHintText(NSLOCTEXT("RPGItemUI", "SplitWholeQuantity", "수량 입력"));
 	Actions->AddChildToHorizontalBox(SplitQuantityInput);
 	const auto AddButton = [this, Actions](const FName Name, const FText& Label)
 	{
@@ -870,8 +903,8 @@ bool URPGInventoryProjectionWidget::EnsureSplitQuantityControls()
 		Text->SetText(Label); Button->SetContent(Text); Actions->AddChildToHorizontalBox(Button);
 		return Button;
 	};
-	ConfirmSplitQuantityButton = AddButton(TEXT("ConfirmSplitQuantityButton"), NSLOCTEXT("RPGItemUI", "ConfirmSplit", "Split"));
-	CancelSplitQuantityButton = AddButton(TEXT("CancelSplitQuantityButton"), NSLOCTEXT("RPGItemUI", "CancelSplit", "Cancel"));
+	ConfirmSplitQuantityButton = AddButton(TEXT("ConfirmSplitQuantityButton"), NSLOCTEXT("RPGItemUI", "ConfirmSplit", "나누기"));
+	CancelSplitQuantityButton = AddButton(TEXT("CancelSplitQuantityButton"), NSLOCTEXT("RPGItemUI", "CancelSplit", "취소"));
 	SplitQuantityInput->OnTextChanged.AddUniqueDynamic(this, &ThisClass::HandleSplitQuantityChanged);
 	SplitQuantityInput->OnTextCommitted.AddUniqueDynamic(this, &ThisClass::HandleSplitQuantityCommitted);
 	ConfirmSplitQuantityButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleConfirmSplitQuantity);
@@ -890,8 +923,8 @@ bool URPGInventoryProjectionWidget::OpenSplitQuantitySelection(const FGuid ItemI
 	SplitDestinationSlot = DestinationSlot; SplitSourceQuantity = Source.GetQuantity();
 	bSplitQuantityOpen = true;
 	SplitQuantityDescription->SetText(FText::Format(NSLOCTEXT("RPGItemUI", "SplitQuantityRange",
-		"Split {0} to bag slot {1}: enter 1 to {2}. Enter confirms; Esc cancels."),
-		InventoryViewModel->GetItemPresentation(ItemId).DisplayName, FText::AsNumber(DestinationSlot),
+		"{0} 나누기   ·   {1}번 칸으로 옮길 수량을 입력하세요. (1~{2})\nEnter 확인   ·   Esc 취소"),
+		InventoryViewModel->GetItemPresentation(ItemId).DisplayName, FText::AsNumber(DestinationSlot % RPGItemInventoryPolicy::SlotsPerTab + 1),
 		FText::AsNumber(SplitSourceQuantity - 1)));
 	SplitQuantityInput->SetText(FText::FromString(FString::FromInt(SplitSourceQuantity / 2)));
 	SplitQuantityPanel->SetVisibility(ESlateVisibility::Visible);
@@ -997,11 +1030,14 @@ void URPGInventoryProjectionWidget::EnsureBagTabControls()
 		Text->SetText(Label); Button->SetContent(Text);
 		Row->AddChildToHorizontalBox(Button);
 		RPGInventoryArt::ApplyBagButtonArt(WidgetTree, Button);
+		auto* TabSlot = CastChecked<UHorizontalBoxSlot>(Button->Slot);
+		TabSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		TabSlot->SetPadding(FMargin(0.f, 8.f, 6.f, 8.f));
 		return Button;
 	};
-	BagEquipmentButton = Add(TEXT("BagEquipmentButton"), NSLOCTEXT("RPGItemUI", "BagEquipment80", "장비 (80)"));
-	BagConsumablesButton = Add(TEXT("BagConsumablesButton"), NSLOCTEXT("RPGItemUI", "BagConsumables80", "소비 (80)"));
-	BagOtherButton = Add(TEXT("BagOtherButton"), NSLOCTEXT("RPGItemUI", "BagOther80", "기타 (80)"));
+	BagEquipmentButton = Add(TEXT("BagEquipmentButton"), NSLOCTEXT("RPGItemUI", "BagEquipmentTab", "장비"));
+	BagConsumablesButton = Add(TEXT("BagConsumablesButton"), NSLOCTEXT("RPGItemUI", "BagConsumablesTab", "소모품"));
+	BagOtherButton = Add(TEXT("BagOtherButton"), NSLOCTEXT("RPGItemUI", "BagOtherTab", "기타"));
 	SortBagButton = Add(TEXT("SortBagButton"), NSLOCTEXT("RPGItemUI", "SortBagTab", "정렬"));
 	BagEquipmentButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleBagEquipment);
 	BagConsumablesButton->OnClicked.AddUniqueDynamic(this, &ThisClass::HandleBagConsumables);

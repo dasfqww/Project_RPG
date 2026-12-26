@@ -75,21 +75,24 @@ FRPGItemTooltipContent URPGInventoryProjectionViewModel::FItemPresentation::GetT
 FText URPGInventoryProjectionViewModel::GetCommandFeedbackText() const
 {
 	if (IsItemAuthorityRevoked()) return FText::GetEmpty();
-	if (const auto* Projection = ProjectionComponent.Get(); Projection && Projection->IsReadOnlyRegion())
-		return NSLOCTEXT("RPGItemFeedback", "ReadOnlyRegion", "이 지역에서는 장비와 가방, 우편을 확인만 할 수 있습니다.");
 	const auto* Commands = CommandComponent.Get();
 	if (bInventoryRecoveryStorageBlocked || (Commands && Commands->IsInventoryRecoveryStorageBlocked()))
 		return NSLOCTEXT("RPGItemFeedback", "RecoveryStorageBlocked",
-			"Item changes are blocked because recovery storage is unavailable. Stored commands have not been discarded.");
+			"복구 기록을 읽을 수 없어 아이템 변경을 잠시 막았습니다. 이전 요청은 유지됩니다.");
 	if (bHasInventoryRecovery || (Commands && !Commands->InventoryRecovery.IsEmpty()))
 	{
 		if (bInventoryRecoveryInFlight || (Commands && Commands->InventoryRecovery.ContainsByPredicate(
 			[](const FRPGInventoryCommandRecovery& Entry) { return Entry.bRetrying; })))
 			return NSLOCTEXT("RPGItemFeedback", "RecoveryInFlight",
-				"Checking the original item command. Do not repeat the original action.");
+				"이전 요청을 확인하고 있습니다. 같은 작업을 반복하지 마세요.");
+		if (!bCanRetryInventoryRecovery)
+			return NSLOCTEXT("RPGItemFeedback", "RecoveryWaiting",
+				"이전 요청의 저장 결과를 기다리고 있습니다. 같은 작업을 반복하지 마세요.");
 		return NSLOCTEXT("RPGItemFeedback", "RecoveryRequired",
-			"An earlier item save is still unconfirmed. Use Recover pending item command when available; do not repeat the original action.");
+			"저장 여부가 불확실합니다. 같은 작업을 반복하지 말고 ‘저장 결과 확인’을 눌러 주세요.");
 	}
+	if (const auto* Projection = ProjectionComponent.Get(); Projection && Projection->IsReadOnlyRegion())
+		return NSLOCTEXT("RPGItemFeedback", "ReadOnlyRegion", "이 지역에서는 장비와 가방, 우편을 확인만 할 수 있습니다.");
 	if (!LocalActionFeedback.IsEmpty()) return LocalActionFeedback;
 	if (Commands && Commands->GetPendingPickupGrantCount() > 0)
 		return NSLOCTEXT("RPGItemFeedback", "PickupPending",

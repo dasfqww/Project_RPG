@@ -30,6 +30,10 @@ struct FRPGInventoryTabsTestAccess
 		return Widget;
 	}
 	static int32 Cells(URPGInventoryProjectionWidget& W) { return W.InventoryGrid->GetChildrenCount(); }
+	// The fixture builds a UMG tree without attaching its Slate counterpart.
+	static ESlateVisibility StatusVisibility(const URPGInventoryProjectionWidget& W) { return W.LoadStateText->GetVisibility(); }
+	static bool HasFeedback(const URPGInventoryProjectionWidget& W)
+	{ return W.CommandResultText->GetVisibility() == ESlateVisibility::HitTestInvisible && !W.CommandResultText->GetText().IsEmpty(); }
 	static void ClickConsume(URPGInventoryProjectionWidget& W) { W.BagConsumablesButton->OnClicked.Broadcast(); }
 	static void ClickOther(URPGInventoryProjectionWidget& W) { W.BagOtherButton->OnClicked.Broadcast(); }
 	static void Pending(URPGInventoryProjectionViewModel& M, FGuid Request, FGuid Item)
@@ -58,6 +62,31 @@ bool FRPGInventoryTabsWidgetTest::RunTest(const FString&)
 		TestEqual(TEXT("Independent displayed capacity"), Capacity.TotalSlots, 80);
 		TestEqual(TEXT("Independent empty capacity"), Capacity.FreeSlots, 80);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGInventoryStatusRowsTest, "ProjectRPG.Item.InventoryTabs.StatusRows", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRPGInventoryStatusRowsTest::RunTest(const FString&)
+{
+	using Access = FRPGInventoryTabsTestAccess;
+	auto* Widget = Access::MakeWidget();
+	auto* Model = Widget->GetInventoryViewModel();
+	TestTrue(TEXT("Ready reserves no status row"), Access::StatusVisibility(*Widget) == ESlateVisibility::Collapsed && Widget->GetDisplayedStatus().IsEmpty());
+	Model->LoadState = ERPGInventoryProjectionLoadState::Failed;
+	Widget->RefreshFromViewModel();
+	TestTrue(TEXT("Failed load restores a visible notice"), Access::StatusVisibility(*Widget) == ESlateVisibility::HitTestInvisible && !Widget->GetDisplayedStatus().IsEmpty());
+	Model->LoadState = ERPGInventoryProjectionLoadState::Ready;
+	Model->bHasInventoryRecovery = true;
+	Widget->RefreshFromViewModel();
+	TestTrue(TEXT("Recovery has a single feedback row"), Access::StatusVisibility(*Widget) == ESlateVisibility::Collapsed && Access::HasFeedback(*Widget));
+	Model->RewardDeliveryMessage = FText::FromString(TEXT("Reward delivery"));
+	Widget->RefreshFromViewModel();
+	TestTrue(TEXT("Reward delivery and recovery coexist"), Access::StatusVisibility(*Widget) == ESlateVisibility::HitTestInvisible && Access::HasFeedback(*Widget)
+		&& Widget->GetDisplayedStatus().EqualTo(Model->RewardDeliveryMessage));
+	Model->bInventoryAuthorityRevoked = true;
+	Widget->RefreshFromViewModel();
+	TestTrue(TEXT("Revocation replaces stale notices"), Access::StatusVisibility(*Widget) == ESlateVisibility::HitTestInvisible && !Access::HasFeedback(*Widget)
+		&& !Widget->GetDisplayedStatus().EqualTo(Model->RewardDeliveryMessage));
 	return true;
 }
 

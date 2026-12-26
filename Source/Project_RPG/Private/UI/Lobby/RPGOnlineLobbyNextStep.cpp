@@ -7,6 +7,7 @@
 #include "Engine/GameInstance.h"
 #include "Online/RPGOnlineLobbySubsystem.h"
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "UI/Lobby/RPGOnlineLobbyLayout.h"
 #include <initializer_list>
 
 FRPGOnlineLobbyNextStep FRPGOnlineLobbyNextStepPresentation::Build(ERPGOnlineLobbyNextStepState State,
@@ -78,7 +79,13 @@ FRPGOnlineLobbyNextStep FRPGOnlineLobbyNextStepPresentation::Build(ERPGOnlineLob
 			{TEXT("RefreshDungeonSessionButton"), TEXT("ResumeDungeonSessionButton"), TEXT("ReloadCharactersButton")});
 	case StateType::SessionCreation:
 	{
-		auto Result = Step(NSLOCTEXT("RPGOnlineLobby", "NextCreateSession", "다음 단계: 선택한 던전과 난이도를 확인한 뒤 던전 세션을 생성하세요. Steam 파티 참가도 선택할 수 있습니다."),
+		if (AvailableControls.Contains(TEXT("CloseLobbyDetailsButton")) && !AvailableControls.Contains(TEXT("OpenDungeonMenuButton"))
+			&& !AvailableControls.Contains(TEXT("CreateDungeonSessionButton")) && !AvailableControls.Contains(TEXT("DungeonSelectionOptions")))
+			return Step(NSLOCTEXT("RPGOnlineLobby", "NextReturnToMenu", "Esc를 누르면 로비 메뉴로 돌아갑니다."), {TEXT("CloseLobbyDetailsButton")});
+		if (AvailableControls.Contains(TEXT("OpenDungeonMenuButton")) && !AvailableControls.Contains(TEXT("CreateDungeonSessionButton")))
+			return Step(NSLOCTEXT("RPGOnlineLobby", "NextOpenDungeons", "던전 · 파티를 열어 목적지와 난이도를 선택하세요."),
+				{TEXT("OpenDungeonMenuButton")});
+		auto Result = Step(NSLOCTEXT("RPGOnlineLobby", "NextCreateSession", "선택한 던전과 난이도를 확인한 뒤 던전 세션을 생성하세요."),
 			{TEXT("CreateDungeonSessionButton"), TEXT("DungeonSelectionOptions"), TEXT("DungeonDifficulty")});
 		if (Result.TargetControl != TEXT("CreateDungeonSessionButton"))
 			Result.Text = NSLOCTEXT("RPGOnlineLobby", "NextDungeonSelection", "다음 단계: 사용 가능한 던전과 난이도를 먼저 확인하세요. 현재 설정으로는 새 세션을 생성할 수 없습니다.");
@@ -170,8 +177,11 @@ void URPGOnlineLobbyWidget::RefreshNextStepPresentation()
 		if (Pair.Value)
 		{
 			const bool bPrimary = Pair.Key == TEXT("EnterDungeonButton") || Pair.Key == TEXT("ContinueWithCharacterButton")
-				|| Pair.Key == TEXT("LoginSteamButton");
-			const FLinearColor Base = bPrimary ? FLinearColor(.08f, .38f, .43f) : FLinearColor::White;
-			Pair.Value->SetBackgroundColor(Pair.Key == Guidance.TargetControl ? FLinearColor(.32f, .24f, .07f) : Base);
+				|| Pair.Key == TEXT("LoginSteamButton") || Pair.Key == TEXT("LoginDevelopmentButton")
+				|| Pair.Key == TEXT("CreateCharacterButton") || Pair.Key == TEXT("StartTutorialButton")
+				|| Pair.Key == TEXT("EnterTownButton")
+				|| (Pair.Key == TEXT("OpenCharacterCreationButton") && OwnedCharacters.IsEmpty());
+			const bool bRecommended = Pair.Key == Guidance.TargetControl || bPrimary;
+			Pair.Value->SetBackgroundColor(bRecommended ? RPGOnlineLobbyLayout::Primary : RPGOnlineLobbyLayout::Secondary);
 		}
 }

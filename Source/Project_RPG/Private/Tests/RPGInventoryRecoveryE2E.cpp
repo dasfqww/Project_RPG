@@ -250,7 +250,7 @@ int32 FRPGInventoryRecoveryE2E::Tick(APlayerController& Controller)
 		RecoveryScreen->WidgetTree->ForEachWidget([&Found](UWidget* Widget)
 		{
 			auto* Button = Cast<UButton>(Widget); const auto* Label = Button ? Cast<UTextBlock>(Button->GetContent()) : nullptr;
-			if (Label && Label->GetText().EqualTo(NSLOCTEXT("RPGItemUI", "RetryInventoryCommand", "Recover pending item command"))) Found = Button;
+			if (Label && Label->GetText().EqualTo(NSLOCTEXT("RPGItemUI", "RetryInventoryCommand", "저장 결과 확인"))) Found = Button;
 		});
 		return Found;
 	};

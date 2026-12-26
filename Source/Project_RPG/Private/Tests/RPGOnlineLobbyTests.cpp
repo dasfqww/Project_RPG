@@ -228,6 +228,13 @@ bool FRPGOnlineLobbyWidgetTest::RunTest(const FString&)
 		TestTrue(TEXT("Friend selection refreshes action availability"), Friends->OnSelectionChanged.IsBound());
 		TestEqual(TEXT("Unauthenticated lobby has no Steam friends"), Friends->GetOptionCount(), 0);
 		TestEqual(TEXT("The empty friends selector is hidden"), Friends->GetVisibility(), ESlateVisibility::Collapsed);
+		for (const FName Empty : {TEXT("SteamFriendsList"), TEXT("FoundSteamParties"), TEXT("RetryDungeonDepartureButton")})
+		{
+			const auto* Control = Widget->GetWidgetFromName(Empty);
+			const auto* Wrapper = Control ? Cast<USizeBox>(Control->GetParent()) : nullptr;
+			if (!TestNotNull(TEXT("Conditional lobby control has a wrapper"), Wrapper)) return false;
+			TestEqual(TEXT("No empty minimum-height row"), Wrapper->GetVisibility(), ESlateVisibility::Collapsed);
+		}
 		for (const FName Name : {TEXT("LoginSteamButton"), TEXT("LogoutBackendButton"), TEXT("ReloadCharactersButton"), TEXT("CreateCharacterButton"),
 			TEXT("ContinueWithCharacterButton"), TEXT("ChangeCharacterButton"), TEXT("ReloadCreationOptionsButton"),
 			TEXT("CreateDungeonSessionButton"), TEXT("ResumeDungeonSessionButton"), TEXT("RefreshDungeonSessionButton"),
@@ -295,6 +302,20 @@ bool FRPGOnlineLobbyWidgetTest::RunTest(const FString&)
 		Widget->RefreshPresentation();
 		TestEqual(TEXT("Accepted navigation opens preparation for the selected identity"), LobbyContent->GetVisibility(), ESlateVisibility::Visible);
 		TestEqual(TEXT("Preparation hides the character page"), CharacterContent->GetVisibility(), ESlateVisibility::Collapsed);
+		auto* Overview = Widget->GetWidgetFromName(TEXT("LobbyOverview"));
+		if (!TestNotNull(TEXT("Lobby overview"), Overview)) return false;
+		TestTrue(TEXT("Menu shows the current character and chat area"), Overview->IsVisible());
+		Widget->bSkillMenuOpen = true;
+		Widget->RefreshPresentation();
+		TestFalse(TEXT("Skill editing reclaims the overview area"), Overview->IsVisible());
+		auto* Return = Widget->GetWidgetFromName(TEXT("CloseLobbyDetailsButton"));
+		TestTrue(TEXT("Opening a detail replaces the menu and leaves a way back"),
+			!Widget->MenuContent->IsVisible() && Return && Return->IsVisible() && Widget->ConfigurationSection->IsVisible());
+		const FKeyEvent Back(EKeys::Escape, FModifierKeysState(), 0, false, 0, 0);
+		TestTrue(TEXT("Escape is handled inside the detail page"), Slate->OnKeyDown(FGeometry(), Back).IsEventHandled());
+		TestTrue(TEXT("Back restores the menu without changing the selected character"),
+			Widget->MenuContent->IsVisible() && Overview->IsVisible() && !Widget->ConfigurationSection->IsVisible()
+			&& Widget->Flow->GetSelectedCharacterId() == FirstCharacter.CharacterId);
 		Widget->Web->ClearAccessToken();
 		Widget->RefreshPresentation();
 		TestEqual(TEXT("Invalidated authentication returns to login"), LoginContent->GetVisibility(), ESlateVisibility::Visible);

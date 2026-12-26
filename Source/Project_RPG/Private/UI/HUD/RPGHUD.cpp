@@ -49,38 +49,29 @@ namespace
         UGameInstance* Instance = HUD.GetGameInstance();
         const TWeakObjectPtr<URPGOnlineLobbySubsystem> Lobby(Instance ? Instance->GetSubsystem<URPGOnlineLobbySubsystem>() : nullptr);
         const bool bRegion = Lobby.IsValid() && Lobby->IsRegionController(Owner.Get());
-        if (!MailLabel || !MailSlot || !Canvas || (!Minimap && !bRegion) || (Minimap && Minimap->GetParent() != Canvas)) return;
+        if (!bRegion || !MailLabel || !MailSlot || !Canvas || (Minimap && Minimap->GetParent() != Canvas)) return;
 
         const TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
-        if (bRegion)
-        {
-            Menu->AddSlot().AutoHeight()[RPGRegionParty::MakeMenu(Owner.Get(), MailLabel->GetFont())];
-            Menu->AddSlot().AutoHeight()
-            [
-                SNew(SButton)
-                .IsEnabled_Lambda([Lobby, Owner]() { return Lobby.IsValid() && Lobby->CanReturnFromRegion(Owner.Get()); })
-                .OnClicked_Lambda([Lobby, Owner]()
-                {
-                    if (auto* Frontend = Lobby.Get()) Frontend->ReturnFromRegion(Owner.Get());
-                    return FReply::Handled();
-                })
-                [
-                    SNew(STextBlock)
-                    .Text(NSLOCTEXT("RPGTownChannelMenu", "ReturnToLobby", "준비 로비로 돌아가기"))
-                    .Font(MailLabel->GetFont())
-                    .Margin(FMargin(8.f))
-                ]
-            ];
-        }
-        if (!bRegion) Menu->AddSlot().AutoHeight()
+        Menu->AddSlot().AutoHeight()[RPGRegionParty::MakeMenu(Owner.Get(), MailLabel->GetFont())];
+        Menu->AddSlot().AutoHeight()
         [
-            SNew(STextBlock)
-            .Text(NSLOCTEXT("RPGTownChannelMenu", "Unavailable", "변경할 수 있는 채널이 없습니다."))
-            .Font(MailLabel->GetFont())
-            .Margin(FMargin(8.f))
+            SNew(SButton)
+            .IsEnabled_Lambda([Lobby, Owner]() { return Lobby.IsValid() && Lobby->CanReturnFromRegion(Owner.Get()); })
+            .OnClicked_Lambda([Lobby, Owner]()
+            {
+                if (auto* Frontend = Lobby.Get()) Frontend->ReturnFromRegion(Owner.Get());
+                return FReply::Handled();
+            })
+            [
+                SNew(STextBlock)
+                .Text(NSLOCTEXT("RPGTownChannelMenu", "ReturnToLobby", "준비 로비로 돌아가기"))
+                .Font(MailLabel->GetFont())
+                .Margin(FMargin(8.f))
+            ]
         ];
 
-        constexpr float MenuWidth = 124.f;
+        // Reserve the combo arrow and the two insets of the authored mail button.
+        constexpr float MenuWidth = 160.f;
         constexpr float Gap = 8.f;
         const FVector2D Position = MailSlot->GetPosition();
         auto* Host = HUD.WidgetTree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("TownChannelMenu"));
@@ -88,12 +79,13 @@ namespace
             SNew(SComboButton)
             .ButtonStyle(&MailButton->GetStyle())
             .ForegroundColor(MailLabel->GetColorAndOpacity())
-            .ContentPadding(FMargin(8.f, 0.f))
+            .ContentPadding(FMargin(4.f, 0.f))
+            .HAlign(HAlign_Center)
             .ButtonContent()
             [
                 SNew(STextBlock)
-                .Text(bRegion ? NSLOCTEXT("RPGTownChannelMenu", "RegionLabel", "지역 메뉴")
-                    : NSLOCTEXT("RPGTownChannelMenu", "Label", "채널 변경"))
+                .Text(NSLOCTEXT("RPGTownChannelMenu", "RegionLabel", "지역 메뉴"))
+                .Margin(FMargin(0.f, 0.f, 6.f, 0.f))
                 .Font(MailLabel->GetFont())
             ]
             .MenuContent()[Menu]);
@@ -101,6 +93,8 @@ namespace
         auto* MenuSlot = Canvas->AddChildToCanvas(Host);
         MenuSlot->SetLayout(MailSlot->GetLayout());
         MenuSlot->SetSize(FVector2D(MenuWidth, MailSlot->GetSize().Y));
+        // Keep the right edge fixed regardless of the original canvas alignment.
+        MenuSlot->SetPosition(Position + FVector2D((MailSlot->GetSize().X - MenuWidth) * (1.f - MailSlot->GetAlignment().X), 0.f));
         MenuSlot->SetZOrder(MailSlot->GetZOrder());
         MailSlot->SetPosition(Position - FVector2D(MenuWidth + Gap, 0.f));
     }
@@ -113,7 +107,7 @@ namespace
         auto* Canvas = MailButton ? Cast<UCanvasPanel>(MailButton->GetParent()) : nullptr;
         if (!MailSlot || !Canvas || !MailLabel) return;
 
-        constexpr float Width = 112.f;
+        constexpr float Width = 144.f;
         constexpr float Gap = 8.f;
         auto* Host = HUD.WidgetTree->ConstructWidget<UNativeWidgetHost>(UNativeWidgetHost::StaticClass(), TEXT("ItemCodexButton"));
         Host->SetContent(
@@ -122,6 +116,7 @@ namespace
             .ForegroundColor(MailLabel->GetColorAndOpacity())
             .HAlign(HAlign_Center)
             .VAlign(VAlign_Center)
+            .ContentPadding(FMargin(0.f))
             .ToolTipText(NSLOCTEXT("RPGItemCodex", "Shortcut", "아이템 사전 열기 (Ctrl+J)"))
             .OnClicked_Lambda([WeakController = TWeakObjectPtr<ARPGPlayerController>(&Controller)]()
             {

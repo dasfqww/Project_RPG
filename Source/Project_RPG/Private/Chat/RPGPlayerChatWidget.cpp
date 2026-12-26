@@ -10,6 +10,7 @@
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -19,6 +20,7 @@
 #include "Online/RPGOnlineLobbySubsystem.h"
 #include "Player/RPGPlayerState.h"
 #include "UI/RPGWindowInputState.h"
+#include "UI/Lobby/RPGOnlineLobbyLayout.h"
 #include "Serialization/JsonSerializer.h"
 #include "TimerManager.h"
 
@@ -26,6 +28,7 @@ TSharedRef<SWidget> URPGPlayerChatWidget::RebuildWidget()
 {
 	if (!WidgetTree->RootWidget)
 	{
+		const bool bLobbyLayout = GetWorld() && GetWorld()->GetNetMode() == NM_Standalone;
 		auto* Root = WidgetTree->ConstructWidget<UVerticalBox>();
 		auto* Width = WidgetTree->ConstructWidget<USizeBox>();
 		Width->SetMinDesiredWidth(280.f);
@@ -61,14 +64,42 @@ TSharedRef<SWidget> URPGPlayerChatWidget::RebuildWidget()
 		Input->SetHintText(INVTEXT("메시지 입력"));
 		Input->SetRevertTextOnEscape(true);
 		Input->OnTextCommitted.AddDynamic(this, &ThisClass::CommitText);
-		Panel->AddChildToVerticalBox(Input);
 		SendButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ChatSend"));
 		auto* Label = WidgetTree->ConstructWidget<UTextBlock>();
 		Label->SetText(INVTEXT("전송"));
 		SendButton->AddChild(Label);
 		SendButton->OnClicked.AddDynamic(this, &ThisClass::Send);
-		Panel->AddChildToVerticalBox(SendButton);
 		Status = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("ChatStatus"));
+		if (bLobbyLayout)
+		{
+			auto* Compose = WidgetTree->ConstructWidget<UHorizontalBox>();
+			Panel->AddChildToVerticalBox(Compose)->SetPadding(FMargin(0.f, 8.f, 0.f, 8.f));
+			auto* MessageSlot = Compose->AddChildToHorizontalBox(Input);
+			MessageSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+			MessageSlot->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
+			Compose->AddChildToHorizontalBox(SendButton);
+			RPGOnlineLobbyLayout::StyleButton(*Toggle, *ToggleLabel);
+			RPGOnlineLobbyLayout::StyleButton(*Channel, *ChannelLabel);
+			RPGOnlineLobbyLayout::StyleButton(*SendButton, *Label);
+			ToggleLabel->SetColorAndOpacity(FSlateColor(RPGOnlineLobbyLayout::Accent));
+			SendButton->SetBackgroundColor(RPGOnlineLobbyLayout::Primary);
+			RPGOnlineLobbyLayout::StyleInput(*Target);
+			RPGOnlineLobbyLayout::StyleInput(*Input);
+			for (auto* Text : {Transcript.Get(), Status.Get()})
+			{
+				auto Font = Text->GetFont();
+				Font.Size = 14;
+				Text->SetFont(Font);
+				Text->SetAutoWrapText(true);
+			}
+			CastChecked<UHorizontalBoxSlot>(Channel->Slot)->SetPadding(FMargin(0.f, 0.f, 8.f, 0.f));
+			CastChecked<UVerticalBoxSlot>(ListSize->Slot)->SetPadding(FMargin(0.f, 8.f));
+		}
+		else
+		{
+			Panel->AddChildToVerticalBox(Input);
+			Panel->AddChildToVerticalBox(SendButton);
+		}
 		Panel->AddChildToVerticalBox(Status);
 	}
 	return Super::RebuildWidget();

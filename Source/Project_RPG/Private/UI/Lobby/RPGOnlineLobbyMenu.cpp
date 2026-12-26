@@ -1,6 +1,6 @@
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
 #include "UI/Narrative/RPGQuestJournal.h"
-#include "Chat/RPGPlayerChatWidget.h"
+#include "Components/ScrollBox.h"
 #include "Blueprint/WidgetTree.h"
 #include "Achievements/RPGAchievementPanel.h"
 #include "Components/Button.h"
@@ -35,30 +35,39 @@
 
 void URPGOnlineLobbyWidget::BuildMenuContent(UVerticalBox& Parent)
 {
-	if (auto* Chat = CreateWidget<URPGPlayerChatWidget>(GetOwningPlayer()))
-		Parent.AddChildToVerticalBox(Chat);
 	MenuContent = WidgetTree->ConstructWidget<UVerticalBox>();
 	Parent.AddChildToVerticalBox(MenuContent);
-	auto* Rows = RPGOnlineLobbyLayout::Section(*WidgetTree, *MenuContent,
-		TEXT("LobbyMenuSection"), NSLOCTEXT("RPGFrontend", "Adventure", "모험"));
+	auto* Groups = RPGOnlineLobbyLayout::Columns(*WidgetTree, *MenuContent);
+	auto Group = [&](FName Name, const FText& Title)
+	{
+		auto* Column = RPGOnlineLobbyLayout::Column(*WidgetTree, *Groups, 390.f);
+		return RPGOnlineLobbyLayout::Section(*WidgetTree, *Column, Name, Title, true);
+	};
+	auto* Rows = Group(TEXT("LobbyMenuSection"), NSLOCTEXT("RPGFrontend", "Adventure", "모험"));
 	auto Add = [&](FName Name, const FText& Text)
 	{
 		auto* Button = RPGOnlineLobbyLayout::Action(*WidgetTree, *Rows, Name, Text);
-		Buttons.Add(Name, Button); return Button;
+		Buttons.Add(Name, Button);
 	};
-	Add(TEXT("StartTutorialButton"), NSLOCTEXT("RPGFrontend", "Tutorial", "튜토리얼 입장"))->SetBackgroundColor(FLinearColor(.08f, .38f, .43f));
+	Add(TEXT("StartTutorialButton"), NSLOCTEXT("RPGFrontend", "Tutorial", "튜토리얼 입장"));
 	Add(TEXT("ReloadTutorialProgressButton"), NSLOCTEXT("RPGFrontend", "ReloadProgress", "진행 정보 다시 확인"));
 	Add(TEXT("OpenDungeonMenuButton"), NSLOCTEXT("RPGFrontend", "Dungeons", "던전 · 파티"));
-	Add(TEXT("OpenSkillMenuButton"), NSLOCTEXT("RPGFrontend", "Skills", "스킬 구성"));
-	Add(TEXT("OpenEquipmentMenuButton"), NSLOCTEXT("RPGFrontend", "Equipment", "장비 성장 · 제작"));
 	Add(TEXT("OpenQuestJournalButton"), NSLOCTEXT("RPGFrontend", "QuestJournal", "의뢰 수첩"));
 	Add(TEXT("OpenStoryMenuButton"), NSLOCTEXT("RPGFrontend", "Story", "인물과 이야기"));
+
+	Rows = Group(TEXT("LobbyGrowthSection"), NSLOCTEXT("RPGFrontend", "Growth", "성장 · 수집"));
+	Add(TEXT("OpenSkillMenuButton"), NSLOCTEXT("RPGFrontend", "Skills", "스킬 구성"));
+	Add(TEXT("OpenEquipmentMenuButton"), NSLOCTEXT("RPGFrontend", "Equipment", "장비 성장 · 제작"));
+	Add(TEXT("OpenRidingCollectionButton"), NSLOCTEXT("RPGFrontend", "RidingCollection", "탈것 보관함"));
 	if (auto* Achievements = CreateWidget<URPGAchievementPanel>(GetOwningPlayer(), URPGAchievementPanel::StaticClass()))
 		Rows->AddChildToVerticalBox(Achievements);
+
+	Rows = Group(TEXT("LobbyTradeSection"), NSLOCTEXT("RPGFrontend", "TradeGroup", "상점 · 거래"));
 	Add(TEXT("OpenShopMenuButton"), NSLOCTEXT("RPGFrontend", "Shop", "상점"));
 	Add(TEXT("OpenTradeMenuButton"), NSLOCTEXT("RPGFrontend", "Trade", "거래 내역"));
 	Add(TEXT("OpenAuctionMenuButton"), NSLOCTEXT("RPGFrontend", "Auction", "경매 내역 · 처리 결과"));
-	Add(TEXT("OpenRidingCollectionButton"), NSLOCTEXT("RPGFrontend", "RidingCollection", "탈것 보관함"));
+
+	Rows = &Parent;
 	Add(TEXT("CloseLobbyDetailsButton"), NSLOCTEXT("RPGFrontend", "MenuHome", "로비 메뉴로 돌아가기"));
 	TutorialStatusText = RPGOnlineLobbyLayout::Text(*WidgetTree, *Rows, TEXT("TutorialEntryStatus"), FText::GetEmpty());
 }
@@ -383,12 +392,20 @@ void URPGOnlineLobbyWidget::RefreshMenuPresentation()
 	const bool bAuth = Web && Web->HasAccessToken();
 	const bool bHome = bAuth && bPreparationOpen;
 	const auto SetVisible = [](UWidget* Widget, bool bVisible) { if (Widget) Widget->SetVisibility(bVisible ? ESlateVisibility::Visible : ESlateVisibility::Collapsed); };
-	SetVisible(MenuContent, bHome);
+	const bool bDetails = bSkillMenuOpen || bDungeonMenuOpen || bEquipmentMenuOpen;
+	const bool bShowMenu = bHome && !bDetails;
+	if (MenuContent && PageScroll && MenuContent->IsVisible() != bShowMenu)
+		PageScroll->ScrollToStart();
+	SetVisible(MenuContent, bShowMenu);
+	// Party setup keeps lobby chat. Editors use the full scroll area for their controls.
+	SetVisible(GetWidgetFromName(TEXT("LobbyOverview")), bShowMenu || (bHome && bDungeonMenuOpen));
 	SetVisible(ConfigurationSection, bHome && bSkillMenuOpen);
 	SetVisible(EquipmentSection, bHome && bEquipmentMenuOpen);
 	if (EquipmentPanel) EquipmentPanel->SetScreenOpen(bHome && bEquipmentMenuOpen);
 	SetVisible(DungeonSection, bHome && bDungeonMenuOpen);
-	SetVisible(SteamSection, bHome && bDungeonMenuOpen);
+	const bool bSteamAvailable = !FParse::Param(FCommandLine::Get(), TEXT("nosteam"))
+		|| (Steam && (Steam->IsInPartyLobby() || Steam->HasPendingPartyInvite()));
+	SetVisible(SteamSection, bHome && bDungeonMenuOpen && bSteamAvailable);
 	SetVisible(DevelopmentSessionSection, bHome && bDungeonMenuOpen && FParse::Param(FCommandLine::Get(), TEXT("RPGAdvancedLobby")));
 	const auto Profile = RPGOnlineLobbyDevelopmentProfile::Resolve(FCommandLine::Get(), IsDevelopmentUIEnabled());
 	auto Control = [&](FName Name, bool bEnabled, bool bVisible)
@@ -434,13 +451,17 @@ void URPGOnlineLobbyWidget::RefreshMenuPresentation()
 		&& (!CanOpenNarrativeDialogues() || NarrativePanel->GetCharacterId().ToString(EGuidFormats::DigitsWithHyphensLower) != Flow->GetSelectedCharacterId()))
 		NarrativePanel->CloseScreen();
 	Control(TEXT("OpenDungeonMenuButton"), bHome && !bTutorialEntryActive, bHome && (!Profile.bTraining || Profile.bChapterOne));
-	Control(TEXT("CloseLobbyDetailsButton"), bHome && !bTutorialEntryActive, bHome && (bSkillMenuOpen || bDungeonMenuOpen || bEquipmentMenuOpen));
+	Control(TEXT("CloseLobbyDetailsButton"), bHome && !bTutorialEntryActive, bHome && bDetails);
+	RefreshNextStepPresentation();
 	if (TutorialStatusText)
 	{
 		TutorialStatusText->SetText(bTutorialEntryActive ? NSLOCTEXT("RPGFrontend", "TutorialPreparing", "튜토리얼을 준비하고 있습니다. 잠시 기다려 주세요.") : TutorialEntryFailure);
-		SetVisible(TutorialStatusText, bTutorialEntryActive || !TutorialEntryFailure.IsEmpty());
+		// The training profile already reports the same progress or error in the pinned header.
+		SetVisible(TutorialStatusText, !Profile.bTraining && (bTutorialEntryActive || !TutorialEntryFailure.IsEmpty()));
 	}
-	if (bHome && Profile.bTraining)
+	// Keep session, error and recovery guidance visible over routine tutorial tips.
+	if (bHome && Profile.bTraining && (bTutorialEntryActive || !TutorialEntryFailure.IsEmpty()
+		|| (!bDetails && StatusText && StatusText->GetText().IsEmpty())))
 	{
 		const auto* Tutorial = Progress ? FRPGClassTutorial::Find(Progress->ClassId.PrimaryAssetName) : nullptr;
 		// ChapterOne keeps the last practice repeatable and offers the boss through the dungeon menu.

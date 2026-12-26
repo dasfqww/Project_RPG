@@ -80,11 +80,10 @@ namespace
 			UserIndex = User->GetUserIndex(); PreviousFocus = Application.GetUserFocusedWidget(UserIndex);
 			Controller = World->SpawnActor<APlayerController>();
 			if (!Controller) { Failure = TEXT("MissingController"); return; }
-			Controller->SetPlayer(Player);
-			// Minimal RPC worlds have no actor initialization/BeginPlay. Register
-			// this owned controller through the engine API used by that lifecycle,
-			// so FLocalPlayerContext resolves it in the fixture's actual world.
+			// Minimal RPC worlds skip BeginPlay. SetPlayer notifies CommonUI and
+			// Enhanced Input, which already resolve the controller through this world.
 			World->AddController(Controller);
+			Controller->SetPlayer(Player);
 			if (Player->GetPlayerController(World) != Controller) { Failure = TEXT("MissingWorldController"); return; }
 			Widget = CreateWidget<URPGOnlineLobbyWidget>(Controller, URPGOnlineLobbyWidget::StaticClass());
 			if (!Widget) { Failure = TEXT("MissingLobbyWidget"); return; }
