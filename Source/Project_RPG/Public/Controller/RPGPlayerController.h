@@ -224,6 +224,9 @@ public:
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void BeginPlay() override;
+	virtual void UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents) override;
+	TWeakObjectPtr<UWorld> PracticeWorld;
+	TArray<TWeakObjectPtr<UPrimitiveComponent>> PracticeOccluders;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnUnPossess() override;

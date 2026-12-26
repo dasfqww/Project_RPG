@@ -8,6 +8,8 @@ struct PROJECT_RPG_API FRPGNarrativeTrackingContext
     FString Endpoint, Account;
     bool bReadable = false;
     TArray<FRPGQuestProgress> Quests;
+    bool bSaving = false;
+    bool bNeedsConfirmation = false;
 };
 
 /** Local display selection only. Provider exposes an already validated personal snapshot. */

@@ -9,6 +9,9 @@
 #include "Component/Progression/RPGIntroApproachObjectiveComponent.h"
 #include "Engine/TriggerBox.h"
 #include "Engine/TextRenderActor.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/StaticMesh.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Narrative/RPGNarrativeCoordinator.h"
 #include "Narrative/RPGDialogueManager.h"
@@ -50,11 +53,97 @@ namespace
     }
 }
 
+void FRPGQuestRoute::CollectPracticeProps(UWorld& InWorld, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Out)
+{
+    Out.Reset();
+    if (!InWorld.GetMapName().EndsWith(TEXT("L_ProgressionIntro1"))) return;
+    const FName Arena(TEXT("FirstSlice.Intro1Arena.v1"));
+    TArray<FVector> Signs;
+    for (TActorIterator<ATextRenderActor> It(&InWorld); It; ++It)
+    {
+        if (!It->ActorHasTag(Arena)) continue;
+        auto* Sign = It->GetTextRender();
+        if (!Sign) continue;
+        // Some authored signs use 180 degrees of pitch instead of yaw.
+        if (It->GetActorUpVector().Z < -.99)
+        {
+            Sign->SetMobility(EComponentMobility::Movable);
+            Sign->SetWorldRotation(FRotator(0.,180.,0.));
+            Sign->SetWorldSize(38.f);
+        }
+        Signs.Add(Sign->GetComponentLocation());
+        Out.Add(Sign);
+    }
+    for (TActorIterator<AStaticMeshActor> It(&InWorld); It; ++It)
+    {
+        auto* Mesh = It->GetStaticMeshComponent();
+        if (!Mesh || !Mesh->GetStaticMesh()) continue;
+        if (It->ActorHasTag(Arena))
+        {
+            // Only free-standing cover. Never hide the perimeter, floor or practice pads.
+            const FVector Extent = Mesh->Bounds.BoxExtent;
+            if (Extent.Z > 60. && FMath::Max(Extent.X, Extent.Y) < 1000.) Out.Add(Mesh);
+            continue;
+        }
+        // The mine dressing adds an untagged board and two suspension rods to each sign.
+        const FName Name = Mesh->GetStaticMesh()->GetFName();
+        if (Name != TEXT("SM_WoodPlank02") && Name != TEXT("Cylinder")) continue;
+        if (Signs.ContainsByPredicate([Mesh](const FVector& Sign)
+        {
+            const FVector Offset = (Mesh->GetComponentLocation() - Sign).GetAbs();
+            return Offset.X < 20. && Offset.Y < 240. && Offset.Z < 360.;
+        })) Out.Add(Mesh);
+    }
+}
+
+void FRPGQuestRoute::ProtectPracticeView(const TArray<TWeakObjectPtr<UPrimitiveComponent>>& Props,
+    const FVector& Eye, const APawn& Pawn, TSet<FPrimitiveComponentId>& Hidden)
+{
+    const FVector Chest = (Pawn.GetActorLocation() + Pawn.GetPawnViewLocation()) * .5;
+    const FVector Ray = Chest - Eye;
+    if (Ray.IsNearlyZero()) return;
+    for (const auto& Weak : Props)
+    {
+        const auto* Prop = Weak.Get();
+        if (!Prop || !Prop->IsRegistered()) continue;
+        if (const auto* Sign = Cast<UTextRenderComponent>(Prop))
+        {
+            const FVector Center = Sign->GetComponentLocation();
+            // Do not show mirrored lettering from the reverse side.
+            if (FVector::DotProduct(Eye - Center, Sign->GetForwardVector()) < 0.)
+                Hidden.Add(Sign->GetPrimitiveSceneId());
+            FBox Bounds = Sign->Bounds.GetBox();
+            TArray<const UPrimitiveComponent*, TInlineAllocator<3>> Parts;
+            for (const auto& Other : Props)
+            {
+                const auto* Part = Other.Get();
+                if (!Part || !Part->IsRegistered() || Part->GetOwner()->ActorHasTag(TEXT("FirstSlice.Intro1Arena.v1"))) continue;
+                if (FMath::Abs(Part->GetComponentLocation().X - Center.X) >= 20.) continue;
+                Parts.Add(Part);
+                Bounds += Part->Bounds.GetBox();
+            }
+            // Include the width of the shoulders when the camera skims an edge.
+            Bounds = Bounds.ExpandBy(36.);
+            if (Bounds.IsInside(Eye) || FMath::LineBoxIntersection(Bounds, Eye, Chest, Ray))
+            {
+                Hidden.Add(Sign->GetPrimitiveSceneId());
+                for (const auto* Part : Parts) Hidden.Add(Part->GetPrimitiveSceneId());
+            }
+        }
+        else if (Prop->GetOwner()->ActorHasTag(TEXT("FirstSlice.Intro1Arena.v1")))
+        {
+            const FBox Bounds = Prop->Bounds.GetBox().ExpandBy(12.);
+            if (Bounds.IsInside(Eye) || FMath::LineBoxIntersection(Bounds, Eye, Chest, Ray))
+                Hidden.Add(Prop->GetPrimitiveSceneId());
+        }
+    }
+}
+
 void FRPGQuestRoute::Update(APlayerController& PC, const FRPGQuestProgress* Quest,
-    const FRPGNarrativeTrackingContext& View, bool bOffer)
+    const FRPGNarrativeTrackingContext& View, bool bOffer, const FString& PreviewOffer)
 {
     using namespace RPGQuestGuide;
-    Pins.Reset(); Direction.Reset(); Prompt.Reset(); Offer.Reset(); bOccluded = false;
+    PrimaryActor.Reset(); Pins.Reset(); Direction.Reset(); Prompt.Reset(); Offer.Reset(); bOccluded = false;
     auto* Local = PC.GetLocalPlayer();
     auto* Flow = Local ? Local->GetSubsystem<URPGNarrativeCoordinator>() : nullptr;
     if (!Flow || !View.bReadable || !Flow->HasCurrentSnapshot() || View.Character != Flow->GetSelectedCharacterId()) return;
@@ -68,6 +157,7 @@ void FRPGQuestRoute::Update(APlayerController& PC, const FRPGQuestProgress* Ques
     {
         for (const auto& Node : Nodes)
             if (Node.QuestAction == ERPGNarrativeQuestAction::Accept && Find(Node.QuestId)
+                && (PreviewOffer.IsEmpty() || PreviewOffer == Node.QuestId)
                 && (!Suggested || Node.QuestId < Suggested->QuestId)) Suggested = &Node;
         if (Suggested)
         {
@@ -80,17 +170,6 @@ void FRPGQuestRoute::Update(APlayerController& PC, const FRPGQuestProgress* Ques
     const double Now = FPlatformTime::Seconds();
     if (World != PC.GetWorld() || Now >= ScanAt)
     {
-        // Some installed practice signs use a 180 degree pitch in place of yaw.
-        // Correct only the inverted arena text in this client world, without modifying the map.
-        if (World != PC.GetWorld() && PC.GetWorld()->GetMapName().Contains(TEXT("L_ProgressionIntro1")))
-            for (TActorIterator<ATextRenderActor> It(PC.GetWorld()); It; ++It)
-                if (It->ActorHasTag(TEXT("FirstSlice.Intro1Arena.v1")) && It->GetActorUpVector().Z < -.99)
-                    if (auto* Sign = It->GetTextRender())
-                    {
-                        Sign->SetMobility(EComponentMobility::Movable);
-                        Sign->SetWorldRotation(FRotator(0.,180.,0.));
-                        Sign->SetWorldSize(38.f);
-                    }
         World = PC.GetWorld(); ScanAt = Now + 2.;
         Actors.Reset();
         for (TActorIterator<ATriggerBox> It(World.Get()); It; ++It)
@@ -187,13 +266,33 @@ void FRPGQuestRoute::Update(APlayerController& PC, const FRPGQuestProgress* Ques
     {
         Direction = TEXT("실습·전투 안내에 따라 진행");
         const auto* Rescue = Pawn->FindComponentByClass<URPGIntroRescueObjectives>();
+        if (Rescue && Rescue->GetProgress().Phase == ERPGRescuePhase::Escape)
+        {
+            const auto& Progress = Rescue->GetProgress();
+            if (Progress.bEscaped) Direction = TEXT("안전지점에서 동료 대기");
+            else
+            {
+                const bool bInside = FRPGIntroRescueProgress::InsideSafety(Origin);
+                const FVector Center = FRPGIntroRescueProgress::SafetyCenter();
+                if (bInside)
+                {
+                    // The server needs a new boundary crossing after the defense ends.
+                    Direction = TEXT("안전지점 밖으로 나간 뒤 재진입");
+                    Pins.Add({Center + FVector(0.,-280.,0.), TEXT(">"), TEXT("경계 밖으로 이동"), false, true});
+                    return;
+                }
+                Selected = Pins.Add({Center, TEXT(">"), TEXT("탈출 안전지점"), false, false});
+            }
+        }
+        else if (Rescue && Rescue->GetProgress().IsComplete()) Direction = TEXT("탈출 완료  ·  정산 저장 확인 중");
         for (const auto& Ref : Actors)
         {
             auto* Actor = Ref.Get();
             if (!Actor || Actor->IsActorBeingDestroyed()) continue;
             FString TargetName;
             if (Actor->IsA<ARPGIntroOpportunityTarget>()) TargetName = TEXT("공격 기회 실습");
-            if (const auto* Unit = Cast<ARPGIntroRescuePawn>(Actor); Rescue && Unit && Unit->Living())
+            // Living() requires server authority. Use the replicated role and health for local markers.
+            if (const auto* Unit = Cast<ARPGIntroRescuePawn>(Actor); Rescue && Unit && Unit->Health() > 0.f)
             {
                 const auto Phase = Rescue->GetProgress().Phase;
                 if (Phase == ERPGRescuePhase::Contribution && Unit->GetPracticeRole() == ERPGRescueRole::Contribution)
@@ -226,6 +325,7 @@ void FRPGQuestRoute::Update(APlayerController& PC, const FRPGQuestProgress* Ques
         }
     }
     if (Selected == INDEX_NONE) return;
+    PrimaryActor = Destination;
     auto& Pin = Pins[Selected]; Pin.bPrimary = true;
     FVector Eye; FRotator Rotation; PC.GetPlayerViewPoint(Eye, Rotation);
     const FVector Delta = Pin.Position - Origin;

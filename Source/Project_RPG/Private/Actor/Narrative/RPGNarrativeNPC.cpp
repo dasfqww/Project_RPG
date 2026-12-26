@@ -3,6 +3,7 @@
 #include "Narrative/RPGNarrativeQuestTracking.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
 #include "UI/HUD/RPGHUDLayout.h"
+#include "UI/Narrative/RPGQuestRoute.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -132,12 +133,9 @@ void ARPGNarrativeNPC::RefreshPersonalMarkers()
             // The route draws the active destination, including off-screen and occluded states.
             // Retain local nameplates only for other, visible contacts away from fixed HUD cards.
             const auto Tracking = Flow->GetQuestTracking();
-            FRPGQuestProgress Pin;
-            const bool bPinned = Tracking && Tracking->Read(Pin);
+            const auto Route = Tracking ? Tracking->WorldRoute.Pin() : nullptr;
+            if (Route && Route->PrimaryActor.Get() == NPC) return false;
             const auto Available = Flow->GetDialogueManager()->GetAvailableDialogues();
-            if (Available.ContainsByPredicate([&](const auto& Node)
-                { return NPC->HasEntry(Node.Id) && (bPinned ? Node.QuestId == Pin.QuestId : Node.QuestAction == ERPGNarrativeQuestAction::Accept); }))
-                return false;
             FVector2D Point;
             int32 X=0,Y=0; Controller->GetViewportSize(X,Y);
             const float Scale = UWidgetLayoutLibrary::GetViewportScale(Controller);

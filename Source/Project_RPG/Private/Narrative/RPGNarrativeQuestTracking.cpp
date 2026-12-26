@@ -78,7 +78,10 @@ void FRPGNarrativeQuestTracking::Notify(const FString& Text, float Seconds)
 FString FRPGNarrativeQuestTracking::Notice() const
 {
     FRPGNarrativeTrackingContext Current;
-    return FPlatformTime::Seconds() < Until && Context(Current) && Matches(Current) ? Message : FString();
+    if (!Context(Current) || !Current.bReadable || !Matches(Current)) return {};
+    if (Current.bSaving) return TEXT("의뢰 저장 확인 중…");
+    if (Current.bNeedsConfirmation) return TEXT("저장 확인 필요  ·  의뢰 수첩에서 저장 결과를 다시 확인하세요");
+    return FPlatformTime::Seconds() < Until ? Message : FString();
 }
 
 void FRPGNarrativeQuestTracking::Reward(const FString& Session, int32 Inventory, int32 Mail)

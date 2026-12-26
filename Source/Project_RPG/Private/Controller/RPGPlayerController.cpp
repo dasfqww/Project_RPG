@@ -4,6 +4,7 @@
 #include "Controller/RPGPlayerController.h"
 #include "Actor/Narrative/RPGNarrativeNPC.h"
 #include "UI/Narrative/RPGQuestJournal.h"
+#include "UI/Narrative/RPGQuestRoute.h"
 #include "EnhancedActionKeyMapping.h"
 #include "Actor/Narrative/RPGNarrativeInvestigation.h"
 #include "AI/RPGBossGrabHold.h"
@@ -695,6 +696,20 @@ void ARPGPlayerController::SetPlayer(UPlayer* InPlayer)
 		WindowInputState = State;
 		SkillWindowComponent->SetWindowInputState(State.ToSharedRef());
 	}
+}
+
+void ARPGPlayerController::UpdateHiddenComponents(const FVector& ViewLocation, TSet<FPrimitiveComponentId>& HiddenComponents)
+{
+	Super::UpdateHiddenComponents(ViewLocation, HiddenComponents);
+	const APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn || GetViewTarget() != ControlledPawn) return;
+	if (PracticeWorld != GetWorld())
+	{
+		PracticeWorld = GetWorld();
+		FRPGQuestRoute::CollectPracticeProps(*GetWorld(), PracticeOccluders);
+	}
+	if (!PracticeOccluders.IsEmpty())
+		FRPGQuestRoute::ProtectPracticeView(PracticeOccluders, ViewLocation, *ControlledPawn, HiddenComponents);
 }
 
 void ARPGPlayerController::BeginPlay()

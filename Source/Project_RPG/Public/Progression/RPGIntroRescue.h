@@ -23,6 +23,12 @@ struct FRPGIntroRescueProgress
     UPROPERTY() bool bContribution=false;
     UPROPERTY() bool bDefense=false;
     UPROPERTY() bool bEscaped=false;
+    static FVector SafetyCenter() { return FVector(2000, 1400, 100); }
+    static bool InsideSafety(const FVector& Location)
+    {
+        return FVector::DistSquared2D(Location, SafetyCenter()) < FMath::Square(180.)
+            && FMath::Abs(Location.Z - SafetyCenter().Z) < 150.;
+    }
     float PiercingPracticeStagger(uint32 CurrentAttempt) const
     {
         return bActive && Attempt != 0 && Attempt == CurrentAttempt && Phase == ERPGRescuePhase::Contribution

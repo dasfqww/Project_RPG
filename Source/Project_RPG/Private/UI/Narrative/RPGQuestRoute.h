@@ -15,7 +15,12 @@ struct FRPGQuestRoute
     TArray<FRPGQuestPin> Pins;
     FString Direction, Prompt, Offer;
     bool bOccluded = false;
-    void Update(APlayerController& PC, const FRPGQuestProgress* Quest, const FRPGNarrativeTrackingContext& View, bool bOffer);
+    TWeakObjectPtr<AActor> PrimaryActor;
+    static void CollectPracticeProps(UWorld& InWorld, TArray<TWeakObjectPtr<UPrimitiveComponent>>& Out);
+    static void ProtectPracticeView(const TArray<TWeakObjectPtr<UPrimitiveComponent>>& Props,
+        const FVector& Eye, const APawn& Pawn, TSet<FPrimitiveComponentId>& Hidden);
+    void Update(APlayerController& PC, const FRPGQuestProgress* Quest, const FRPGNarrativeTrackingContext& View,
+        bool bOffer, const FString& PreviewOffer = FString());
     const FRPGQuestPin* Primary() const { return Pins.FindByPredicate([](const auto& Pin){ return Pin.bPrimary; }); }
     void PaintPin(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer, FVector2D Point,
         const FRPGQuestPin& Pin, double SearchRadius) const;

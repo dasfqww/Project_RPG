@@ -25,6 +25,7 @@ private:
     TSharedPtr<FRPGQuestRoute> Route;
     TSharedPtr<class SScrollBox> List, Detail;
     TSharedPtr<class STextBlock> Footer;
+    TSharedPtr<SWidget> Retry;
     FGuid Character;
     FString Selection, Rendered;
     float Elapsed = 0.f;

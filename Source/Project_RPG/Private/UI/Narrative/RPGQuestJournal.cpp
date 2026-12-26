@@ -59,8 +59,9 @@ bool URPGQuestJournal::Toggle(APlayerController* PC, bool bLobby)
     if (!Panel->Model) return false;
     Panel->Selection = Panel->Model->PinnedId();
     if (!Flow->IsBusy() && !Flow->HasPendingChoice()) Flow->Refresh();
+    // The lobby is a viewport overlay. A player-screen panel would be hidden underneath it.
     return UI->OpenPanel(*Panel, 155, FSimpleDelegate::CreateUObject(Panel,&ThisClass::Close),
-        bLobby ? ERPGPanelInput::PreserveInputMode : ERPGPanelInput::Modal, true);
+        bLobby ? ERPGPanelInput::PreserveInputMode : ERPGPanelInput::Modal, !bLobby);
 }
 
 void URPGQuestJournal::Close() { RemoveFromParent(); }
@@ -107,8 +108,23 @@ TSharedRef<SWidget> URPGQuestJournal::RebuildWidget()
         + SHorizontalBox::Slot().FillWidth(.38f).Padding(4,0,16,0)[SAssignNew(List,SScrollBox)]
         + SHorizontalBox::Slot().FillWidth(.62f).Padding(16,0,4,0)[SAssignNew(Detail,SScrollBox)]
     ];
+    Retry = Button(TEXT("저장 결과 재확인"),[this]
+    {
+        FRPGNarrativeTrackingContext Current;
+        auto* Local = GetOwningLocalPlayer();
+        auto* Flow = Local ? Local->GetSubsystem<URPGNarrativeCoordinator>() : nullptr;
+        if (Flow && Flow->GetSelectedCharacterId() == Character && Model && Model->Context(Current)
+            && Current.Character == Character && Current.bReadable && Current.bNeedsConfirmation)
+            Flow->RetryPendingChoice();
+        Refresh();
+    }, true);
     Page->AddSlot().AutoHeight().Padding(8,15,8,0)
-        [SAssignNew(Footer,STextBlock).AutoWrapText(true).ColorAndOpacity(Jade).Font(FCoreStyle::GetDefaultFontStyle("Bold",15))];
+    [
+        SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().VAlign(VAlign_Center)
+            [SAssignNew(Footer,STextBlock).AutoWrapText(true).ColorAndOpacity(Jade).Font(FCoreStyle::GetDefaultFontStyle("Bold",15))]
+        + SHorizontalBox::Slot().AutoWidth().Padding(8,0)[Retry.ToSharedRef()]
+    ];
     Refresh();
     return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
         .BorderBackgroundColor(FLinearColor(0,0,0,.42f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -131,6 +147,7 @@ void URPGQuestJournal::Refresh()
         UUIManager::Get(this)->CloseTopPanel(this);
         return;
     }
+    Retry->SetVisibility(bCurrent && View.bNeedsConfirmation ? EVisibility::Visible : EVisibility::Collapsed);
     if (!bCurrent)
     {
         if (!Rendered.IsEmpty()) { Rendered.Reset(); List->ClearChildren(); Detail->ClearChildren(); }
@@ -138,15 +155,23 @@ void URPGQuestJournal::Refresh()
         Footer->SetText(FText::FromString(Flow && Flow->IsBusy() ? TEXT("의뢰 기록 확인 중…") : TEXT("기록을 읽을 수 없습니다. 연결 후 수첩을 다시 열어 주세요.")));
         return;
     }
+    TArray<FString> Offers;
+    if (Flow && Flow->GetDialogueManager())
+        for (const auto& Node : Flow->GetDialogueManager()->GetAvailableDialogues())
+            if (Node.QuestAction == ERPGNarrativeQuestAction::Accept && Find(Node.QuestId))
+                Offers.AddUnique(Node.QuestId);
+    Offers.Sort();
     const auto* Selected = View.Quests.FindByPredicate([&](const auto& Row){ return Row.QuestId == Selection; });
-    if (!Selected && !View.Quests.IsEmpty())
+    if (!Selected && !Offers.Contains(Selection))
     {
+        bMap = false;
         Selected = View.Quests.FindByPredicate([](const auto& Row){return Row.Status != ERPGQuestStatus::Completed;});
-        if (!Selected) Selected = &View.Quests[0];
-        Selection = Selected->QuestId;
+        if (!Selected && Offers.IsEmpty() && !View.Quests.IsEmpty()) Selected = &View.Quests[0];
+        Selection = Selected ? Selected->QuestId : Offers.IsEmpty() ? FString() : Offers[0];
     }
-    if (PC) Route->Update(*PC,Selected,View,true);
-    const FString Alert = Model->Notice();
+    if (Selected && Selected->Status == ERPGQuestStatus::Completed) bMap = false;
+    if (PC) Route->Update(*PC,Selected,View,true,Selection);
+    const FString Alert = View.bNeedsConfirmation ? FString(TEXT("서버 응답을 확인하지 못했습니다. 마지막 요청의 결과를 확인하세요.")) : Model->Notice();
     FString Help = TEXT("개인 의뢰   /   새 의뢰는 로비의 인물과 이야기 또는 현장의 ! 표식에서 받으세요.");
     if (bMap) Help = TEXT("북쪽 기준   ·   파랑 나   /   ! 수락   /   > 목표   /   탐 탐색 범위   /   ? 보고      Esc 상세 보기");
     Footer->SetText(FText::FromString(Alert.IsEmpty() ? Help : Alert));
@@ -156,14 +181,6 @@ void URPGQuestJournal::Refresh()
         Key += Row.QuestId + Row.Title.ToString() + Summary(Row);
         for (const auto& Goal : Row.Objectives) Key += Label(Row,Goal) + (Goal.bCompleted ? TEXT("+") : TEXT("-"));
     }
-    TArray<FString> Offers;
-    if (Flow && Flow->GetDialogueManager())
-        for (const auto& Node : Flow->GetDialogueManager()->GetAvailableDialogues())
-        {
-            if (Node.QuestAction != ERPGNarrativeQuestAction::Accept) continue;
-            if (const auto* Entry = Find(Node.QuestId))
-                Offers.AddUnique(Kind(Entry->Category) + TEXT("  ·  ") + Entry->Name + TEXT("\n") + Node.Speaker.ToString() + TEXT("  /  ") + Entry->Region);
-        }
     Key += FString::Join(Offers,TEXT("|"));
     if (bMap) Key += Route->Direction;
     if (Key == Rendered) return;
@@ -188,26 +205,30 @@ void URPGQuestJournal::Refresh()
     if (!Offers.IsEmpty())
     {
         List->AddSlot().Padding(3,12,0,7)[Line(TEXT("!  수락 가능"),17,Brass)];
-        for (const FString& Text : Offers)
-            List->AddSlot().Padding(3,6)[Line(Text,15,Parchment)];
+        for (const FString& Id : Offers)
+        {
+            const auto* Entry = Find(Id);
+            List->AddSlot().Padding(0,3)[Button(TEXT("!  ") + Kind(Entry->Category) + TEXT("  ·  ") + Entry->Name,
+                [this,Id]{ Selection = Id; bMap = false; Refresh(); }, Id == Selection)];
+        }
     }
     auto Add = [&](const FString& Text, int32 Size, FLinearColor Color)
     {
         Detail->AddSlot().Padding(0,5)[Line(Text,Size,Color)];
     };
-    if (!Selected)
+    const auto* Guide = Find(Selection);
+    if (!Selected && !Guide)
     {
-        Add(Route->Offer.IsEmpty() ? TEXT("수락한 의뢰가 없습니다") : TEXT("!   ") + Route->Offer,22,Brass);
-        Add(Route->Direction.IsEmpty() ? Help : Route->Direction,18,Parchment);
+        Add(TEXT("수락한 의뢰가 없습니다"),22,Brass);
+        Add(Help,18,Parchment);
         return;
     }
-    const auto* Guide = Find(Selection);
-    Add(Selected->Title.ToString(),23,Brass);
+    Add(Selected ? Selected->Title.ToString() : TEXT("!   ") + Guide->Name,23,Brass);
     if (bMap)
     {
         Detail->AddSlot().Padding(0,6)[Button(TEXT("상세 보기"),[this]{ bMap = false; Refresh(); })];
         if (Route->Primary())
-            Add(Summary(*Selected) + TEXT("   /   ") + Route->Direction,14,Jade);
+            Add((Selected ? Summary(*Selected) : Guide->Contact) + TEXT("   /   ") + Route->Direction,14,Jade);
         else
         {
             Add(Route->Direction,18,Jade);
@@ -220,6 +241,13 @@ void URPGQuestJournal::Refresh()
     {
         Add(Guide->Region + TEXT("    /    ") + Guide->Contact,16,Jade);
         Add(Guide->Description,16,Parchment);
+    }
+    if (!Selected)
+    {
+        Add(TEXT("수락 위치   ·   ") + Route->Direction,17,Brass);
+        Add(TEXT("! 표식의 인물과 대화해서 의뢰를 받으세요."),15,Muted);
+        Detail->AddSlot().Padding(0,14)[Button(TEXT("수락 위치 확인    M"),[this]{ bMap = true; Refresh(); })];
+        return;
     }
     if (Selected->Status == ERPGQuestStatus::ReadyToReport) Add(Summary(*Selected),19,Jade);
     const auto* Goal = Next(*Selected);
@@ -266,5 +294,5 @@ int32 URPGQuestJournal::NativePaint(const FPaintArgs& Args, const FGeometry& Geo
 void URPGQuestJournal::ReleaseSlateResources(bool bReleaseChildren)
 {
     Super::ReleaseSlateResources(bReleaseChildren);
-    List.Reset(); Detail.Reset(); Footer.Reset();
+    List.Reset(); Detail.Reset(); Footer.Reset(); Retry.Reset();
 }

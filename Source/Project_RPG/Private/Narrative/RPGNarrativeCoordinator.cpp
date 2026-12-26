@@ -170,6 +170,11 @@ TSharedPtr<FRPGNarrativeQuestTracking> URPGNarrativeCoordinator::GetQuestTrackin
                 || !FGuid::Parse(Owner->DungeonFlow->GetSelectedCharacterId(), Selected) || Selected != Owner->SelectedCharacter) return false;
             Out.Character = Selected; Out.Endpoint = Owner->Endpoint; Out.Account = Owner->SteamId;
             Out.bReadable = Owner->HasCurrentSnapshot();
+            if (Owner->PendingChoice || Owner->PendingDungeon)
+            {
+                Out.bSaving = Owner->bBusy;
+                Out.bNeedsConfirmation = !Owner->bBusy;
+            }
             if (Out.bReadable) Out.Quests = Owner->Quests->GetQuests(Selected);
             return true;
         });
@@ -266,7 +271,6 @@ bool URPGNarrativeCoordinator::Dispatch(const bool bWrite, const bool bDungeon)
     if (!Transport || !ContextMatches()) return false;
     const uint64 Generation = ++RequestGeneration;
     bBusy = true;
-    if (bWrite && QuestTracking) QuestTracking->Notify(TEXT("저장 확인 중…"), 2.f);
     const TWeakObjectPtr<URPGNarrativeCoordinator> WeakThis(this);
     // The previous HTTP callback has returned before a new operation begins.
     Transport->Cancel();
@@ -280,7 +284,6 @@ bool URPGNarrativeCoordinator::Dispatch(const bool bWrite, const bool bDungeon)
     if (!bSent)
     {
         bBusy = false;
-        if (bWrite && QuestTracking) QuestTracking->Notify(TEXT("저장 요청 실패  ·  다시 확인해 주세요"));
         OnRequestFinished.Broadcast(false, TEXT("narrative_not_dispatched"), bWrite);
     }
     return bSent;
@@ -311,8 +314,8 @@ void URPGNarrativeCoordinator::Receive(const uint64 Generation, const bool bWrit
     if (bContext && Result.Body.Len() <= 8192
         && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Result.Body), Object) && Object
         && Object->TryGetStringField(TEXT("error"), Code) && Code.Len() <= 96) Error = MoveTemp(Code);
-    if (bWrite && bContext && QuestTracking)
-        QuestTracking->Notify(bUncertain ? TEXT("저장 확인 필요  ·  이야기 창에서 다시 확인하세요") : TEXT("저장 실패  ·  진행 정보를 다시 확인하세요"));
+    if (bWrite && bContext && !bUncertain && QuestTracking)
+        QuestTracking->Notify(TEXT("저장 실패  ·  진행 정보를 다시 확인하세요"));
     OnRequestFinished.Broadcast(false, Error, bUncertain);
     if (bDungeonConflict) ScheduleDungeonSync(true);
 }

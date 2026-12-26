@@ -141,9 +141,17 @@ void URPGNarrativeQuestTrackerWidget::Render()
     }
     const bool bCompact = Model && Model->bCompact;
     const FString Alert = Readable ? Model->Notice() : FString();
-    Notice->SetText(FText::FromString(Alert));
     if (auto* Banner = Notice->GetParent())
-        Banner->SetVisibility(Alert.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+    {
+        if (Alert.IsEmpty()) Banner->SetVisibility(ESlateVisibility::Collapsed);
+        else if (Banner->GetVisibility() == ESlateVisibility::Collapsed || Notice->GetText().ToString() != Alert)
+        {
+            Notice->SetText(FText::FromString(Alert));
+            Banner->SetVisibility(ESlateVisibility::HitTestInvisible);
+            // NativeTick runs after Slate's layout pass. Size the auto-sized slot before this frame's paint.
+            Banner->ForceLayoutPrepass();
+        }
+    }
     const bool bOffer = Readable && Route && !Route->Offer.IsEmpty();
     const bool bShow = (Tracked || bOffer) && (!PC || PC->GetPawn());
     if (auto* Card = WidgetTree->FindWidget(TEXT("TrackedQuestCard")))

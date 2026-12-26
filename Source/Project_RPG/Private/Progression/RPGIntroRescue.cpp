@@ -25,7 +25,6 @@
 
 namespace
 {
-    bool InsideSafety(const FVector& P){return FVector::DistSquared2D(P,FVector(2000,1400,100))<FMath::Square(180.)&&FMath::Abs(P.Z-100)<150;}
     FString Scope(const ARPGPlayer& P)
     {
         const auto* S=P.GetPlayerState<ARPGPlayerState>();const auto* K=P.FindComponentByClass<URPGPlayerSkillComponent>();
@@ -219,7 +218,7 @@ void ARPGIntroRescueGameMode::Tick(float Delta)
         {
             if(!bSecondWave||!Threats.IsEmpty()){FailAttempt();return;}
             Phase=ERPGRescuePhase::Escape;Deadline=Now+25;
-            for(auto& P:Participants)P.bWasInside=InsideSafety(P.Pawn->GetActorLocation());
+            for(auto& P:Participants)P.bWasInside=FRPGIntroRescueProgress::InsideSafety(P.Pawn->GetActorLocation());
             UE_LOG(LogTemp,Display,TEXT("INTRO3_DEFENDED Attempt=%u"),Attempt);
         }
     }
@@ -228,7 +227,7 @@ void ARPGIntroRescueGameMode::Tick(float Delta)
     {
         bool All=true;
         for(auto& P:Participants)
-        {const bool Inside=InsideSafety(P.Pawn->GetActorLocation());if(Inside&&!P.bWasInside)P.bEntered=true;P.bWasInside=Inside;All&=Inside&&P.bEntered;}
+        {const bool Inside=FRPGIntroRescueProgress::InsideSafety(P.Pawn->GetActorLocation());if(Inside&&!P.bWasInside)P.bEntered=true;P.bWasInside=Inside;All&=Inside&&P.bEntered;}
         if(Phase==ERPGRescuePhase::Complete&&!All){FailAttempt();return;}
         if(All&&Phase!=ERPGRescuePhase::Complete)
         {
@@ -255,7 +254,7 @@ ARPGTrainingGameMode::FPracticeStatus ARPGIntroRescueGameMode::ReadPracticeStatu
     // The base mode may poll between movement and this mode's next tick.
     // Recheck the live escape position before allowing its fresh membership gate.
     const bool Complete=P.IsComplete()&&Phase==ERPGRescuePhase::Complete&&O->IsReady()
-        &&P.Attempt==Attempt&&InsideSafety(O->GetOwner()->GetActorLocation());
+        &&P.Attempt==Attempt&&FRPGIntroRescueProgress::InsideSafety(O->GetOwner()->GetActorLocation());
     return {P.bActive,P.bActive&&P.Phase==ERPGRescuePhase::Contribution&&P.Stagger==0&&!P.bContribution&&!P.bDefense&&!P.bEscaped,Complete};
 }
 void ARPGIntroRescueGameMode::BindPracticeObjectives(UActorComponent* C){if(auto* O=Cast<URPGIntroRescueObjectives>(C))O->OnChanged.AddUniqueDynamic(this,&ThisClass::Changed);}
@@ -267,15 +266,25 @@ void URPGIntroRescueGuide::ShowCurrentProgress(const ARPGPlayerController&)
 {
     const auto* P=GetDisplayedPawn();const auto* C=P?P->FindComponentByClass<URPGIntroRescueObjectives>():nullptr;
     if(!C||!HasActiveProgress(P)){ClearPresentation();return;}if(!Card||!Title||!Hint||Goals.Num()!=3)return;const auto V=C->GetProgress();
-    Title->SetText(FText::Format(NSLOCTEXT("Intro3","Title","입문 3 · 함께 지키는 길 (시도 {0})"),FText::AsNumber(V.Attempt)));
-    Goals[0]->SetText(FText::Format(NSLOCTEXT("Intro3","Stagger","{0} 무력화 기여 {1}/100 · 파괴와 별개"),FText::FromString(V.bContribution?TEXT("[완료]"):TEXT("[진행]")),FText::AsNumber(V.Stagger)));
+    Title->SetText(FText::Format(NSLOCTEXT("Intro3","Title","입문 3 · 구조 (시도 {0})"),FText::AsNumber(V.Attempt)));
+    Goals[0]->SetText(FText::Format(NSLOCTEXT("Intro3","Stagger","{0} 무력화 기여 {1}/100"),FText::FromString(V.bContribution?TEXT("[완료]"):TEXT("[진행]")),FText::AsNumber(V.Stagger)));
     Goals[1]->SetText(FText::FromString(V.bDefense?TEXT("[완료] 생존자 보호 · 45초/두 웨이브"):V.Phase==ERPGRescuePhase::Defense?TEXT("[진행] 생존자 보호 · 45초/두 웨이브"):TEXT("[대기] 생존자 보호 · 45초/두 웨이브")));
-    Goals[2]->SetText(FText::FromString(V.bEscaped?TEXT("[완료] 같은 시도 생존 탈출"):TEXT("[대기] 방어 후 북동쪽 안전지점으로 이동")));
+    Goals[2]->SetText(FText::FromString(V.bEscaped?TEXT("[완료] 같은 시도 생존 탈출"):
+        V.Phase==ERPGRescuePhase::Escape ? TEXT("[진행] 북동쪽 안전지점에 진입") : TEXT("[대기] 방어 후 북동쪽으로 탈출")));
     const auto* Tutorial=FRPGClassTutorial::ForGuide(P);
     if(V.Phase==ERPGRescuePhase::Failed)Hint->SetText(NSLOCTEXT("Intro3","Failed","보호 대상 또는 참가 상태를 잃었습니다. 같은 시도 묶음을 처음부터 다시 진행합니다."));
-    else if(V.Phase==ERPGRescuePhase::Defense||V.Phase==ERPGRescuePhase::Escape)Hint->SetText(FText::Format(NSLOCTEXT("Intro3","Timer","남은 시간 {0}초 · 보호 대상 체력 {1}\n적을 제거한 뒤에도 방어 종료까지 지키세요. 안전지점 선점은 탈출로 인정하지 않습니다."),FText::AsNumber(FMath::CeilToInt(V.Remaining)),FText::AsNumber(V.SurvivorHealth)));
+    else if(V.Phase==ERPGRescuePhase::Escape)
+    {
+        const FText Action = V.bEscaped ? NSLOCTEXT("Intro3","WaitInside","동료가 도착할 때까지 안전지점 안에 머무르세요.")
+            : FRPGIntroRescueProgress::InsideSafety(P->GetActorLocation())
+                ? NSLOCTEXT("Intro3","Reenter","미리 들어왔다면 안전지점 밖으로 나갔다가 다시 들어오세요.")
+                : NSLOCTEXT("Intro3","Enter","시간 안에 안전지점으로 이동하세요.");
+        Hint->SetText(FText::Format(NSLOCTEXT("Intro3","EscapeTime","남은 시간 {0}초 · {1}"),
+            FText::AsNumber(FMath::CeilToInt(V.Remaining)), Action));
+    }
+    else if(V.Phase==ERPGRescuePhase::Defense)Hint->SetText(FText::Format(NSLOCTEXT("Intro3","Timer","남은 시간 {0}초 · 생존자 체력 {1}\n적을 처치해도 끝까지 지키세요. 방어가 끝난 뒤 안전지점에 들어가세요."),FText::AsNumber(FMath::CeilToInt(V.Remaining)),FText::AsNumber(V.SurvivorHealth)));
     else if(V.IsComplete())Hint->SetText(NSLOCTEXT("Intro3","Complete","같은 시도의 세 목표를 마쳤습니다. 안전지점에서 서버 정산 확정을 기다려 주세요."));
     else if(Tutorial&&!Tutorial->ContributionHint.IsEmpty())Hint->SetText(Tutorial->ContributionHint);
-    else Hint->SetText(NSLOCTEXT("Intro3","Contribution","앞의 표적에 차지·도약·회전 종료 타격을 적중해 무력화를 누적하세요. 피해량이나 부위 파괴로 대신하지 않습니다."));
+    else Hint->SetText(NSLOCTEXT("Intro3","Contribution","차지·도약·회전 종료 타격으로 무력화를 쌓으세요. 일반 피해와 부위 파괴는 제외됩니다."));
     Card->SetVisibility(ESlateVisibility::HitTestInvisible);RefreshCompletionActions(V.IsComplete());
 }

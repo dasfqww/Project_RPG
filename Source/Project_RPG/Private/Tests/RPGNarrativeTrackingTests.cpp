@@ -1,9 +1,12 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Narrative/RPGNarrativeQuestTracking.h"
 #include "Narrative/RPGQuestGuide.h"
+#include "Progression/RPGIntroRescue.h"
 #include "UI/Narrative/RPGNarrativeQuestTrackerWidget.h"
 #include "Misc/AutomationTest.h"
 #include "Components/Button.h"
+#include "Components/TextBlock.h"
+#include "Components/PanelWidget.h"
 #include "Components/ComboBoxString.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -12,6 +15,11 @@
 
 struct FRPGNarrativeTrackingTestAccess
 {
+    static FVector2D BannerSize(URPGNarrativeQuestTrackerWidget* W)
+    {
+        W->Render();
+        return W->Notice->GetParent()->GetDesiredSize();
+    }
     static void Destruct(URPGNarrativeQuestTrackerWidget* W) { W->NativeDestruct(); }
 };
 namespace RPGNarrativeTrackingTests
@@ -100,6 +108,13 @@ bool FRPGTrackingWidgetTest::RunTest(const FString&)
         Panel->Configure(F.Model,Character,true);const auto Slate=Panel->TakeWidget();
         TStrongObjectPtr<URPGNarrativeQuestTrackerWidget> Hud(CreateWidget<URPGNarrativeQuestTrackerWidget>(Game.Get()));
         Hud->Configure(F.Model,FGuid(),false);const auto HudSlate=Hud->TakeWidget();
+        F.Model->Suggest();
+        F.Model->Notify(TEXT("조사 중"));
+        const auto Small = FRPGNarrativeTrackingTestAccess::BannerSize(Hud.Get());
+        F.Model->Notify(TEXT("목표 달성\n생존자의 신호를 확인했습니다\n다음 목표"));
+        const auto Large = FRPGNarrativeTrackingTestAccess::BannerSize(Hud.Get());
+        TestTrue(TEXT("First paint includes all notice lines"), Small.Y > 0. && Large.Y > 2. * Small.Y && Large.X > Small.X);
+        F.Model->Clear(Character);
         auto* Combo=Cast<UComboBoxString>(Panel->GetWidgetFromName(TEXT("TrackedQuestOptions")));
         if(!TestNotNull(TEXT("Actual quest selector"),Combo))return false;
         TestEqual(TEXT("Only unfinished quests listed"),Combo->GetOptionCount(),2);
@@ -130,6 +145,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRPGQuestGuideTest, "ProjectRPG.Narrative.Track
 bool FRPGQuestGuideTest::RunTest(const FString&)
 {
     FFixture F;
+    const FVector Center = FRPGIntroRescueProgress::SafetyCenter();
+    TestTrue(TEXT("Rescue marker lies in the safety zone"), FRPGIntroRescueProgress::InsideSafety(Center));
+    TestFalse(TEXT("Boundary is still outside"), FRPGIntroRescueProgress::InsideSafety(Center + FVector(0.,180.,0.)));
+    TestFalse(TEXT("A different floor is outside"), FRPGIntroRescueProgress::InsideSafety(Center + FVector(0.,0.,150.)));
     FFixture Chain;
     Chain.Model->Suggest();
     Chain.Current.Quests[0].Status = ERPGQuestStatus::Completed;
@@ -150,6 +169,14 @@ bool FRPGQuestGuideTest::RunTest(const FString&)
     F.Model->Notify(TEXT("new"));
     F.Model->Reward(TEXT("one"),2,0);
     TestEqual(TEXT("Settlement is shown once"), F.Model->Notice(), FString(TEXT("new")));
+    F.Current.bSaving = true;
+    TestTrue(TEXT("Pending writes take precedence over previous notifications"), F.Model->Notice().Contains(TEXT("확인 중")));
+    F.Current.bSaving = false;
+    F.Current.bNeedsConfirmation = true;
+    TestTrue(TEXT("Uncertain writes show the recovery path"), F.Model->Notice().Contains(TEXT("의뢰 수첩")));
+    F.Current.bReadable = false;
+    TestTrue(TEXT("Never expose an unreadable save state"), F.Model->Notice().IsEmpty());
+    F.Current.bReadable = true;
     F.Current.Account = TEXT("second");
     TestTrue(TEXT("Isolate notifications"), F.Model->Notice().IsEmpty());
 
