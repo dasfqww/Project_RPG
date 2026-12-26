@@ -15,8 +15,12 @@ struct PROJECT_RPG_API FRPGBossPhaseDefinition
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss")
 	FGameplayTag PhaseTag;
 
+	/** Remaining full bars at entry. Zero uses the original fractional threshold. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss", meta = (ClampMin = "0", ClampMax = "999"))
+	int32 HealthBarThreshold = 0;
+
 	/** First phase must be 1.0; subsequent thresholds must strictly decrease. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss", meta = (ClampMin = "0.0", ClampMax = "1.0", EditCondition = "HealthBarThreshold == 0"))
 	float HealthThreshold = 1.0f;
 
 	/** Default priority order. Select the first already-granted ability allowed by GAS.
@@ -90,6 +94,13 @@ class PROJECT_RPG_API URPGBossDefinition : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 public:
+	/** Display scale only. Changing the scale does not modify the boss's GAS attributes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss", meta = (ClampMin = "1", ClampMax = "999"))
+	int32 HealthBarCount = 30;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss")
+	FText BossDisplayName;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Boss")
 	TArray<FRPGBossPhaseDefinition> Phases;
 	/** Entries using Show/Hide override this default. Never changes windup or damage. */
@@ -105,6 +116,7 @@ public:
 	float EnragedAttackMultiplier = 1.f;
 
 	bool ValidateDefinition(FText& OutError) const;
+	float GetPhaseThreshold(const FRPGBossPhaseDefinition& Phase) const;
 	int32 ResolvePhase(float HealthFraction, int32 CurrentPhase) const;
 
 #if WITH_EDITOR

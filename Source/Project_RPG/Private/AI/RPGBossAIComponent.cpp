@@ -241,6 +241,8 @@ bool URPGBossAIComponent::StartEncounter()
 	}
 	const FRPGBossState Previous = State;
 	State.EncounterState = ERPGBossEncounterState::InCombat;
+	State.HealthBarCount = ActiveDefinition->HealthBarCount;
+	State.BossDisplayName = ActiveDefinition->BossDisplayName;
 	++State.EncounterId;
 	State.PhaseIndex = InitialPhase;
 	State.PhaseTag = ActiveDefinition->Phases[State.PhaseIndex].PhaseTag;
@@ -328,6 +330,8 @@ bool URPGBossAIComponent::BeginReset()
 	}
 	const FRPGBossState Previous = State;
 	State.EncounterState = ERPGBossEncounterState::Resetting;
+	State.HealthBarCount = 0;
+	State.BossDisplayName = FText::GetEmpty();
 	ClearPhaseTimeout();
 	State.bPhaseTimedOut = false;
 	ClearPhaseInvulnerability();
@@ -668,6 +672,16 @@ void URPGBossAIComponent::OnBossControllerChanged(APawn* Pawn, AController* Prev
 
 void URPGBossAIComponent::PublishState(const FRPGBossState& PreviousState)
 {
+	State.NextPhaseHealthFraction = 0.f;
+	if (State.EncounterState == ERPGBossEncounterState::InCombat && ActiveDefinition &&
+		ActiveDefinition->Phases.IsValidIndex(State.PhaseIndex + 1))
+	{
+		const auto& Next = ActiveDefinition->Phases[State.PhaseIndex + 1];
+		if (!Next.bRequiresExplicitTransition)
+		{
+			State.NextPhaseHealthFraction = ActiveDefinition->GetPhaseThreshold(Next);
+		}
+	}
 	++State.Revision;
 	const AGameStateBase* GameState = GetWorld()->GetGameState();
 	State.ServerStateTime = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();

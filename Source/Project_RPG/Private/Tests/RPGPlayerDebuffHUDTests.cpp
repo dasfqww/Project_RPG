@@ -18,6 +18,7 @@
 #include "Component/UI/NPCUIComponent.h"
 #include "Character/RPGBossCharacter.h"
 #include "UI/RPGWidgetBase.h"
+#include "UI/Content/RPGBossHealthBar.h"
 #include "GameplayEffect/RPGSlowEffect.h"
 #include "GameplayEffect/RPGBurnEffect.h"
 #include "GameplayEffect/RPGDefenseReductionEffect.h"
@@ -251,10 +252,15 @@ bool FDebuffHUDLegacyBossLayoutTest::RunTest(const FString&)
 	auto* Bar = Cast<URPGPlayerDebuffBarWidget>(Health->GetWidgetFromName(TEXT("BossDebuffs")));
 	if (!TestNotNull(TEXT("Boss debuff row attached"), Bar)) return false;
 	TestTrue(TEXT("Original health and name widgets preserved"), OriginalHP && OriginalName && Health->GetWidgetFromName(TEXT("WBP_BossHpBar")) == OriginalHP && Health->GetWidgetFromName(TEXT("BossNameText")) == OriginalName);
+	auto* Bars = Cast<URPGBossHealthBar>(Health->GetWidgetFromName(TEXT("BossHealthBars")));
+	if (!TestNotNull(TEXT("Common boss HP bar attached"), Bars)) return false;
+	TestTrue(TEXT("Single health presentation"), OriginalHP && OriginalHP->GetVisibility() == ESlateVisibility::Collapsed);
+	TestEqual(TEXT("No combat snapshot yet"), Bars->GetBars().Remaining, 0);
 	auto* Slot = Cast<UOverlaySlot>(Bar->Slot);
 	TestTrue(TEXT("Row sits below authored 80..120 HP bar"), Slot && FMath::IsNearlyEqual(Slot->GetPadding().Top,126.f) && Slot->GetHorizontalAlignment() == HAlign_Center);
 	Boss->GetNPCUIComponent()->RegisterNPCDrawnWidget(Health.Get());
 	TestTrue(TEXT("Repeated registration does not duplicate UI"), Health->GetWidgetFromName(TEXT("BossDebuffs")) == Bar);
+	TestTrue(TEXT("Health bar is reused"), Health->GetWidgetFromName(TEXT("BossHealthBars")) == Bars);
 	Boss->GetNPCUIComponent()->RemoveNPCDrawnWidgetsIfAny();
 	return true;
 }

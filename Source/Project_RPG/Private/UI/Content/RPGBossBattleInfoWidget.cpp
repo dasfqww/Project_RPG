@@ -8,13 +8,11 @@
 #include "Character/RPGBossCharacter.h"
 #include "Component/Combat/RPGTargetDebuffComponent.h"
 #include "UI/Debuffs/RPGPlayerDebuffBarWidget.h"
-#include "Attribute/RPGAttributeSet.h"
-#include "AbilitySystemComponent.h"
+#include "UI/Content/RPGBossHealthBar.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
-#include "Components/ProgressBar.h"
 #include "FunctionLibrary/RPGCoreFunctionLibrary.h"
 #include "Components/TextBlock.h"
 #include "GameState/RPGBossBattleGameState.h"
@@ -27,6 +25,22 @@ void URPGBossBattleInfoWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
 	if (SummonObjectiveText || !WidgetTree) { return; }
+	// The original bossmap prototype has an empty portrait and placeholder labels.
+	// Preserve its Blueprint bindings. The common bar now presents the server clock.
+	if (WidgetTree->RootWidget && GetClass()->GetPathName() == TEXT("/Game/Blueprints/UI/GameContents/BossBattle/WBP_BossBattleInfoWidget.WBP_BossBattleInfoWidget_C"))
+	{
+		if (auto* Canvas = Cast<UCanvasPanel>(WidgetTree->RootWidget))
+		{
+			for (UWidget* Child : Canvas->GetAllChildren())
+			{
+				Child->SetVisibility(ESlateVisibility::Collapsed);
+			}
+		}
+		else
+		{
+			WidgetTree->RootWidget->SetVisibility(ESlateVisibility::Collapsed);
+		}
+	}
 	if (!WidgetTree->RootWidget)
 	{
 		// Remote clients can use the native presentation without the legacy GameMode UI Blueprint.
@@ -37,20 +51,12 @@ void URPGBossBattleInfoWidget::NativeOnInitialized()
 		// Use the same vertical layout as the legacy authored health bar (80..120, then debuffs).
 		if (GetWorld() && GetWorld()->GetNetMode() == NM_Client)
 		{
-			RemoteBossHealth = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("RemoteBossHealth"));
-			RemoteBossHealth->SetFillColorAndOpacity(FLinearColor(.64f,.08f,.10f));
-			RemoteBossHealth->SetVisibility(ESlateVisibility::Collapsed);
+			RemoteBossHealth = WidgetTree->ConstructWidget<URPGBossHealthBar>(URPGBossHealthBar::StaticClass(), TEXT("RemoteBossHealth"));
 			auto* HP = Canvas->AddChildToCanvas(RemoteBossHealth);
-			HP->SetAnchors(FAnchors(.5f, 0.f)); HP->SetAlignment(FVector2D(.5f, 0.f));
-			HP->SetPosition(FVector2D(0.f, 80.f)); HP->SetSize(FVector2D(990.f, 40.f));
-			RemoteBossHealthText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("RemoteBossHealthText"));
-			auto Font = RemoteBossHealthText->GetFont(); Font.Size = 18; RemoteBossHealthText->SetFont(Font);
-			RemoteBossHealthText->SetJustification(ETextJustify::Center);
-			RemoteBossHealthText->SetShadowColorAndOpacity(FLinearColor::Black); RemoteBossHealthText->SetShadowOffset(FVector2D(1,1));
-			RemoteBossHealthText->SetVisibility(ESlateVisibility::Collapsed);
-			auto* Caption = Canvas->AddChildToCanvas(RemoteBossHealthText);
-			Caption->SetAnchors(FAnchors(.5f, 0.f)); Caption->SetAlignment(FVector2D(.5f, .5f));
-			Caption->SetPosition(FVector2D(0.f, 100.f)); Caption->SetAutoSize(true); Caption->SetZOrder(1);
+			HP->SetAnchors(FAnchors(.5f, 0.f));
+			HP->SetAlignment(FVector2D(.5f, 0.f));
+			HP->SetPosition(FVector2D(0.f, 50.f));
+			HP->SetAutoSize(true);
 			RemoteBossDebuffs = WidgetTree->ConstructWidget<URPGPlayerDebuffBarWidget>(URPGPlayerDebuffBarWidget::StaticClass(), TEXT("BossDebuffs"));
 			RemoteBossDebuffs->SetTargetDebuffSource(nullptr);
 			auto* Debuffs = Canvas->AddChildToCanvas(RemoteBossDebuffs);
@@ -110,25 +116,13 @@ void URPGBossBattleInfoWidget::NativeTick(const FGeometry& MyGeometry, float InD
 
 void URPGBossBattleInfoWidget::UpdateRemoteBossStatus()
 {
-	if (!RemoteBossDebuffs || !RemoteBossHealth || !RemoteBossHealthText) return;
+	if (!RemoteBossDebuffs || !RemoteBossHealth) return;
 	const auto* Battle = GetWorld() ? GetWorld()->GetGameState<ARPGBossBattleGameState>() : nullptr;
 	const auto Snapshot = Battle ? Battle->GetBattleSnapshot() : FRPGBossBattleSnapshot{};
 	ARPGBossCharacter* Boss = Snapshot.BattleState == EBossBattleState::InProgress ? Snapshot.Boss.Get() : nullptr;
 	if (!IsValid(Boss) || Boss->IsActorBeingDestroyed()) Boss = nullptr;
 	RemoteBossDebuffs->SetTargetDebuffSource(Boss ? Boss->TargetDebuffComponent.Get() : nullptr);
-	const auto* ASC = Boss ? Boss->GetAbilitySystemComponent() : nullptr;
-	const float Max = ASC ? ASC->GetNumericAttribute(URPGAttributeSet::GetMaxHealthAttribute()) : 0.f;
-	const float Health = ASC ? ASC->GetNumericAttribute(URPGAttributeSet::GetCurrentHealthAttribute()) : 0.f;
-	const bool bShow = FMath::IsFinite(Max) && Max > 0.f && FMath::IsFinite(Health);
-	const auto HealthVisibility = bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed;
-	RemoteBossHealth->SetVisibility(HealthVisibility); RemoteBossHealthText->SetVisibility(HealthVisibility);
-	if (bShow)
-	{
-		const float Fraction = FMath::Clamp(Health / Max, 0.f, 1.f);
-		RemoteBossHealth->SetPercent(Fraction);
-		const FText Text = FText::Format(LOCTEXT("RemoteBossHP", "보스  |  {0}%"), FText::AsNumber(FMath::RoundToInt(Fraction * 100.f)));
-		if (!RemoteBossHealthText->GetText().EqualTo(Text)) RemoteBossHealthText->SetText(Text);
-	}
+	RemoteBossHealth->SetBoss(Boss);
 }
 
 FText URPGBossBattleInfoWidget::GetSummonObjectiveStatusText() const
@@ -197,6 +191,7 @@ void URPGBossBattleInfoWidget::NativeDestruct()
 			this, &ThisClass::HandleBattleSnapshotChanged);
 	}
 	BoundBattleGameState.Reset();
+	if (RemoteBossHealth) RemoteBossHealth->SetBoss(nullptr);
 	if (RemoteBossDebuffs) RemoteBossDebuffs->SetTargetDebuffSource(nullptr);
 	if (SummonObjectiveText)
 	{

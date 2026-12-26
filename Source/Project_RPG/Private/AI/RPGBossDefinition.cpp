@@ -5,6 +5,12 @@
 #include "Misc/DataValidation.h"
 #endif
 
+float URPGBossDefinition::GetPhaseThreshold(const FRPGBossPhaseDefinition& Phase) const
+{
+	return Phase.HealthBarThreshold > 0 && HealthBarCount > 0
+		? static_cast<float>(Phase.HealthBarThreshold) / HealthBarCount : Phase.HealthThreshold;
+}
+
 bool URPGBossDefinition::ValidateDefinition(FText& OutError) const
 {
 	OutError = FText::GetEmpty();
@@ -15,7 +21,12 @@ bool URPGBossDefinition::ValidateDefinition(FText& OutError) const
 		return false;
 	}
 	TSet<FGameplayTag> Tags;
-	if (Phases.IsEmpty() || Phases[0].HealthThreshold != 1.0f || Phases[0].bRequiresExplicitTransition)
+	if (HealthBarCount < 1 || HealthBarCount > 999)
+	{
+		OutError = FText::FromString(TEXT("Health bar count must be within 1..999."));
+		return false;
+	}
+	if (Phases.IsEmpty() || GetPhaseThreshold(Phases[0]) != 1.0f || Phases[0].bRequiresExplicitTransition)
 	{
 		OutError = FText::FromString(TEXT("A boss needs an automatic initial phase at health threshold 1.0."));
 		return false;
@@ -69,15 +80,16 @@ bool URPGBossDefinition::ValidateDefinition(FText& OutError) const
 			OutError = FText::FromString(TEXT("A summon wave objective needs a phase time limit and the immediately following explicitly gated completion phase."));
 			return false;
 		}
+		const float Threshold = GetPhaseThreshold(Phase);
 		if (!Phase.PhaseTag.IsValid() || Tags.Contains(Phase.PhaseTag) ||
-			!FMath::IsFinite(Phase.HealthThreshold) || Phase.HealthThreshold <= 0.0f ||
-			Phase.HealthThreshold >= PreviousThreshold)
+			Phase.HealthBarThreshold < 0 || Phase.HealthBarThreshold > HealthBarCount ||
+			!FMath::IsFinite(Threshold) || Threshold <= 0.0f || Threshold >= PreviousThreshold)
 		{
 			OutError = FText::FromString(TEXT("Phase tags must be unique and valid; thresholds must strictly decrease and remain above zero."));
 			return false;
 		}
 		Tags.Add(Phase.PhaseTag);
-		PreviousThreshold = Phase.HealthThreshold;
+		PreviousThreshold = Threshold;
 		if (Phase.GetPhaseEntryAbility())
 		{
 			const UClass* EntryClass = Phase.GetPhaseEntryAbility().Get();
@@ -113,7 +125,7 @@ int32 URPGBossDefinition::ResolvePhase(float HealthFraction, int32 CurrentPhase)
 	}
 	int32 Result = FMath::Clamp(CurrentPhase, 0, Phases.Num() - 1);
 	while (Phases.IsValidIndex(Result + 1) && !Phases[Result + 1].bRequiresExplicitTransition &&
-		HealthFraction <= Phases[Result + 1].HealthThreshold)
+		HealthFraction <= GetPhaseThreshold(Phases[Result + 1]))
 	{
 		++Result;
 	}

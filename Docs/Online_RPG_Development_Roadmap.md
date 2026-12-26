@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-26 [보스 체력 줄과 페이즈 전환](BOSS_ENCOUNTER_PROFILES.md#보스-체력-줄과-페이즈-전환) · `boss-hp-1226` · 보스별로 체력을 1~999줄로 표시하고 남은 줄 수로 페이즈 진입 기준을 정할 수 있다. 기본값은 30줄이며 기존 체력과 비율 조건을 유지한다. 로컬과 원격 화면에서 실제 HP, 현재 줄, 전체 체력, 다음 자동 전환 지점과 남은 시간을 확인할 수 있다.
 - [x] 2026-12-26 [레벨 전환 페이드](EXPERIENCE_LOADING_AND_FAILURE_UI.md#레벨-전환-페이드) · `fade-1222` · 맵을 떠날 때 마지막 화면이 어두워지고 로딩 게이지가 찬 뒤 목적지가 밝아진다. 같은 월드의 지역 이동은 이동한 플레이어에게만 적용한다. 분리 UE 5.9에서 마을·필드 왕복, 서버 접속과 로컬 Iris 2인 왕복을 확인했다.
 - [x] 2026-12-26 [캐릭터 커스터마이징](ONLINE_LOBBY_UI.md#캐릭터-커스터마이징) · `studio-1222` · 캐릭터 선택에서 전용 레벨을 열어 얼굴과 전신을 돌려 보며 외형을 편집할 수 있다. 이 PC에 캐릭터별로 저장한 외형이 선택 화면과 플레이에 반영된다. 저장·취소, 캐릭터별 분리와 비로그인 미리보기를 확인했다.
 - [x] 2026-12-22 [SwordManCombo 전방 3연격](BOSS_ENCOUNTER_PROFILES.md#swordmancombo-설정) · `raidA-1222` · 공용 BT와 서버 가중치 선택을 적용했다. 첫 방향을 고정해 네 번 판정하고 한 번 회복한다. 잡기·강공격·돌진·장판은 독립 패턴이다. [분리 UE 5.9 검증](RAID_MONSTER_AI_ARCHITECTURE.md#swordmancombo-검증-2026-12-22)에서 자동화 35건과 Iris 전용·리슨 서버의 예고·피해 복제, 수호자 전환, 재시도를 확인했다.
@@ -129,6 +130,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| boss-hp-1226 | 보스 공통 체력 줄 표시·프로필별 최대 줄·페이즈 입력 | AI/RPGBossAIComponent·RPGBossDefinition, UI/Content/RPGBossHealthBar·RPGBossBattleInfoWidget, NPCUIComponent, BossHealthBar·PlayerDebuffHUD 검사, BOSS_ENCOUNTER_PROFILES.md와 12절 본인분 | 50bc5148 기준 독립 UE5.9 UHT·MSVC·D3D11 자동화 18건 통과. 보스맵 단독·Iris 리슨 30줄, 전용 300줄, 중도 합류·재도전 확인. Saved/BHP26/Temp 17,725,450,645 B 정리 | 구현·검증 완료, 입력·실행 해제. 선행 fade-1222 원격 일치 후 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | fade-1222 | 레벨 전환 페이드아웃·페이드인과 로딩 화면 연결 | UI/Loading, RPGGameInstance, RPGRegionTravelComponent, EXPERIENCE_LOADING_AND_FAILURE_UI.md·REGION_TRAVEL.md와 12절 본인분 | 50bc5148 기준 분리 UE 5.9 UHT·모듈 링크·D3D11·Iris 2인 검증. 자동화 13/14, 로비 뒤로 가기 입력 오류는 변경 전에도 재현. Saved/Fade22/T/ 18,808,670,450 B 정리 | 구현·검증 완료, 읽기·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | studio-1222 | 캐릭터 선택에서 전용 커스터마이징 레벨 진입·편집·저장·복귀 | CharacterCustomization.umap, DefaultGame.ini, 로비·외형·장비창 공용 설정, 업적 조회, 맵 회귀 검사, ONLINE_LOBBY_UI.md 및 12절 본인분 | 50bc5148 기준 UE 5.8 저장·재로드, 분리 UE 5.9 자동화 8건·D3D11 Memory 2캐릭터와 비로그인 직접 진입. Saved/CC22/T/ 임시물 23,886,314,143 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | look-1222 | P 장비창 플레이어 외형 편집 | RPGPlayer·RPGPlayerPalette·RPGEquipmentLook·장비창·RPGPlayerPaletteTests·PlayerBaseB 재질 3개·ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | 분리 UE 5.9 자동화 3건·D3D11·로컬 Iris 2인. Saved/Look22/Temp/ 임시물 25,720,831,751 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. gc6-1222 원격 3088d7d9 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |

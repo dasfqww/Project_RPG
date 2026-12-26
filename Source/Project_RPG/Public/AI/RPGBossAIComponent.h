@@ -45,6 +45,17 @@ struct PROJECT_RPG_API FRPGBossState
 	UPROPERTY(BlueprintReadOnly, Category = "Boss")
 	int32 PhaseIndex = INDEX_NONE;
 
+	/** HUD data from the server-selected encounter profile. Zero until combat. */
+	UPROPERTY(BlueprintReadOnly, Category = "Boss")
+	int32 HealthBarCount = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Boss")
+	FText BossDisplayName;
+
+	/** Zero when the next transition requires an explicit event or this is the last phase. */
+	UPROPERTY(BlueprintReadOnly, Category = "Boss")
+	float NextPhaseHealthFraction = 0.f;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Boss")
 	FGameplayTag PhaseTag;
 
