@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Character/RPGPlayerPalette.h"
+#include "Character/RPGPlayerLook.h"
 
 class APawn;
 class SWidget;
@@ -8,10 +8,8 @@ class UUserWidget;
 class USkinnedMeshComponent;
 
 /** A window-local draft. Closing the window or changing pawns drops it. */
-struct FRPGEquipmentLook
+struct FRPGEquipmentLook : FRPGPlayerLook
 {
-	FRPGPlayerColors Colors;
-	uint8 Face = 1;
 	bool bFaceView = true;
 	bool bShowEquipment = false;
 	float Yaw = 0.f;
@@ -24,6 +22,7 @@ struct FRPGEquipmentLook
 	void Preview(USkinnedMeshComponent& Copy) const;
 
 	static TSharedRef<SWidget> MakeEditor(UUserWidget& Window, TSharedRef<FRPGEquipmentLook> Look);
+	static TSharedRef<SWidget> MakeControls(TSharedRef<FRPGEquipmentLook> Look, float MaxYaw);
 
 private:
 	TWeakObjectPtr<APawn> Target;

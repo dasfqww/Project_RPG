@@ -1,4 +1,5 @@
 #include "Character/RPGPlayerAppearance.h"
+#include "Character/RPGPlayerLook.h"
 #include "Character/RPGGreatSwordPose.h"
 #include "Character/RPGStaffPose.h"
 #include "Component/Equipment/RPGPlayerWeaponLoadoutComponent.h"
@@ -16,7 +17,6 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Character.h"
-#include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
 #include "PlayerClass/RPGPlayerClassDefinition.h"
@@ -27,8 +27,6 @@
 
 namespace
 {
-    constexpr TCHAR FaceSection[] = TEXT("ProjectRPG.PlayerFaces");
-
     // A release can jump from the looping spin into a differently phased
     // follow-through. Ease the torso and the already solved two-hand grip
     // together for that discontinuity. Keep the planted feet and root motion.
@@ -270,14 +268,9 @@ FString URPGPlayerAppearance::PreferenceKey() const
 void URPGPlayerAppearance::RestoreLocalFace()
 {
     auto* Character = Cast<ACharacter>(GetOwner());
-    if (!Character || !Character->IsLocallyControlled() || !Character->IsPlayerControlled() || !GConfig) return;
-    const FString Key = PreferenceKey();
-    int32 Saved = 1;
-    if (!Key.IsEmpty() && GConfig->GetInt(FaceSection, *Key, Saved, GGameUserSettingsIni) &&
-        Saved >= 0 && Saved < FaceCount && Saved != Face)
-    {
-        ServerSelectFace(static_cast<uint8>(Saved));
-    }
+    if (!Character || !Character->IsLocallyControlled() || !Character->IsPlayerControlled()) return;
+    uint8 Saved = 1;
+    if (FRPGPlayerLook::ReadFace(PreferenceKey(), Saved) && Saved != Face) ServerSelectFace(Saved);
 }
 
 void URPGPlayerAppearance::SelectFace(uint8 Index)
@@ -285,12 +278,7 @@ void URPGPlayerAppearance::SelectFace(uint8 Index)
     auto* Character = Cast<ACharacter>(GetOwner());
     if (!Character || !Character->IsLocallyControlled() || Index >= FaceCount || !HasFaceControls()) return;
     ServerSelectFace(Index);
-    const FString Key = PreferenceKey();
-    if (GConfig && !Key.IsEmpty())
-    {
-        GConfig->SetInt(FaceSection, *Key, Index, GGameUserSettingsIni);
-        GConfig->Flush(false, GGameUserSettingsIni);
-    }
+    FRPGPlayerLook::WriteFace(PreferenceKey(), Index);
 }
 
 void URPGPlayerAppearance::ServerSelectFace_Implementation(uint8 Index)

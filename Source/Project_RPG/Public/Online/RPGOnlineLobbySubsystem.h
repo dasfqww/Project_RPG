@@ -8,6 +8,8 @@
 
 class APlayerController;
 class URPGOnlineLobbyWidget;
+class URPGCharacterCustomizationWidget;
+struct FRPGBackendCharacter;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FRPGBackendLogoutCompleted, bool, bSuccess);
 
@@ -22,6 +24,7 @@ public:
 	virtual void Deinitialize() override;
 	bool IsLobbyController(const APlayerController* Controller) const;
 	bool IsCharacterSelectionController(const APlayerController* Controller) const;
+	bool IsCharacterCustomizationController(const APlayerController* Controller) const;
 	bool IsSeparateGameplayLobbyController(const APlayerController* Controller) const;
 	bool OpenCharacterSelection(APlayerController* Controller);
 	bool EnterGameplayLobby(APlayerController* Controller);
@@ -46,6 +49,16 @@ public:
 	static bool IsLogoutAllowed(bool bLocalLobby, bool bHasCredential, bool bActiveDungeon,
 		bool bUnresolvedAbandonment, bool bParty, bool bBusy);
 private:
+	friend class URPGOnlineLobbyWidget;
+	bool OpenCharacterCustomization(APlayerController* Controller, const FRPGBackendCharacter& Character);
+	void ShowCharacterCustomization(APlayerController* Controller);
+
+	// Only carry the selected roster entry across this one local level transition.
+	FGuid EditingCharacterId;
+	FString EditingAccount;
+	FString EditingName;
+	FString EditingClassId;
+	TWeakObjectPtr<URPGCharacterCustomizationWidget> CustomizationWidget;
 	enum class ERegionAction : uint8 { ManageParty, RecoverDeparture, EnterDungeon, ReturnToLobby };
 	bool AllowsRegionAction(APlayerController* Controller, ERegionAction Action) const;
 	bool TickLobby(float DeltaTime);
@@ -58,6 +71,8 @@ private:
 	FString LobbyMapPackage = TEXT("/Game/Maps/LobbyMap");
 	UPROPERTY(Config)
 	FString CharacterSelectionMapPackage;
+	UPROPERTY(Config)
+	FString CharacterCustomizationMapPackage;
 	UPROPERTY(Transient)
 	TObjectPtr<URPGOnlineLobbyWidget> LobbyWidget;
 	FTSTicker::FDelegateHandle TickerHandle;

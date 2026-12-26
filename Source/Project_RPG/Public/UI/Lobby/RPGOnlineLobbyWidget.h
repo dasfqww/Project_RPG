@@ -242,6 +242,7 @@ private:
 	UFUNCTION() void CreateCharacter();
 	UFUNCTION() void SelectCharacter(FString Option, ESelectInfo::Type SelectionType);
 	UFUNCTION() void ContinueWithCharacter();
+	UFUNCTION() void CustomizeCharacter();
 	UFUNCTION() void ChangeCharacter();
 	UFUNCTION() void HandleDungeonDifficultySelected(FString Option, ESelectInfo::Type SelectionType);
 	UFUNCTION() void HandleDungeonSelected(FString Option, ESelectInfo::Type SelectionType);

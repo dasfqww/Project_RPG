@@ -24,6 +24,7 @@ public:
 	static constexpr int32 PortraitHeight = 600;
 
 	ARPGCharacterLineupStage();
+	void SetRosterCharacter(int32 Slot, const FString& CharacterId, const FString& ClassId);
 	void Present(uint8 OccupiedSlots, int32 SelectedSlot, ERPGLineupView View, float PortraitYaw = 0.f);
 	UTextureRenderTarget2D* GetImage() const { return Image; }
 
@@ -36,6 +37,8 @@ private:
 	UPROPERTY() TObjectPtr<USceneCaptureComponent2D> Capture;
 	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> Image;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Characters;
+	FString RosterIds[SlotCount];
+	FString RosterClasses[SlotCount];
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> SlotLights;
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> CloseupCharacter;
 	FVector CameraTarget = FVector(950, 0, 118);

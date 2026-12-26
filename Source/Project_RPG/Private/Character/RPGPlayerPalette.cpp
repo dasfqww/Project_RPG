@@ -1,9 +1,9 @@
 #include "Character/RPGPlayerPalette.h"
+#include "Character/RPGPlayerLook.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/Character.h"
-#include "Misc/ConfigCacheIni.h"
 #include "Net/UnrealNetwork.h"
 #include "Online/RPGDungeonSessionSubsystem.h"
 
@@ -11,8 +11,6 @@
 
 namespace
 {
-	constexpr TCHAR ColorSection[] = TEXT("ProjectRPG.PlayerColors");
-
 	// Linear multipliers over the authored texture and vertex colors.
 	const FVector3f SkinTints[] = {
 		{1, 1, 1}, {1.19f, 1.17f, 1.16f}, {1.04f, .81f, .65f},
@@ -91,11 +89,8 @@ FString URPGPlayerPalette::PreferenceKey() const
 
 void URPGPlayerPalette::RestoreLocalColors()
 {
-	const FString Key = PreferenceKey();
-	int32 Saved = 0;
 	FRPGPlayerColors Colors;
-	if (GConfig && !Key.IsEmpty() && GConfig->GetInt(ColorSection, *Key, Saved, GGameUserSettingsIni) &&
-		FRPGPlayerColors::TryUnpack(Saved, Colors) && Saved != ColorCode)
+	if (FRPGPlayerLook::ReadColors(PreferenceKey(), Colors) && Colors.Pack() != ColorCode)
 		ServerSelectColors(Colors.Pack());
 }
 
@@ -104,12 +99,7 @@ void URPGPlayerPalette::SelectColors(const FRPGPlayerColors& Colors)
 	const auto* Character = Cast<ACharacter>(GetOwner());
 	if (!Character || !Character->IsLocallyControlled() || !Character->IsPlayerControlled() || !Colors.IsValid()) return;
 	ServerSelectColors(Colors.Pack());
-	const FString Key = PreferenceKey();
-	if (GConfig && !Key.IsEmpty())
-	{
-		GConfig->SetInt(ColorSection, *Key, Colors.Pack(), GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
-	}
+	FRPGPlayerLook::WriteColors(PreferenceKey(), Colors);
 }
 
 void URPGPlayerPalette::ServerSelectColors_Implementation(uint16 Code)

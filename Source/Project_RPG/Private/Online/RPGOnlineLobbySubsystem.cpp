@@ -28,6 +28,7 @@
 #include "Shop/RPGShopSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
+#include "UI/Lobby/RPGCharacterCustomizationWidget.h"
 
 namespace
 {
@@ -86,6 +87,7 @@ void URPGOnlineLobbySubsystem::Deinitialize()
 	OnLogoutCompleted.Clear();
 	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
 	FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
+	if (CustomizationWidget.IsValid()) CustomizationWidget->RemoveFromParent();
 	if (LobbyWidget) LobbyWidget->RemoveFromParent();
 	LobbyWidget = nullptr;
 	Super::Deinitialize();
@@ -99,6 +101,12 @@ bool URPGOnlineLobbySubsystem::IsLobbyController(const APlayerController* Contro
 bool URPGOnlineLobbySubsystem::IsCharacterSelectionController(const APlayerController* Controller) const
 {
 	return IsLocalControllerInMap(Controller, CharacterSelectionMapPackage);
+}
+
+bool URPGOnlineLobbySubsystem::IsCharacterCustomizationController(const APlayerController* Controller) const
+{
+	return !CharacterCustomizationMapPackage.IsEmpty()
+		&& IsLocalControllerInMap(Controller, CharacterCustomizationMapPackage);
 }
 
 bool URPGOnlineLobbySubsystem::IsSeparateGameplayLobbyController(const APlayerController* Controller) const
@@ -134,7 +142,45 @@ bool URPGOnlineLobbySubsystem::HasFrontendTravelFailed() const
 
 bool URPGOnlineLobbySubsystem::OpenCharacterSelection(APlayerController* Controller)
 {
-	return IsSeparateGameplayLobbyController(Controller) && OpenFrontendMap(Controller, CharacterSelectionMapPackage);
+	return (IsSeparateGameplayLobbyController(Controller) || IsCharacterCustomizationController(Controller))
+		&& OpenFrontendMap(Controller, CharacterSelectionMapPackage);
+}
+
+bool URPGOnlineLobbySubsystem::OpenCharacterCustomization(APlayerController* Controller, const FRPGBackendCharacter& Character)
+{
+	const auto* Web = GetGameInstance()->GetSubsystem<UHttpWebManager>();
+	const auto* Flow = GetGameInstance()->GetSubsystem<URPGDungeonSessionSubsystem>();
+	FGuid Id;
+	if (!IsCharacterSelectionController(Controller) || !LobbyWidget || LobbyWidget->IsFrontendRequestInFlight()
+		|| !Web || !Web->HasAccessToken() || Web->GetAuthenticatedSteamId().IsEmpty()
+		|| !Flow || Flow->IsRequestInFlight() || Flow->GetSelectedCharacterId() != Character.CharacterId
+		|| !FGuid::Parse(Character.CharacterId, Id) || !Id.IsValid()
+		|| !OpenFrontendMap(Controller, CharacterCustomizationMapPackage)) return false;
+	EditingCharacterId = Id;
+	EditingAccount = Web->GetAuthenticatedSteamId();
+	EditingName = Character.Name;
+	EditingClassId = Character.ClassId;
+	return true;
+}
+
+void URPGOnlineLobbySubsystem::ShowCharacterCustomization(APlayerController* Controller)
+{
+	if (IsFrontendTravelPending() || !Controller->GetWorld()->HasBegunPlay()) return;
+	if (CustomizationWidget.IsValid() && CustomizationWidget->GetOwningPlayer() == Controller
+		&& CustomizationWidget->IsInViewport()) return;
+	auto* Widget = CreateWidget<URPGCharacterCustomizationWidget>(Controller);
+	if (!Widget) return;
+	CustomizationWidget = Widget;
+	Widget->SetCharacter(EditingCharacterId, EditingAccount, EditingName, EditingClassId);
+	EditingCharacterId.Invalidate();
+	EditingAccount.Reset();
+	EditingName.Reset();
+	EditingClassId.Reset();
+	Widget->AddToViewport(120);
+	FInputModeUIOnly Input;
+	Input.SetWidgetToFocus(Widget->TakeWidget());
+	Controller->SetInputMode(Input);
+	Controller->bShowMouseCursor = true;
 }
 
 bool URPGOnlineLobbySubsystem::EnterGameplayLobby(APlayerController* Controller)
@@ -275,6 +321,7 @@ void URPGOnlineLobbySubsystem::HandleFrontendTravelFailure(UWorld* World, ETrave
 {
 	if (!World || PendingFrontendTravel.Get() != World) return;
 	PendingFrontendTravel.Reset();
+	EditingCharacterId.Invalidate();
 	FailedFrontendTravel = World;
 }
 
@@ -357,6 +404,7 @@ bool URPGOnlineLobbySubsystem::TickLobby(float)
 	{
 		if (LobbyWidget) LobbyWidget->RemoveFromParent();
 		LobbyWidget = nullptr;
+		if (bAutoShowOnlineLobby && IsCharacterCustomizationController(PC)) ShowCharacterCustomization(PC);
 		return true;
 	}
 	if (LobbyWidget && (LobbyWidget->GetWorld() != World || LobbyWidget->GetOwningPlayer() != PC || !LobbyWidget->IsInViewport()))

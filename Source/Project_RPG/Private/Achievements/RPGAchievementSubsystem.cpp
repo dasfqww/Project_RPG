@@ -172,8 +172,9 @@ void URPGAchievementSubsystem::UpdateView(bool bExplicit)
     UGameInstance* Game = Local->GetGameInstance();
     if (!Game->GetWorld()) return;
     const auto* Lobby = Game->GetSubsystem<URPGOnlineLobbySubsystem>();
+    const auto* PC = Local->GetPlayerController(Game->GetWorld());
     if (Lobby && (Lobby->IsFrontendTravelPending()
-        || (!bExplicit && Lobby->IsCharacterSelectionController(Local->GetPlayerController(Game->GetWorld())))))
+        || (!bExplicit && (Lobby->IsCharacterSelectionController(PC) || Lobby->IsCharacterCustomizationController(PC)))))
         return;
     Load();
 }

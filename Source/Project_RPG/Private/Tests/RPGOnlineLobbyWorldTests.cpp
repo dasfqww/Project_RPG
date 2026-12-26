@@ -87,6 +87,15 @@ bool FRPGOnlineLobbyWorldPackageTest::RunTest(const FString&)
 		F.SetLobbyMap(F.Directory + TEXT("Other/CharacterSelection"), TEXT("CharacterSelectionMapPackage"));
 		TestFalse(TEXT("A matching selection leaf outside the configured directory is rejected"), F.Lobby->IsLobbyController(F.Controller));
 	}
+	{
+		FLobbyWorld F(TEXT("UEDPIE_2_CharacterCustomization"), EWorldType::PIE);
+		F.SetLobbyMap(F.Directory + TEXT("CharacterCustomization"), TEXT("CharacterCustomizationMapPackage"));
+		TestTrue(TEXT("Local customization accepts PIE package"), F.Lobby->IsCharacterCustomizationController(F.Controller));
+		TestFalse(TEXT("Studio never grants lobby actions"), F.Lobby->IsLobbyController(F.Controller));
+		TestFalse(TEXT("Studio cannot enter gameplay directly"), F.Lobby->EnterGameplayLobby(F.Controller));
+		F.SetLobbyMap(F.Directory + TEXT("Other/CharacterCustomization"), TEXT("CharacterCustomizationMapPackage"));
+		TestFalse(TEXT("A matching studio leaf cannot grant access"), F.Lobby->IsCharacterCustomizationController(F.Controller));
+	}
 	for (const TCHAR* Leaf : {TEXT("UEDPIE_0_bossmap"), TEXT("UEDPIE_0_L_ProgressionTraining"), TEXT("UEDPIE_0_lobbymap")})
 	{
 		FLobbyWorld F(Leaf, EWorldType::PIE);
@@ -120,6 +129,8 @@ bool FRPGOnlineLobbyWorldOwnershipTest::RunTest(const FString&)
 	Driver->ServerConnection = NewObject<UIpConnection>(Driver);
 	TestEqual(TEXT("The socket-free client fixture has client net mode"), F.World->GetNetMode(), NM_Client);
 	TestFalse(TEXT("A network client cannot show the local frontend"), F.Lobby->IsLobbyController(F.Controller));
+	F.SetLobbyMap(F.Directory + TEXT("LobbyMap"), TEXT("CharacterCustomizationMapPackage"));
+	TestFalse(TEXT("A network client cannot edit in the studio"), F.Lobby->IsCharacterCustomizationController(F.Controller));
 	Driver->ServerConnection = nullptr;
 	TestEqual(TEXT("The socket-free server fixture has listen-server net mode"), F.World->GetNetMode(), NM_ListenServer);
 	TestFalse(TEXT("A listen server cannot show the local frontend"), F.Lobby->IsLobbyController(F.Controller));

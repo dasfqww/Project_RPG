@@ -1,4 +1,5 @@
 #include "UI/Lobby/RPGCharacterLineupStage.h"
+#include "Character/RPGPlayerLook.h"
 
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -41,6 +42,9 @@ ARPGCharacterLineupStage::ARPGCharacterLineupStage()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> Idle(
 		TEXT("/Game/Characters/Animations/Player/GreatSword/Frank_RPG_GreatSword_Equip_Idle"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sword(TEXT("/Game/Items/Weapons/LongSword"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> Player(TEXT("/Game/Characters/PlayerBaseB/SKM_PlayerBaseB"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> Relaxed(
+		TEXT("/Game/Blueprints/Character/Player/Manny/Animations/Hero_Unarmed_Idle_Relax_1"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Stone(TEXT("/Game/Environment/Packs/Arena/Meshes/SM_Floor4m"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Pillar(TEXT("/Game/Environment/Packs/Arena/Meshes/SM_Pillar05"));
 
@@ -112,6 +116,7 @@ ARPGCharacterLineupStage::ARPGCharacterLineupStage()
 	AddLight(TEXT("LeftFill"), FVector(240, 420, 184), FLinearColor(.65f, .79f, 1.f), 3.1f, 690.f);
 	AddLight(TEXT("RightFill"), FVector(240, -420, 184), FLinearColor(.65f, .79f, 1.f), 3.1f, 690.f);
 	AddLight(TEXT("WallLight"), FVector(-110, 0, 215), FLinearColor(.5f, .68f, 1.f), 3.5f, 1250.f);
+	AddLight(TEXT("FloorFill"), FVector(240, 0, 55), FLinearColor(.8f, .86f, 1.f), 2.5f, 1150.f);
 
 	auto AddCharacter = [this](int32 Index, FVector Position, float Yaw)
 	{
@@ -119,11 +124,13 @@ ARPGCharacterLineupStage::ARPGCharacterLineupStage()
 		Body->SetupAttachment(RootComponent);
 		Body->SetRelativeLocation(Position);
 		Body->SetRelativeRotation(FRotator(0, Yaw, 0));
-		Body->SetSkeletalMesh(Warrior.Object);
+		const bool bRoster = Index < SlotCount;
+		Body->SetSkeletalMesh(bRoster ? Player.Object : Warrior.Object);
 		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-		Body->OverrideAnimationData(Idle.Object, true, true, .29f * Index);
+		Body->OverrideAnimationData(bRoster ? Relaxed.Object : Idle.Object, true, true, .29f * Index);
 		Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 		Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		if (bRoster) return Body;
 		auto* Weapon = CreateDefaultSubobject<UStaticMeshComponent>(FName(*FString::Printf(TEXT("GreatSword%d"), Index)));
 		Weapon->SetupAttachment(Body, TEXT("WeaponHandSocket"));
 		Weapon->SetStaticMesh(Sword.Object);
@@ -138,6 +145,16 @@ ARPGCharacterLineupStage::ARPGCharacterLineupStage()
 			FVector(115, Center, 170), FLinearColor(1.f, .72f, .42f), 3.5f, 265.f));
 	}
 	CloseupCharacter = AddCharacter(SlotCount, FVector::ZeroVector, FacingCameraYaw);
+}
+
+void ARPGCharacterLineupStage::SetRosterCharacter(int32 Slot, const FString& CharacterId, const FString& ClassId)
+{
+	if (!Characters.IsValidIndex(Slot) || (RosterIds[Slot] == CharacterId && RosterClasses[Slot] == ClassId)) return;
+	RosterIds[Slot] = CharacterId;
+	RosterClasses[Slot] = ClassId;
+	FGuid Id;
+	FGuid::Parse(CharacterId, Id);
+	FRPGPlayerLook::Load(Id).ApplyTo(*Characters[Slot], ClassId);
 }
 
 void ARPGCharacterLineupStage::BeginPlay()

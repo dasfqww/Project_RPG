@@ -144,7 +144,7 @@ namespace
 	}
 }
 
-TSharedRef<SWidget> FRPGEquipmentLook::MakeEditor(UUserWidget& Window, TSharedRef<FRPGEquipmentLook> Look)
+TSharedRef<SWidget> FRPGEquipmentLook::MakeControls(TSharedRef<FRPGEquipmentLook> Look, float MaxYaw)
 {
 	const FText Original = LOCTEXT("Original", "기본");
 	const FSwatch Skin[] = {
@@ -192,6 +192,23 @@ TSharedRef<SWidget> FRPGEquipmentLook::MakeEditor(UUserWidget& Window, TSharedRe
 		];
 	}
 
+	return SNew(SScrollBox)
+		+ SScrollBox::Slot().Padding(2.f, 0.f, 0.f, 7.f)[ SNew(STextBlock).Text(LOCTEXT("Face", "얼굴형")) ]
+		+ SScrollBox::Slot()[ Faces ]
+		+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Skin", "피부색"), &FRPGPlayerColors::Skin, Skin) ]
+		+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Hair", "머리색"), &FRPGPlayerColors::Hair, Hair) ]
+		+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Cloth", "기본 의상색"), &FRPGPlayerColors::Cloth, Cloth) ]
+		+ SScrollBox::Slot().Padding(2.f, 22.f, 0.f, 7.f)[ SNew(STextBlock).Text(LOCTEXT("Turn", "미리보기 회전")) ]
+		+ SScrollBox::Slot().Padding(2.f, 0.f)
+		[
+			SNew(SSlider).MinValue(-MaxYaw).MaxValue(MaxYaw).StepSize(5.f).SliderHandleColor(Gold)
+			.Value_Lambda([Look] { return Look->Yaw; })
+			.OnValueChanged_Lambda([Look](float Value) { Look->Yaw = Value; })
+		];
+}
+
+TSharedRef<SWidget> FRPGEquipmentLook::MakeEditor(UUserWidget& Window, TSharedRef<FRPGEquipmentLook> Look)
+{
 	return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
 		.BorderBackgroundColor(Umber).Padding(FMargin(16.f, 20.f))
 		[
@@ -201,22 +218,7 @@ TSharedRef<SWidget> FRPGEquipmentLook::MakeEditor(UUserWidget& Window, TSharedRe
 				SNew(STextBlock).Text(LOCTEXT("Title", "외형 편집")).ColorAndOpacity(Gold)
 				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 16))
 			]
-			+ SVerticalBox::Slot().FillHeight(1.f)
-			[
-				SNew(SScrollBox)
-				+ SScrollBox::Slot().Padding(2.f, 0.f, 0.f, 7.f)[ SNew(STextBlock).Text(LOCTEXT("Face", "얼굴형")) ]
-				+ SScrollBox::Slot()[ Faces ]
-				+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Skin", "피부색"), &FRPGPlayerColors::Skin, Skin) ]
-				+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Hair", "머리색"), &FRPGPlayerColors::Hair, Hair) ]
-				+ SScrollBox::Slot()[ ColorRow(Look, LOCTEXT("Cloth", "기본 의상색"), &FRPGPlayerColors::Cloth, Cloth) ]
-				+ SScrollBox::Slot().Padding(2.f, 22.f, 0.f, 7.f)[ SNew(STextBlock).Text(LOCTEXT("Turn", "미리보기 회전")) ]
-				+ SScrollBox::Slot().Padding(2.f, 0.f)
-				[
-					SNew(SSlider).MinValue(-90.f).MaxValue(90.f).StepSize(5.f).SliderHandleColor(Gold)
-					.Value_Lambda([Look] { return Look->Yaw; })
-					.OnValueChanged_Lambda([Look](float Value) { Look->Yaw = Value; })
-				]
-			]
+			+ SVerticalBox::Slot().FillHeight(1.f)[ MakeControls(Look, 90.f) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(2.f, 10.f, 2.f, 12.f)
 			[
 				SNew(STextBlock).AutoWrapText(true)

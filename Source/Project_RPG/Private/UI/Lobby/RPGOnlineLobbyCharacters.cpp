@@ -174,6 +174,16 @@ void URPGOnlineLobbyWidget::BuildCharacterContent(UVerticalBox& Parent)
 	Rows = AddActionColumn(*PrimaryActions);
 	AddAction(TEXT("ContinueWithCharacterButton"), LOCTEXT("EnterLobby", "로비 입장"))
 		->SetBackgroundColor(FLinearColor(.08f, .38f, .43f));
+	if (RosterSpacer)
+	{
+		Rows = AddActionColumn(*PrimaryActions);
+		auto* Customize = AddAction(TEXT("CustomizeCharacterButton"), LOCTEXT("Customize", "커스터마이징"));
+		auto Style = Customize->GetStyle();
+		Style.Normal.TintColor = FLinearColor(.075f, .15f, .19f);
+		Style.Hovered.TintColor = FLinearColor(.11f, .25f, .31f);
+		Style.Pressed.TintColor = FLinearColor(.05f, .1f, .13f);
+		Customize->SetStyle(Style);
+	}
 	Rows = AddActionColumn(*PrimaryActions);
 	AddAction(TEXT("OpenCharacterCreationButton"), LOCTEXT("NewCharacter", "새 캐릭터"));
 	Buttons.Add(TEXT("PreviousCharacterPage"), RPGOnlineLobbyLayout::Action(*WidgetTree,
@@ -332,6 +342,16 @@ void URPGOnlineLobbyWidget::RefreshCharacterPresentation()
 		&& !(Lobby && Lobby->IsSeparateGameplayLobbyController(GetOwningPlayer()));
 	if (TitleFrame) TitleFrame->SetVisibility(bTitle ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
 	RefreshLineupStage(bTitle || (CharacterContent && CharacterContent->IsVisible() && (!bCharacterCreationOpen || bHasPortrait)));
+	if (LineupStage && bShowLineup && !bTitle)
+	{
+		for (int32 SlotIndex = 0; SlotIndex < SlotCount; ++SlotIndex)
+		{
+			const int32 Index = CharacterPage * SlotCount + SlotIndex;
+			if (!OwnedCharacters.IsValidIndex(Index)) break;
+			const auto& Entry = OwnedCharacters[Index];
+			LineupStage->SetRosterCharacter(SlotIndex, Entry.CharacterId, Entry.ClassId);
+		}
+	}
 	if (LineupStage && LineupStage->IsActorTickEnabled())
 		LineupStage->Present(OccupiedSlots, SelectedSlot, bTitle ? ERPGLineupView::Title :
 			bCharacterCreationOpen ? ERPGLineupView::Creation :
@@ -560,6 +580,21 @@ void URPGOnlineLobbyWidget::HandleCreationOptions(const TArray<FRPGCharacterCrea
 		else CreationClassBox->ClearSelection();
 	}
 	RefreshPresentation();
+}
+
+void URPGOnlineLobbyWidget::CustomizeCharacter()
+{
+	if (!CanUse(TEXT("CustomizeCharacterButton")) || !Flow) return;
+	const auto* Character = OwnedCharacters.FindByPredicate([this](const FRPGBackendCharacter& Entry)
+	{
+		return Entry.CharacterId == Flow->GetSelectedCharacterId();
+	});
+	if (!Character) return;
+	if (auto* Lobby = GetGameInstance()->GetSubsystem<URPGOnlineLobbySubsystem>())
+	{
+		Lobby->OpenCharacterCustomization(GetOwningPlayer(), *Character);
+		RefreshPresentation();
+	}
 }
 
 void URPGOnlineLobbyWidget::ContinueWithCharacter()

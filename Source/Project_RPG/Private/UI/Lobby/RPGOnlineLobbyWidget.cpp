@@ -411,6 +411,7 @@ void URPGOnlineLobbyWidget::NativeConstruct()
 	BIND_ACTION("CreateCharacterButton", CreateCharacter);
 	BIND_ACTION("ReloadCreationOptionsButton", ReloadCreationOptions);
 	BIND_ACTION("ContinueWithCharacterButton", ContinueWithCharacter);
+	BIND_ACTION("CustomizeCharacterButton", CustomizeCharacter);
 	BIND_ACTION("ChangeCharacterButton", ChangeCharacter);
 	BIND_ACTION("CreateDungeonSessionButton", CreateSession);
 	BIND_ACTION("ResumeDungeonSessionButton", ResumeSession);
@@ -750,6 +751,10 @@ void URPGOnlineLobbyWidget::RefreshPresentation()
 		&& !bCharacterCreationOpen,
 		{Authenticated, Owned});
 	const bool bUnsavedConfiguration = ConfigurationPanel && ConfigurationPanel->HasUnsavedChanges();
+	Enable(TEXT("CustomizeCharacterButton"), Lobby && Lobby->IsCharacterSelectionController(GetOwningPlayer())
+		&& View.bCanSelectCharacter && HasOwnedSelection() && bHasLoadedCharacterList && !bParty
+		&& !bPreparationOpen && !bCharacterCreationOpen && !bUnsavedConfiguration && !IsFrontendRequestInFlight(),
+		{Authenticated, Owned, NoActive, NoParty, NoAbandonment, NoPendingDeparture});
 	if (auto* TownButton = Buttons.FindRef(TEXT("EnterTownButton")).Get())
 	{
 		const bool bCanEnter = CanEnterTown();

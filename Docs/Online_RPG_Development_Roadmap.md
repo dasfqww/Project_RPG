@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-26 [캐릭터 커스터마이징](ONLINE_LOBBY_UI.md#캐릭터-커스터마이징) · `studio-1222` · 캐릭터 선택에서 전용 레벨을 열어 얼굴과 전신을 돌려 보며 외형을 편집할 수 있다. 이 PC에 캐릭터별로 저장한 외형이 선택 화면과 플레이에 반영된다. 저장·취소, 캐릭터별 분리와 비로그인 미리보기를 확인했다.
 - [x] 2026-12-22 [SwordManCombo 전방 3연격](BOSS_ENCOUNTER_PROFILES.md#swordmancombo-설정) · `raidA-1222` · 공용 BT와 서버 가중치 선택을 적용했다. 첫 방향을 고정해 네 번 판정하고 한 번 회복한다. 잡기·강공격·돌진·장판은 독립 패턴이다. [분리 UE 5.9 검증](RAID_MONSTER_AI_ARCHITECTURE.md#swordmancombo-검증-2026-12-22)에서 자동화 35건과 Iris 전용·리슨 서버의 예고·피해 복제, 수호자 전환, 재시도를 확인했다.
 - [x] 2026-12-22 [장비창 외형 편집](ITEM_INVENTORY_PROJECTION.md#playerbaseb-직업별-체형과-얼굴-선택)에서 얼굴 4종과 피부·머리·기본 의상 각 6색을 고르고 회전과 장비 표시로 비교할 수 있다. 적용한 외형은 이 PC에 캐릭터별로 저장한다. 분리 UE 5.9 자동화 3건과 D3D11 장비창 조작, 로컬 Iris 2인의 후발 접속 및 기본값 복귀를 확인했다.
 - [x] 2026-12-22 [순례 성직자](PLAYABLE_CLASS_DESIGN_DIRECTION.md#45-순례-성직자) · `staff-grip-1222` · 훈련 지팡이를 가슴 아래에서 감싸 쥐고 구를 때는 몸 옆으로 눕히도록 고쳤다. 분리 UE 5.9에서 자동화 4건을 통과했다. 고정 표적 전투 751프레임의 적중 시점과 체력 변화가 일치했다. 보호막 만료는 기존 시간 반올림으로 한 프레임 차이가 났다. 로컬 Iris에서 소유자와 동료의 직업별 자세를 확인했다.
@@ -127,6 +128,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| studio-1222 | 캐릭터 선택에서 전용 커스터마이징 레벨 진입·편집·저장·복귀 | CharacterCustomization.umap, DefaultGame.ini, 로비·외형·장비창 공용 설정, 업적 조회, 맵 회귀 검사, ONLINE_LOBBY_UI.md 및 12절 본인분 | 50bc5148 기준 UE 5.8 저장·재로드, 분리 UE 5.9 자동화 8건·D3D11 Memory 2캐릭터와 비로그인 직접 진입. Saved/CC22/T/ 임시물 23,886,314,143 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | look-1222 | P 장비창 플레이어 외형 편집 | RPGPlayer·RPGPlayerPalette·RPGEquipmentLook·장비창·RPGPlayerPaletteTests·PlayerBaseB 재질 3개·ITEM_INVENTORY_PROJECTION.md 및 12절 본인분 | 분리 UE 5.9 자동화 3건·D3D11·로컬 Iris 2인. Saved/Look22/Temp/ 임시물 25,720,831,751 B 정리 완료 | 구현·검증 완료, 입력·실행 해제. gc6-1222 원격 3088d7d9 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | staff-grip-1222 | 순례 성직자 훈련 지팡이 파지·전투 자세 보정 | RPGStaffPose.*·RPGPlayerAppearance.*·RPGPlayerAnimInstance.cpp·RPGPlayerWeapon.cpp 및 직업 설계 §4.5·12절 본인분 | 2e125b81·V19 분리 UE 5.9, D3D11 전투·이동·수납·발도·구르기 811프레임, Iris 소유자·동료, 자동화 4건. Saved/Staff22/Temp/ 25,973,132,201 B 정리 | 구현·검증 완료, 입력·실행 해제. 선행 3088d7d9·8f7f60fa 원격 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | loot-motion-1222 | 상자 개봉 동작 유지·드롭 줍기 모션 제거 | RPGPickUpBase·RPGPickupGrantComponent, ConfigureSupplyChestOpening.py, BP_SupplyChestPotion, ITEM_LOOT_SOURCES·RPG_ANIMATIONS_PACK_CLASS_EXPANSION 및 12절 본인분 | 3a43b63f 분리 UE 5.9 D3D11·로컬 소모품 슬롯 검사 적용, 자동화 20건과 개봉 중 획득 검사 통과. Saved/Loot22/Temp/ 17,773,824,600 B 정리 | 구현·검증 완료, 입력·실행 해제. quest-1222 원격 4a0aa0bf 일치·해제 확인. 본인분 main index/ref·커밋·origin/main 순차 예약, 원격 일치 시 수정·Git 해제 |
