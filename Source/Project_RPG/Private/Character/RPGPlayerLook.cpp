@@ -3,11 +3,18 @@
 #include "Character/RPGPlayerAppearance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Settings/RPGGameUserSettings.h"
 
 namespace
 {
 	constexpr TCHAR FaceSection[] = TEXT("ProjectRPG.PlayerFaces");
 	constexpr TCHAR ColorSection[] = TEXT("ProjectRPG.PlayerColors");
+
+	bool PrepareSave()
+	{
+		URPGGameUserSettings* Settings = URPGGameUserSettings::GetRPGGameUserSettings();
+		return Settings && Settings->PrepareCharacterPreferenceSave();
+	}
 }
 
 bool FRPGPlayerLook::ReadFace(const FString& Key, uint8& Out)
@@ -28,14 +35,14 @@ bool FRPGPlayerLook::ReadColors(const FString& Key, FRPGPlayerColors& Out)
 
 void FRPGPlayerLook::WriteFace(const FString& Key, uint8 Index)
 {
-	if (!GConfig || Key.IsEmpty() || Index >= URPGPlayerAppearance::FaceCount) return;
+	if (Key.IsEmpty() || Index >= URPGPlayerAppearance::FaceCount || !PrepareSave()) return;
 	GConfig->SetInt(FaceSection, *Key, Index, GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
 
 void FRPGPlayerLook::WriteColors(const FString& Key, const FRPGPlayerColors& Value)
 {
-	if (!GConfig || Key.IsEmpty() || !Value.IsValid()) return;
+	if (Key.IsEmpty() || !Value.IsValid() || !PrepareSave()) return;
 	GConfig->SetInt(ColorSection, *Key, Value.Pack(), GGameUserSettingsIni);
 	GConfig->Flush(false, GGameUserSettingsIni);
 }
@@ -54,7 +61,7 @@ FRPGPlayerLook FRPGPlayerLook::Load(const FGuid& CharacterId)
 
 bool FRPGPlayerLook::Save(const FGuid& CharacterId) const
 {
-	if (!GConfig || !CharacterId.IsValid() || Face >= URPGPlayerAppearance::FaceCount || !Colors.IsValid()) return false;
+	if (!CharacterId.IsValid() || Face >= URPGPlayerAppearance::FaceCount || !Colors.IsValid() || !PrepareSave()) return false;
 	const FString Key = CharacterId.ToString(EGuidFormats::Digits);
 	GConfig->SetInt(FaceSection, *Key, Face, GGameUserSettingsIni);
 	GConfig->SetInt(ColorSection, *Key, Colors.Pack(), GGameUserSettingsIni);

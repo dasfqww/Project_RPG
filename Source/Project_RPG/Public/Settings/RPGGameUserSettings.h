@@ -65,6 +65,9 @@ public:
 
 	static URPGGameUserSettings* GetRPGGameUserSettings();
 
+	/** Include the validated engine version when saving only character preferences. */
+	bool PrepareCharacterPreferenceSave();
+
 	virtual void ApplySettings(bool bCheckForCommandLineOverrides) override;
 	virtual void LoadSettings(bool bForceReload = false) override;
 	virtual void SaveSettings() override;

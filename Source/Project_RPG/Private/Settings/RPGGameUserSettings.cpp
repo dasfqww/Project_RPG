@@ -6,6 +6,7 @@
 #include "ComponentRecreateRenderStateContext.h"
 #include "Engine/World.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/ConfigCacheIni.h"
 #include "UObject/StrongObjectPtr.h"
 
 URPGGameUserSettings::URPGGameUserSettings()
@@ -21,6 +22,15 @@ URPGGameUserSettings::URPGGameUserSettings()
 URPGGameUserSettings* URPGGameUserSettings::GetRPGGameUserSettings()
 {
 	return Cast<URPGGameUserSettings>(UGameUserSettings::GetGameUserSettings());
+}
+
+bool URPGGameUserSettings::PrepareCharacterPreferenceSave()
+{
+	if (!GConfig || !IsVersionValid()) return false;
+	// On first run ValidateSettings updates Version in memory. A preferences-only
+	// flush without it gets wiped next launch if the game exits before SaveSettings.
+	GConfig->SetInt(*GetClass()->GetPathName(), TEXT("Version"), Version, GGameUserSettingsIni);
+	return true;
 }
 
 void URPGGameUserSettings::ApplySettings(bool bCheckForCommandLineOverrides)
