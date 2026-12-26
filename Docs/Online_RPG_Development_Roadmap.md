@@ -60,6 +60,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 ### 최근 변경
 
+- [x] 2026-12-26 [PlayerBaseB V21](ITEM_INVENTORY_PROJECTION.md#playerbaseb-직업별-체형과-얼굴-선택) · `pb21-1226` · 네 얼굴형의 눈썹과 옆머리를 피부에 맞추고 뒷머리·턱선·피부색과 기본 의상의 주름을 다듬었다. 대검 차지 때 전완과 뒤통수가 겹치는 부분을 보정했다. 전사 고정 자세 298개에서 검사한 신체와 기본 의상 간 교차는 0건이었다. 분리 UE 5.9에서 얼굴형·색상·방어구·연격 등 43개 장면을 확인했다.
 - [x] 2026-12-26 [로비와 채팅](ONLINE_LOBBY_UI.md#준비-로비-화면과-뒤로가기) · [HUD](PLAYER_HUD_MODULARIZATION.md#오른쪽-위-바로가기) · [가방](ITEM_INVENTORY_PROJECTION.md) · `ux-1226` · 빈 캐릭터 목록과 로비 메뉴를 정리하고 상세 화면의 뒤로가기를 통일했다. 아이템 사전·지역 메뉴의 잘림을 수정하고 가방의 중복 상태 표시를 줄였다. 독립 UE 5.9에서 자동 검사 40건(에셋 경고 포함 1건)과 화면 배치·상태 검사 20건을 통과했다. 로컬 지역 서버와 개발 계정을 사용했고 실 Steam·패키징은 검증하지 않았다.
 - [x] 2026-12-26 [1장 의뢰 수첩과 현장 안내](NARRATIVE_RUNTIME.md#개인-의뢰-추적과-hud) · `quest-next22` · 저장 결과 재확인, 수락처 지도, 추적 해제 후 NPC 표식과 실습장 시야·구조 안내를 개선했다. 로컬 Iris에서 M01·M02와 선행 진도를 준비한 M05~M08, 광촌·필드 공용 사건과 개인 목표의 동시 표시를 확인했다. 자동 이동으로 확인한 경로이며 초행자 평가는 남는다.
 - [x] 2026-12-26 [보스 체력 줄과 페이즈 전환](BOSS_ENCOUNTER_PROFILES.md#보스-체력-줄과-페이즈-전환) · `boss-hp-1226` · 보스별로 체력을 1~999줄로 표시하고 남은 줄 수로 페이즈 진입 기준을 정할 수 있다. 기본값은 30줄이며 기존 체력과 비율 조건을 유지한다. 로컬과 원격 화면에서 실제 HP, 현재 줄, 전체 체력, 다음 자동 전환 지점과 남은 시간을 확인할 수 있다.
@@ -132,6 +133,7 @@ Windows PC에서 2~4명이 협력하는 액션 RPG의 목표와 완료 조건을
 
 | 담당 식별명 | 목표 | 수정 경로 | 공유 빌드/검증 자원 | 상태 |
 |---|---|---|---|---|
+| pb21-1226 | 남성 PlayerBaseB V21 얼굴·헤어·팔과 기본 의상 개선 | Content/Characters/PlayerBaseB/SKM_PlayerBaseB.uasset(LFS), Docs/ITEM_INVENTORY_PROJECTION.md와 12절 본인분 | 분리 UE 5.9 D3D11 43장면, 표정 110조합, 전사 고정 자세 298개 확인. 임시물 661,829,108바이트 정리 | 적용·검증 완료, 입력·실행 해제. main index/ref·본인 3경로 커밋·origin/main 푸시 순차 예약. 원격 해시 일치 시 수정·Git 해제 |
 | ux-1226 | 로그인·캐릭터·준비 로비, HUD와 가방 UI | Source/Project_RPG/Private의 UI/Lobby 5파일, Chat/RPGPlayerChatWidget, UI/HUD/RPGHUD, UI/Inventory/Projection 2파일, UI/MVVM/RPGInventoryProjectionViewModel 및 관련 Tests 6파일, Docs/{ONLINE_LOBBY_UI,ITEM_INVENTORY_PROJECTION,PLAYER_HUD_MODULARIZATION}.md와 12절 본인분 | 999ff865 독립 UE 5.9 D3D11·Memory 검증, Saved/UX26 요약만 유지. 검증 사본·캐시·캡처 17,715,874,425바이트 중복 제외 정리, 예외 없음 | 구현·검증 완료. main index/ref·본인 파일·커밋·origin/main 푸시 순차 예약. 이 행을 포함하는 커밋의 원격 해시 일치 시 본인 예약 해제 |
 | quest-next22 | 의뢰 수첩·추적 HUD·실습장 안내와 저장 복구 | Source/Project_RPG 의뢰·Controller·IntroRescue·회귀 검사 15파일, Docs/NARRATIVE_RUNTIME.md 및 12절 본인분 | 7b5abc1f 분리 UE 5.9·Memory·Iris·D3D11. 자동화 69건, 마지막 표식 수정 후 관련 8건 통과. Q23/T 사본·캐시·캡처 26,522,560,525 bytes와 자기 프로세스 정리, 예외 0 | 구현·검증 완료, 입력·실행 해제. 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
 | boss-hp-1226 | 보스 공통 체력 줄 표시·프로필별 최대 줄·페이즈 입력 | AI/RPGBossAIComponent·RPGBossDefinition, UI/Content/RPGBossHealthBar·RPGBossBattleInfoWidget, NPCUIComponent, BossHealthBar·PlayerDebuffHUD 검사, BOSS_ENCOUNTER_PROFILES.md와 12절 본인분 | 50bc5148 기준 독립 UE5.9 UHT·MSVC·D3D11 자동화 18건 통과. 보스맵 단독·Iris 리슨 30줄, 전용 300줄, 중도 합류·재도전 확인. Saved/BHP26/Temp 17,725,450,645 B 정리 | 구현·검증 완료, 입력·실행 해제. 선행 fade-1222 원격 일치 후 본인분 main index/ref·커밋·origin/main 푸시 순차 예약, 원격 일치 시 수정·Git 해제 |
