@@ -31,6 +31,15 @@ namespace RPGTownSeat
 	constexpr int32 MaxBytes = 2 * 1024 * 1024;
 	constexpr int32 MaxItems = 500;
 
+	bool IsPending(const FString& Path)
+	{
+		if (Path.IsEmpty()) return false;
+		// TownChannelPool stamps pending seats when the listener becomes ready.
+		// Enforce the same deadline here even if its periodic cleanup is delayed.
+		const FDateTime Issued = FPlatformFileManager::Get().GetPlatformFile().GetTimeStamp(*Path);
+		return Issued != FDateTime::MinValue() && FDateTime::UtcNow() - Issued < FTimespan::FromSeconds(90);
+	}
+
 	bool ReadItems(const FJsonObject& Root, const FString& CharacterId, TArray<FRPGItemRecord>& OutItems)
 	{
 		const TSharedPtr<FJsonObject>* Payload = nullptr;
@@ -106,8 +115,7 @@ FString FRPGTownChannelHost::PendingPath(const FString& Options) const
 
 bool FRPGTownChannelHost::HasReservation(const FString& Options) const
 {
-	const FString Pending = PendingPath(Options);
-	return !Pending.IsEmpty() && FPaths::FileExists(Pending);
+	return RPGTownSeat::IsPending(PendingPath(Options));
 }
 
 bool URPGTownCharacterComponent::Decode(const FString& Body, const FString& PlatformId, bool bRequireSteam,
@@ -154,7 +162,7 @@ bool FRPGTownChannelHost::Claim(AController& Controller, const FString& Options,
 	TArray<FRPGItemRecord> Items;
 	if (!URPGTownCharacterComponent::Decode(Identity, PlatformId, bRequireSteam, OutName, SteamId, Record, Items)) return false;
 	const FString Claimed = FPaths::ChangeExtension(Pending, TEXT("active"));
-	if (!Files.MoveFile(*Claimed, *Pending)) return false;
+	if (!RPGTownSeat::IsPending(Pending) || !Files.MoveFile(*Claimed, *Pending)) return false;
 	auto* Seat = NewObject<URPGTownCharacterComponent>(&Controller);
 	Seat->ActivePath = Claimed;
 	Seat->SteamId = MoveTemp(SteamId);

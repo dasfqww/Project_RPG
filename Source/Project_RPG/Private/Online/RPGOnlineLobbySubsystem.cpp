@@ -29,6 +29,7 @@
 #include "Engine/LocalPlayer.h"
 #include "UI/Lobby/RPGOnlineLobbyWidget.h"
 #include "UI/Lobby/RPGCharacterCustomizationWidget.h"
+#include "UI/Notice/RPGPlayerNoticeWidget.h"
 
 namespace
 {
@@ -76,7 +77,11 @@ void URPGOnlineLobbySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Collection.InitializeDependency<URPGSteamAuthSubsystem>();
 	Collection.InitializeDependency<URPGDungeonSessionSubsystem>();
 	Collection.InitializeDependency<URPGSteamLobbySubsystem>();
-	if (GEngine) GEngine->OnTravelFailure().AddUObject(this, &ThisClass::HandleFrontendTravelFailure);
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().AddUObject(this, &ThisClass::HandleFrontendTravelFailure);
+		GEngine->OnNetworkFailure().AddUObject(this, &ThisClass::HandleRegionAdmissionFailure);
+	}
 	TickerHandle = FTSTicker::GetCoreTicker().AddTicker(
 		FTickerDelegate::CreateUObject(this, &ThisClass::TickLobby), .25f);
 }
@@ -85,7 +90,11 @@ void URPGOnlineLobbySubsystem::Deinitialize()
 {
 	bShuttingDown = true;
 	OnLogoutCompleted.Clear();
-	if (GEngine) GEngine->OnTravelFailure().RemoveAll(this);
+	if (GEngine)
+	{
+		GEngine->OnTravelFailure().RemoveAll(this);
+		GEngine->OnNetworkFailure().RemoveAll(this);
+	}
 	FTSTicker::GetCoreTicker().RemoveTicker(TickerHandle);
 	if (CustomizationWidget.IsValid()) CustomizationWidget->RemoveFromParent();
 	if (LobbyWidget) LobbyWidget->RemoveFromParent();
@@ -325,6 +334,20 @@ void URPGOnlineLobbySubsystem::HandleFrontendTravelFailure(UWorld* World, ETrave
 	FailedFrontendTravel = World;
 }
 
+void URPGOnlineLobbySubsystem::HandleRegionAdmissionFailure(UWorld* World, UNetDriver* Driver,
+	ENetworkFailure::Type FailureType, const FString& Error)
+{
+	if (!GEngine || !Driver || Driver->NetDriverName != NAME_PendingNetDriver ||
+		FailureType != ENetworkFailure::PendingConnectionFailure ||
+		(Error != TEXT("town_reservation_required") && Error != TEXT("town_reservation_expired"))) return;
+
+	// Pending connections can fail without a World. Only carry the reason across
+	// our own return to the frontend, never the engine error, address or ticket.
+	const FWorldContext* Context = GEngine->GetWorldContextFromPendingNetGameNetDriver(Driver);
+	if (Context && Context->OwningGameInstance == GetGameInstance() && (!World || Context->World() == World))
+		bRegionSeatRejected = true;
+}
+
 bool URPGOnlineLobbySubsystem::IsLogoutAllowed(const bool bLocalLobby, const bool bHasCredential,
 	const bool bActiveDungeon, const bool bUnresolvedAbandonment, const bool bParty, const bool bBusy)
 {
@@ -422,6 +445,23 @@ bool URPGOnlineLobbySubsystem::TickLobby(float)
 		if (LobbyWidget)
 		{
 			LobbyWidget->AddToViewport(120);
+			if (bRegionSeatRejected)
+			{
+				bRegionSeatRejected = false;
+				const auto* Web = GetGameInstance()->GetSubsystem<UHttpWebManager>();
+				if (Web && Web->HasAccessToken())
+				{
+					if (auto* Notice = CreateWidget<URPGPlayerNoticeWidget>(PC, URPGPlayerNoticeWidget::StaticClass()))
+					{
+						Notice->UseManualNotices();
+						Notice->AddToViewport(121);
+						Notice->SetAnchorsInViewport(FAnchors(.5f, .14f));
+						Notice->SetAlignmentInViewport(FVector2D(.5f, 0.f));
+						Notice->ShowNotice(NSLOCTEXT("RPGOnlineLobby", "RegionSeatRejected",
+							"지역 입장권을 사용할 수 없습니다. 로비에서 지역 입장을 다시 선택하세요."));
+					}
+				}
+			}
 			if (IsCharacterSelectionController(PC))
 			{
 				FInputModeUIOnly Input;

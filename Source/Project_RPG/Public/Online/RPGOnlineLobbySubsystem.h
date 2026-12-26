@@ -65,6 +65,7 @@ private:
 	bool IsLocalControllerInMap(const APlayerController* Controller, const FString& Package) const;
 	bool OpenFrontendMap(APlayerController* Controller, const FString& Package);
 	void HandleFrontendTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& Error);
+	void HandleRegionAdmissionFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type FailureType, const FString& Error);
 	UPROPERTY(Config)
 	bool bAutoShowOnlineLobby = true;
 	UPROPERTY(Config)
@@ -79,4 +80,5 @@ private:
 	TWeakObjectPtr<UWorld> PendingFrontendTravel;
 	TWeakObjectPtr<UWorld> FailedFrontendTravel;
 	bool bShuttingDown = false;
+	bool bRegionSeatRejected = false;
 };
